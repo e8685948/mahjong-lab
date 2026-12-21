@@ -43,8 +43,14 @@ self.onmessage=async ({data:m})=>{
       }
       sessions.forEach(s=>s.close());
       sessions=[];
-      for(let seat=0;seat<4;seat++)sessions.push(engine.session(seat,m.eastOnly,m.bots?.[seat]));
+      if(m.replayBots){
+        // All replay policies observe the same player's masked events.
+        for(const bot of m.replayBots)sessions.push(engine.session(0,m.eastOnly,bot));
+      }else{
+        for(let seat=0;seat<4;seat++)sessions.push(engine.session(seat,m.eastOnly,m.bots?.[seat]));
+      }
     }
+    if(m.op==='compare')data=sessions.map(session=>session.feed(m.events));
     if(m.op==='feed') data=sessions[m.seat].feed(m.events);
     self.postMessage({id:m.id,data});
   } catch(e){self.postMessage({id:m.id,error:e.message});}

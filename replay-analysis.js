@@ -103,7 +103,7 @@ export function projectReplay(entry){
 }
 
 function miaiReplay(){
-  const worker=new Worker(new URL('./miai-worker.js?v=0.21.0',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('./miai-worker.js?v=0.22.0',import.meta.url),{type:'module'});
   let current, count=0, closed;
   const close=(reason=Error('Miaiの再分析を終了したよ。'))=>{
     if(closed)return;
@@ -121,12 +121,13 @@ function miaiReplay(){
     const id=++count,timer=setTimeout(()=>close(Error('Miaiの応答が時間内になかったよ。')),ms);
     current={id,resolve,reject,timer};worker.postMessage({id,...q});
   });
-  return {init:(eastOnly,bot)=>request({op:'init',eastOnly,bots:[bot]},140000),feed:events=>request({op:'feed',seat:0,events},25000),close};
+  return {init:(eastOnly,replayBots)=>request({op:'init',eastOnly,replayBots},140000),feed:events=>request({op:'compare',events},90000),close};
 }
 const breathe=()=>new Promise(resolve=>setTimeout(resolve,0));
 
-export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B'}={}){
+export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B',bots}={}){
   const id=assistantId(engine), out=new Map();
+  const types=bots??[bot], results=new Map(types.map(type=>[type,new Map()]));
   if(id==='off')return out;
   const {plan,matched,total,eastOnly}=projectReplay(entry);
   const check=()=>{if(signal?.aborted)throw signal.reason??new DOMException('再分析を停止したよ。','AbortError');};
@@ -137,7 +138,7 @@ export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B'}={})
   signal?.addEventListener('abort',abort,{once:true});
   try{
     progress('loading');
-    if(id==='miai'){model=miaiReplay();await model.init(eastOnly,bot);}
+    if(id==='miai'){model=miaiReplay();await model.init(eastOnly,types);}
     else if(id==='pxr'){model=openPxr();await model.init();}
     else if(id==='denno')denno=new DennoPlayer();
     check();progress('analysis');
@@ -148,12 +149,15 @@ export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B'}={})
       if(id==='miai'&&events.length)result=await model.feed(events);
       check();
       if(index<0)continue;
-      out.set(index,legal.length?adviceFor(result,legal):[]);
+      if(id==='miai'){
+        types.forEach((type,i)=>results.get(type).set(index,legal.length?adviceFor(result?.[i],legal):[]));
+      }else out.set(index,legal.length?adviceFor(result,legal):[]);
       done++;progress('analysis');
       if(done===matched)break;
       // Let the UI paint and cancel a local Denno replay between decisions.
       if(id==='denno')await breathe();
     }
+    if(id==='miai')return bots?results:results.get(bot);
     return out;
   } finally{
     signal?.removeEventListener('abort',abort);

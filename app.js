@@ -1,3 +1,4 @@
+import {comparisonAt,cachedTypes,splitIndices} from './miai-compare.js?v=0.22.0';
 import { miaiTypes, miaiType, engineOf, botOf, miaiOption, sessionBots, analysisKey } from './miai-types.js?v=0.21.0';
 import { spatialFrames } from './spatial-table.js?v=0.19.1';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
@@ -876,8 +877,11 @@ try{
     if(typeof key==='string'&&Array.isArray(rows))replayCache.set(key,new Map(rows));
   }
 }catch{}
-function rememberReplay(key,outcome){
-  replayCache.set(key,outcome);
+function rememberReplay(results){
+  for(const [key,outcome] of results){
+    replayCache.delete(key);
+    replayCache.set(key,outcome);
+  }
   while(replayCache.size>6)replayCache.delete(replayCache.keys().next().value);
   const data=Array.from(replayCache,([k,v])=>[k,[...v]]);
   // This optional cache must not push the original snapshots out of storage.
@@ -903,7 +907,12 @@ function configureReplayEntry(entry){
   replayEntryId=entry?.id||'';
   replayEngine='recorded';replayError='';
 }
+let compareBot='B';
 function replayChoice(entry){
+  if(replayEngine==='compare'){
+    const maps=cachedTypes(replayCache,entry.id),map=maps.get(compareBot);
+    return {engine:'miai',bot:compareBot,maps,map,forIndex:i=>map?.get(i)};
+  }
   const recorded=replayEngine==='recorded';
   const engine=recorded?recordedEngine(entry):assistantId(engineOf(replayEngine));
   const map=!recorded?replayCache.get(replayKey(entry,engine)):null;
@@ -916,7 +925,11 @@ function renderReplayReport(entry,data,summary){
   select.options[0].textContent='対局時のAI（'+engineLabel(recordedEngine(entry),entry.assistantBot)+'）';
   for(let i=1;i<select.options.length;i++)select.options[i].disabled=!canReplay(entry);
   select.disabled=!canReplay(entry);
-  $('review-run').hidden=data.recorded||Boolean(data.map)||!canReplay(entry)||Boolean(replayJob);
+  const ready=data.maps?data.maps.size===miaiTypes.length:Boolean(data.map);
+  $('compare-focus').hidden=!data.maps;
+  $('compare-focus').textContent=data.maps?'集計・グラフの対象　Miai '+data.bot:'';
+  $('review-run').textContent=data.maps?'4タイプを比較':'このAIで解析';
+  $('review-run').hidden=data.recorded||ready||!canReplay(entry)||Boolean(replayJob);
   $('review-run').disabled=Boolean(game||guestMatch);
   $('review-cancel').hidden=!replayJob;
   const checked=summary.checked;
@@ -927,26 +940,33 @@ function renderReplayReport(entry,data,summary){
     (replayJob?'解析中… '+replayJob.done+' / '+(replayJob.total||m)+'手確認':
       entry.friends&&!checked&&!canReplay(entry)?'この友人卓には再解析用の記録がないよ。更新後に最後まで対局すれば解析できるよ。':
       !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
-      !data.recorded&&!data.map?game||guestMatch?'対局を終えてから解析できるよ。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
+      !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
       checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
       entry.friends&&data.recorded&&data.engine==='off'?'対局中のヒントはないよ。AIを選べば終了後に解析できるよ。':'集計できる候補がないよ。別のAIで解析してみてね。');
 }
 async function runReplay(){
   const entry=library.find(x=>x.id===selected);
   if(!canReplay(entry)||game||guestMatch||replayEngine==='recorded')return;
-  const engine=assistantId(engineOf(replayEngine)), key=replayKey(entry,engine);
-  if(replayCache.has(key)||replayJob)return;
+  const engine=replayEngine==='compare'?'miai':assistantId(engineOf(replayEngine)), key=replayKey(entry,engine);
+  const maps=replayEngine==='compare'?cachedTypes(replayCache,entry.id):null;
+  const bots=maps?miaiTypes.filter(bot=>!maps.has(bot)):undefined;
+  if(replayJob||(maps?!bots.length:replayCache.has(key)))return;
+  const bot=botOf(replayEngine);
   const controller=new AbortController(), job={controller,done:0,total:0};
   replayError='';replayJob=job;study();
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.21.0');
-    const outcome=await analyzeReplay(entry,engine,{bot:botOf(replayEngine),signal:controller.signal,onProgress:({done,total,matched,phase})=>{
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.22.0');
+    if(replayJob!==job)return;
+    const outcome=await analyzeReplay(entry,engine,{bot,bots,signal:controller.signal,onProgress:({done,total,matched,phase})=>{
       if(replayJob!==job)return;
       job.done=done;job.total=matched||total;
       if(review&&selected===entry.id)$('review-progress').textContent=phase==='loading'?assistantLabel(engine)+'を準備中…':'解析中… '+done+' / '+job.total+'手確認';
     }});
     if(replayJob!==job)return;
-    rememberReplay(key,outcome);
+    if(maps){
+      for(const [type,rows] of outcome)maps.set(type,rows);
+      rememberReplay([...maps].map(([type,rows])=>[analysisKey(entry.id,'miai',type),rows]));
+    }else rememberReplay([[key,outcome]]);
   }catch(e){
     if(replayJob!==job)return;
     replayError=e?.name==='AbortError'?'解析を中止したよ。':'解析できなかったよ。'+(e?.message||'もう一度試してね。');
@@ -980,6 +1000,38 @@ function reviewJumps(moments,grades){
   diff.textContent='AIと違う手 '+different.length+'件 ›';
   diff.onclick=()=>{ptr=different.find(i=>i>ptr)??different[0];study();};
 }
+function renderComparison(data,moments,locked){
+  const panel=$('compare-panel'),maps=data.maps;
+  panel.hidden=!maps;
+  if(!maps)return;
+  const frame=moments[ptr],ready=maps.size===miaiTypes.length;
+  const {choices,complete,split}=comparisonAt(maps,ptr);
+  const excluded=locked||frame.forced;
+  const splits=ready?splitIndices(maps,moments):[];
+  const next=$('compare-next');
+  next.disabled=!splits.length;
+  next.textContent='次の相違点へ · '+splits.length+'件 ›';
+  next.onclick=()=>{ptr=splits.find(i=>i>ptr)??splits[0];study();};
+  $('compare-state').textContent=excluded?'比較対象外':!ready?(replayJob?'解析中…':'比較待ち'):
+    !complete?'一部候補なし':split?'推奨が分かれた手':'4タイプ一致';
+  $('compare-help').textContent='自分の選択　'+frame.chosen+' ｜ タップで集計・グラフを切替';
+  const grid=$('compare-grid');
+  grid.replaceChildren(...miaiTypes.map((bot,i)=>{
+    const button=create('button','compare-card'),a=excluded?null:choices[i];
+    button.type='button';
+    button.setAttribute('aria-pressed',String(compareBot===bot));
+    button.append(create('b','','Miai '+bot));
+    const face=create('span','compare-face');
+    const discard=/^([dr])([mpsz]\d)_?$/.exec(a?.key);
+    if(discard){
+      const img=create('img');img.src=tileArt(discard[2]);img.alt='';
+      face.append(img,create('span','',(discard[1]==='r'?'立直 ':'打 ')+tileName(discard[2])));
+    }else face.textContent=a?.label||'—';
+    button.append(face,create('strong','',a?displayProbability(a.prob):'—'));
+    button.onclick=()=>{compareBot=bot;study();grid.children[i].focus({preventScroll:true});};
+    return button;
+  }));
+}
 function study(){
   const list=$('matches'), previous=selected;
   list.replaceChildren();
@@ -997,6 +1049,7 @@ function study(){
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   reviewJumps(m,summary.grades);
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot), grade=summary.grades.get(ptr);
+  renderComparison(data,m,locked);
   $('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';$('chosen').textContent=frame.chosen;
   $('review-judgment').hidden=!grade;
