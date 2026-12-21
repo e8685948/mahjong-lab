@@ -1,8 +1,9 @@
+import { ruleIds } from './rule-ids.js';
 export const STATS_KEY='mahjonglab-results-v1';
 const counters=['hands','wins','deals','riichi','calls','tsumo','winPoints','dealPoints','draws','tenpai'];
 const zero=()=>Object.fromEntries(counters.map(k=>[k,0]));
 const seat=value=>Number.isInteger(value)&&value>=0&&value<4;
-const formats=['east','south'], rules=['soul','tenhou','lab'];
+const formats=['east','south'], rules=ruleIds;
 const cpus=['miai','strong','standard','defensive','denno','pxr','friend'];
 const known=(list,allowed)=>[...new Set(Array.isArray(list)?list.filter(x=>allowed.includes(x)):[])];
 
@@ -58,13 +59,13 @@ export function statRecord(value){
   return {id:value.id,rank:value.rank,score:value.score,format:formats.includes(value.format)?value.format:null,
     rule:rules.includes(value.rule)?value.rule:null,friends:value.friends===true,
     cpus:known(value.cpus,cpus),at:Number.isSafeInteger(value.at)&&value.at>=0&&value.at<=8.64e15?value.at:legacyTime(value.id),
-    hands:validHandStats(value.hands)};
+    hands:validHandStats(value.hands),point:typeof value.point==='number'&&Number.isFinite(value.point)&&Math.abs(value.point)<10000?value.point:null};
 }
 export function statFromEntry(entry){
   if(entry?.finished!==true)return null;
   return statRecord({...entry,rank:entry.result?.rank?.[0]??entry.paipu?.rank?.[0],
     score:entry.result?.scores?.[0]??entry.paipu?.defen?.[0],at:entry.finishedAt,
-    hands:validHandStats(entry.handStats)??statsFromPaipu(entry.paipu)});
+    hands:validHandStats(entry.handStats)??statsFromPaipu(entry.paipu),point:entry.result?.point});
 }
 export function mergeStats(saved,entries){
   const out=new Map();

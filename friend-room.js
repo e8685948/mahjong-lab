@@ -170,7 +170,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
     finish(result,detailsBySlot={}){
       if(closed)return;
       phase='finished';
-      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series,handStats:detailsBySlot[seat]?.handStats,cpus:detailsBySlot[seat]?.cpus});
+      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series,handStats:detailsBySlot[seat]?.handStats,cpus:detailsBySlot[seat]?.cpus,point:detailsBySlot[seat]?.point});
     },
   };
 }

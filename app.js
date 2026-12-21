@@ -1,12 +1,12 @@
 import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-result.js?v=0.12.0';
-import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.11.0';
+import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.12.0';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.12.0';
-import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.7.0';
+import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.10.8';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
@@ -431,7 +431,7 @@ function paintStats(){
     rank.dataset.rank=String(rec.rank);
     const tags=[rec.at?dateFormat.format(rec.at):'',rec.format?matchFormat(rec.format).label:'形式不明',
       rec.rule?ruleLabel(rec.rule):'ルール不明',rec.friends?'友人卓':rec.cpus.map(cpuLabel).join('・')||'CPU・AI卓'];
-    details.append(create('strong','',rec.score.toLocaleString('ja-JP')+'点'),create('small','micro',tags.filter(Boolean).join(' · ')));
+    details.append(create('strong','',rec.score.toLocaleString('ja-JP')+'点'+(rec.point==null?'':' · '+formatLeaguePoint(rec.point))),create('small','micro',tags.filter(Boolean).join(' · ')));
     li.append(rank,details);
     if(reviewable.has(rec.id)){
       const button=create('button','','牌譜を見る');button.type='button';
@@ -606,7 +606,9 @@ for(const mq of [landscape,compactLandscape]){
   if(mq.addEventListener)mq.addEventListener('change',onChange);else mq.addListener(onChange);
 }
 updateLayout();
+function formatLeaguePoint(n){return (n>0?'+':'')+n.toFixed(1)+'P';}
 function formatLabel(f){
+  $('competition-note').hidden=!competitionPreset($('match-rule').value);
   $('format-badge').textContent='四人麻雀 · '+f.label+' · '+ruleLabel($('match-rule').value);
   $('start').textContent=cpuInputs.some(x=>x.value==='friend')?'友人卓を作る':f.label+'を始める';
 }
@@ -768,10 +770,11 @@ function handleGuestMessage(m){
     if(m.number!=null&&m.number!==friendRound)return;
     dismissWin();
     clearTimeout(autoTimer);pending=null;guestMatch=false;current.finished=true;current.result={rank:[m.rank],scores:[m.score]};
+    if(competitionPreset(current.rule)&&typeof m.point==='number'&&Number.isFinite(m.point))current.result.point=m.point;
     current.handStats=validHandStats(m.handStats);
     if(Array.isArray(m.cpus))current.cpus=m.cpus.filter(x=>cpuTypes.includes(x));
     recordFinished(current);
-    endScreen(m.rank,m.score);
+    endScreen(m.rank,m.score,current.result.point);
   }
 }
 const initialRoom=roomFromURL();
@@ -898,25 +901,26 @@ async function startMatch(config,host=null){
   game=new Majiang.Game(gameSeats,paipu=>{
     if(s!==session)return;
     current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
+    if(competitionPreset(preset))current.result.point=Number(paipu.point[0]);
     // A network table never persists the host's omniscient log.
     if(!host)current.paipu=paipu;
     current.handStats=statsFromPaipu(paipu);
     if(host){
       const bySlot=Object.fromEntries(seating.flatMap(({slot},i)=>cpus[i]==='friend'?[[slot,{
-        handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
+        point:competitionPreset(preset)?Number(paipu.point[i+1]):undefined,handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
       }]]:[]));
       host.finish(resultsByRoomSlot(seating,paipu),bySlot);
     }
-    closePxr();recordFinished(current);game=null;endScreen(paipu.rank[0],paipu.defen[0]);
+    closePxr();recordFinished(current);game=null;endScreen(paipu.rank[0],paipu.defen[0],current.result.point);
   },rules,'Mahjong Lab · '+f.label);
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;updateLayout();game.kaiju();
 }
-function endScreen(rank,score){
+function endScreen(rank,score,point){
   releaseOrientation();updateLayout();
   $('turn-text').removeAttribute('data-quiet');
   analysisOpen=false;if(!review)refreshTopOptions();
-  $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点）';
+  $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点'+(Number.isFinite(point)?' · '+formatLeaguePoint(point):'')+'）';
   const reviewButton=create('button',lobby?'':'primary','この対局を検討');
   reviewButton.type='button';reviewButton.onclick=()=>{selected=current.id;ptr=0;tab(true);};
   const exit=create('button','','タイトルに戻る');exit.type='button';exit.onclick=()=>goHome();

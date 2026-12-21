@@ -12,6 +12,8 @@ const Majiang = {
                            require('./hule'))
 };
 
+const {settle} = require('./competition');
+
 module.exports = class Game {
 
     constructor(players, callback, rule, title) {
@@ -233,6 +235,7 @@ module.exports = class Game {
         this._lizhi     = [ 0, 0, 0, 0 ];
         this._yifa      = [ 0, 0, 0, 0 ];
         this._n_gang    = [ 0, 0, 0, 0 ];
+        this._paoGang   = [ null, null, null, null ];
         this._neng_rong = [ 1, 1, 1, 1 ];
 
         this._hule        = [];
@@ -355,6 +358,8 @@ module.exports = class Game {
         if (fulou.match(/^[mpsz]\d{4}/)) {
             this._gang = fulou;
             this._n_gang[model.lunban]++;
+            if (this._rule['競技ルール'] === 'jpml' && this._n_gang[model.lunban] === 4)
+                this._paoGang[model.lunban] = d[0];
         }
 
         let paipu = { fulou: { l: model.lunban, m: fulou } };
@@ -474,6 +479,7 @@ module.exports = class Game {
                             || this._hule_option == 'lingshang' ? 0
                                 : ! rongpai                     ? 1
                                 :                                 2,
+                paoGang:    this._paoGang[menfeng],
                 tianhu:     ! (this._diyizimo && ! rongpai)     ? 0
                                 : menfeng == 0                  ? 1
                                 :                                 2
@@ -666,7 +672,7 @@ module.exports = class Game {
                 }
             }
         }
-        defen[paiming[0]] += model.lizhibang * 1000;
+        if (! this._rule['競技ルール']) defen[paiming[0]] += model.lizhibang * 1000;
         this._paipu.defen = defen;
 
         let rank = [0,0,0,0];
@@ -685,6 +691,11 @@ module.exports = class Game {
             point[paiming[0]] -= point[id];
         }
         this._paipu.point = point.map(p=> p.toFixed(round ? 0 : 1));
+        if (this._rule['競技ルール']) {
+            const competitive = settle(defen, this._rule['競技ルール']);
+            this._paipu.rank = competitive.rank;
+            this._paipu.point = competitive.point;
+        }
 
         let paipu = { jieju: this._paipu };
 
@@ -1065,6 +1076,7 @@ module.exports = class Game {
         if (! shoupai.menqian) return false;
 
         if (! rule['ツモ番なしリーチあり'] && paishu < 4) return false;
+        if (rule['競技ルール'] && paishu === 0) return false;
         if (rule['トビ終了あり'] && defen < 1000)         return false;
 
         if (Majiang.Util.xiangting(shoupai) > 0) return false;

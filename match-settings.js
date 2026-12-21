@@ -5,11 +5,22 @@ const formats={
   south:Object.freeze({id:'south',label:'半荘戦',winds:2,eastOnly:false})
 };
 export function matchFormat(value){return value==='south'?formats.south:formats.east;}
-export function rulePreset(id){return id==='tenhou'?'tenhou':id==='soul'?'soul':'lab';}
-export function ruleLabel(id){return ({tenhou:'天鳳',soul:'雀魂',lab:'従来ルール'})[rulePreset(id)];}
+import { ruleIds, ruleNames } from './rule-ids.js';
+export function rulePreset(id){return ruleIds.includes(id)?id:'lab';}
+export function ruleLabel(id){return ruleNames[rulePreset(id)];}
+export function competitionPreset(id){return id==='saikouisen'||id==='jpml';}
 export function matchRules(format,preset) {
   const id=rulePreset(preset);
   const common={'場数':format.winds,'延長戦方式':id==='lab'?0:2};
+  if(competitionPreset(id)){
+    const saiko=id==='saikouisen';
+    return Majiang.rule({...common,'競技ルール':id,'配給原点':30000,'赤牌':{m:0,p:0,s:0},'延長戦方式':0,
+      '最大同時和了数':1,'途中流局あり':false,'流し満貫あり':false,'ノーテン罰あり':true,
+      '連荘方式':2,'トビ終了あり':false,'オーラス止めあり':false,'ツモ番なしリーチあり':true,
+      'リーチ後暗槓許可レベル':1,'一発あり':saiko,'裏ドラあり':saiko,'カンドラあり':saiko,'カン裏あり':saiko,
+      'カンドラ後乗せ':false,'ダブル役満あり':false,'役満の複合あり':true,'数え役満あり':!saiko,
+      '役満パオあり':!saiko,'切り上げ満貫あり':saiko,'連風牌は2符':true});
+  }
   return Majiang.rule({...common,...(id==='lab'?{}:{
     '最大同時和了数':id==='soul'?3:2,
     'ダブル役満あり':id==='soul',

@@ -523,7 +523,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
         if (! rule['ダブル役満あり']) hupai.fanshu = '*';
         if (! rule['役満パオあり']) delete hupai.baojia;
     }
-    if (damanguan.length > 0) return damanguan;
+    if (damanguan.length > 0) return rule['競技ルール'] === 'jpml' ? damanguan.slice(0,4) : damanguan;
 
     let hupai = pre_hupai
                 .concat(menqianqing())
@@ -698,6 +698,10 @@ function hule(shoupai, rongpai, param) {
         let hudi  = get_hudi(mianzi, param.zhuangfeng, param.menfeng,
                              param.rule);
         let hupai = get_hupai(mianzi, hudi, pre_hupai, post_hupai, param.rule);
+        if (param.rule['競技ルール'] === 'jpml' && param.hupai.paoGang) {
+            const gang = hupai.find(y=>y.name==='四槓子');
+            if (gang) gang.baojia = param.hupai.paoGang;
+        }
         let rv    = get_defen(hudi.fu, hupai, rongpai, param);
 
         if (! max || rv.defen > max.defen

@@ -158,6 +158,35 @@ module.exports = class Board {
 }
 
 },
+"competition":(module,exports,require)=>{
+/* Mahjong Lab: optional competition scoring, separate from upstream defaults. */
+"use strict";
+const BONUSES = {
+    saikouisen: [30, 10, -10, -30],
+    jpml: [[0,0,0,0],[12,-1,-3,-8],[8,4,-4,-8],[8,3,1,-12],[0,0,0,0]]
+};
+function settle(scores, preset) {
+    const order = [0,1,2,3].sort((a,b)=>scores[b]-scores[a]);
+    const bonus = preset === 'jpml'
+        ? BONUSES.jpml[scores.filter(p=>p>30000).length] : BONUSES.saikouisen;
+    const rank = [], point = [];
+    for (let i=0;i<4;) {
+        let j=i+1;
+        while(j<4&&scores[order[j]]===scores[order[i]])j++;
+        const share=bonus.slice(i,j).reduce((a,b)=>a+b,0)/(j-i);
+        for(let k=i;k<j;k++){
+            const id=order[k];
+            rank[id]=i+1;
+            const value=(scores[id]-30000)/1000+share;
+            point[id]=(Math.abs(value)<.001?0:value).toFixed(1);
+        }
+        i=j;
+    }
+    return {rank,point};
+}
+module.exports={settle};
+
+},
 "game":(module,exports,require)=>{
 /*
  *  Majiang.Game
@@ -172,6 +201,8 @@ const Majiang = {
     Util:    Object.assign(require('./xiangting'),
                            require('./hule'))
 };
+
+const {settle} = require('./competition');
 
 module.exports = class Game {
 
@@ -394,6 +425,7 @@ module.exports = class Game {
         this._lizhi     = [ 0, 0, 0, 0 ];
         this._yifa      = [ 0, 0, 0, 0 ];
         this._n_gang    = [ 0, 0, 0, 0 ];
+        this._paoGang   = [ null, null, null, null ];
         this._neng_rong = [ 1, 1, 1, 1 ];
 
         this._hule        = [];
@@ -516,6 +548,8 @@ module.exports = class Game {
         if (fulou.match(/^[mpsz]\d{4}/)) {
             this._gang = fulou;
             this._n_gang[model.lunban]++;
+            if (this._rule['競技ルール'] === 'jpml' && this._n_gang[model.lunban] === 4)
+                this._paoGang[model.lunban] = d[0];
         }
 
         let paipu = { fulou: { l: model.lunban, m: fulou } };
@@ -635,6 +669,7 @@ module.exports = class Game {
                             || this._hule_option == 'lingshang' ? 0
                                 : ! rongpai                     ? 1
                                 :                                 2,
+                paoGang:    this._paoGang[menfeng],
                 tianhu:     ! (this._diyizimo && ! rongpai)     ? 0
                                 : menfeng == 0                  ? 1
                                 :                                 2
@@ -827,7 +862,7 @@ module.exports = class Game {
                 }
             }
         }
-        defen[paiming[0]] += model.lizhibang * 1000;
+        if (! this._rule['競技ルール']) defen[paiming[0]] += model.lizhibang * 1000;
         this._paipu.defen = defen;
 
         let rank = [0,0,0,0];
@@ -846,6 +881,11 @@ module.exports = class Game {
             point[paiming[0]] -= point[id];
         }
         this._paipu.point = point.map(p=> p.toFixed(round ? 0 : 1));
+        if (this._rule['競技ルール']) {
+            const competitive = settle(defen, this._rule['競技ルール']);
+            this._paipu.rank = competitive.rank;
+            this._paipu.point = competitive.point;
+        }
 
         let paipu = { jieju: this._paipu };
 
@@ -1226,6 +1266,7 @@ module.exports = class Game {
         if (! shoupai.menqian) return false;
 
         if (! rule['ツモ番なしリーチあり'] && paishu < 4) return false;
+        if (rule['競技ルール'] && paishu === 0) return false;
         if (rule['トビ終了あり'] && defen < 1000)         return false;
 
         if (Majiang.Util.xiangting(shoupai) > 0) return false;
@@ -1864,7 +1905,7 @@ function get_hupai(mianzi, hudi, pre_hupai, post_hupai, rule) {
         if (! rule['ダブル役満あり']) hupai.fanshu = '*';
         if (! rule['役満パオあり']) delete hupai.baojia;
     }
-    if (damanguan.length > 0) return damanguan;
+    if (damanguan.length > 0) return rule['競技ルール'] === 'jpml' ? damanguan.slice(0,4) : damanguan;
 
     let hupai = pre_hupai
                 .concat(menqianqing())
@@ -2039,6 +2080,10 @@ function hule(shoupai, rongpai, param) {
         let hudi  = get_hudi(mianzi, param.zhuangfeng, param.menfeng,
                              param.rule);
         let hupai = get_hupai(mianzi, hudi, pre_hupai, post_hupai, param.rule);
+        if (param.rule['競技ルール'] === 'jpml' && param.hupai.paoGang) {
+            const gang = hupai.find(y=>y.name==='四槓子');
+            if (gang) gang.baojia = param.hupai.paoGang;
+        }
         let rv    = get_defen(hudi.fu, hupai, rongpai, param);
 
         if (! max || rv.defen > max.defen

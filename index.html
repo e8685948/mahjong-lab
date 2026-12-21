@@ -14,11 +14,11 @@
     <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>相手とルールを選んで練習。対局後は、自分の選択とMiaiの候補を比較できる。</p>
     <div class="setup-options" id="setup-options">
       <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
-      <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option></select></label>
+      <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option><option value="saikouisen">最高位戦</option><option value="jpml">連盟公式</option></select></label>
       <label>CPUの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
       <fieldset id="cpu-setup"><legend>対戦相手（席順は毎回ランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
       <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
-    </div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回に約50 MB。pxrを選ぶと、追加で約60 MBを読み込むよ。ログイン・APIキー不要。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button></section>
+    </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回に約50 MB。pxrを選ぶと、追加で約60 MBを読み込むよ。ログイン・APIキー不要。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button></section>
     <section class="welcome friend-panel" id="friend-lobby" hidden>
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓</h1>
       <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。</p>
@@ -54,7 +54,7 @@
     <div class="stats-filters" aria-label="成績の絞り込み">
       <label>対局形式<select id="stats-format"><option value="">すべて</option><option value="east">東風戦</option><option value="south">半荘戦</option></select></label>
       <label>対戦相手<select id="stats-opponent"><option value="">すべて</option><option value="solo">CPU・AI卓</option><option value="friend">友人卓</option></select></label>
-      <label>ルール<select id="stats-rule"><option value="">すべて</option><option value="soul">雀魂</option><option value="tenhou">天鳳</option><option value="lab">従来ルール</option></select></label>
+      <label>ルール<select id="stats-rule"><option value="">すべて</option><option value="soul">雀魂</option><option value="tenhou">天鳳</option><option value="lab">従来ルール</option><option value="saikouisen">最高位戦</option><option value="jpml">連盟公式</option></select></label>
     </div>
     <dl class="stats-overview" id="stats-overview"></dl>
     <p class="micro stats-data-note" id="stats-data-note"></p>
@@ -81,4 +81,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.12.0"></script></body></html>
+<script src="./vendor/core.js?v=0.12.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.12.1"></script></body></html>
