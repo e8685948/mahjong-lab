@@ -1,0 +1,165 @@
+const VERSION=1;
+const ROOM=/^ml-[a-f0-9]{32}$/;
+let library;
+export const isRoomId=value=>typeof value==='string'&&ROOM.test(value);
+export const roomFromURL=(value=location.href)=>{
+  try{
+    const l=new URL(value,location.href);
+    const id=new URLSearchParams(l.hash.slice(1)).get('room');
+    return isRoomId(id)?id:null;
+  }catch{return null;}
+};
+export function cleanName(value){
+  return Array.from((typeof value==='string'?value:'').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,16).join('')||'友人';
+}
+const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+export const freshRoom=()=>'ml-'+code();
+export function narrowAction(action){return {kind:action.kind,key:action.key,label:action.label,p:action.p};}
+const outbound=(type,data={})=>({v:VERSION,type,...data});
+const message=m=>m&&typeof m==='object'&&m.v===VERSION&&typeof m.type==='string';
+const send=(connection,type,data)=>{
+  if(!connection?.open)return false;
+  try{connection.send(outbound(type,data));return true;}catch{return false;}
+};
+export function consumeChoice(pending,seat,payload){
+  const p=pending.get(seat);
+  if(!p||p.token!==payload?.turn||typeof payload.key!=='string')return false;
+  const choice=p.legal.find(a=>a.key===payload.key);
+  if(!choice)return false;
+  pending.delete(seat);
+  p.reply(choice.reply);
+  return true;
+}
+
+function getPeer(){
+  if(window.peerjs?.Peer)return Promise.resolve(window.peerjs.Peer);
+  return library??=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');s.src='./vendor/peerjs/peerjs.min.js?v=1.5.5';
+    s.onload=()=>window.peerjs?.Peer?resolve(window.peerjs.Peer):reject(Error('接続機能を起動できませんでした'));
+    s.onerror=()=>reject(Error('接続機能を読み込めませんでした'));
+    document.head.append(s);
+  }).catch(e=>{library=null;throw e;});
+}
+async function peerInstance(id){
+  const Peer=await getPeer();
+  const local=location.hostname==='localhost'||location.hostname==='127.0.0.1';
+  const opts=local&&window.MAHJONG_TEST_PEER?window.MAHJONG_TEST_PEER:{
+    config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}
+  };
+  return id?new Peer(id,opts):new Peer(opts);
+}
+
+export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
+  const id=freshRoom(), peer=await peerInstance(id), members=new Map(), pending=new Map();
+  const wanted=[...seats], waiting=new Set();
+  let closed=false, phase='lobby', count=0;
+  const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
+  const announce=()=>{
+    const list=roster();
+    for(const m of members.values())send(m.conn,'roster',{list});
+    onChange?.(list);
+  };
+  function close(reason='ホストが友人卓を閉じたよ。'){
+    if(closed)return;
+    closed=true;clearTimeout(timer);
+    for(const m of members.values())send(m.conn,'end',{reason});
+    for(const c of waiting)c.close();
+    for(const p of pending.values())p.reply({});
+    pending.clear();
+    setTimeout(()=>peer.destroy(),250);
+  }
+  const fail=reason=>{if(closed)return;close(reason);onEnd?.(reason);};
+  const timer=setTimeout(()=>fail('部屋を作れなかったよ。通信を確認して、もう一度試してね。'),16000);
+  peer.on('open',()=>{if(closed)return;clearTimeout(timer);onReady?.(id);announce();});
+  peer.on('error',e=>{
+    if(closed)return;
+    if(!peer.open&&phase==='lobby'&&members.size===0)fail('友人卓に接続できなかったよ。通信を確認してね。');
+    else if(e?.type==='disconnected'&&phase==='lobby'&&!peer.destroyed)peer.reconnect();
+  });
+  peer.on('connection',conn=>{
+    if(closed){conn.close();return;}
+    waiting.add(conn);
+    let seat;
+    const expires=setTimeout(()=>{if(seat==null)conn.close();},14000);
+    conn.on('data',m=>{
+      if(closed||!message(m))return;
+      if(seat!=null){
+        if(m.type==='choose'&&phase==='match')consumeChoice(pending,seat,m);
+        if(m.type==='leave')conn.close();
+        return;
+      }
+      if(m.type!=='hello')return;
+      const openSeat=wanted.find(s=>!members.has(s));
+      if(phase!=='lobby'||openSeat==null){
+        clearTimeout(expires);
+        send(conn,'reject',{reason:phase!=='lobby'?'対局が始まっているよ。':'友人席が埋まっているよ。'});
+        setTimeout(()=>conn.close(),160);return;
+      }
+      clearTimeout(expires);waiting.delete(conn);seat=openSeat;
+      members.set(seat,{conn,name:cleanName(m.name)});
+      send(conn,'welcome',{seat});announce();
+    });
+    const gone=()=>{
+      clearTimeout(expires);waiting.delete(conn);
+      if(closed||seat==null||members.get(seat)?.conn!==conn)return;
+      const name=members.get(seat).name;
+      members.delete(seat);
+      if(phase==='match')fail(name+'との接続が切れたため、対局を終了したよ。');
+      else if(phase==='lobby')announce();
+    };
+    conn.on('close',gone);conn.on('error',gone);
+  });
+  return {
+    id,roster,close,
+    begin(config){if(closed||phase!=='lobby'||members.size!==wanted.length)return null;
+      phase='match';
+      for(const m of members.values())send(m.conn,'start',{config});
+      return Object.fromEntries([...members].map(([s,m])=>[s,m.name]));},
+    state(seat,view){if(!closed&&view&&phase==='match'&&!pending.has(seat))send(members.get(seat)?.conn,'state',{view});},
+    ask(seat,view,legal,reply){
+      if(closed||phase!=='match'){reply({});return;}
+      const token=++count;
+      pending.set(seat,{token,legal,reply});
+      if(!send(members.get(seat)?.conn,'state',{view,turn:token,legal:legal.map(narrowAction)}))
+        fail('友人に手番を送れなかったため、対局を終了したよ。');
+    },
+    finish(result){
+      if(closed)return;
+      phase='finished';
+      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat]});
+    },
+  };
+}
+
+export async function joinRoom(id,name,{onStatus,onMessage,onEnd}={}){
+  if(!isRoomId(id))throw Error('招待リンクを確認してね。');
+  const peer=await peerInstance();
+  let conn,closed=false,accepted=false;
+  const close=(notify=true)=>{
+    if(closed)return;
+    closed=true;clearTimeout(timer);
+    if(notify)send(conn,'leave');
+    setTimeout(()=>peer.destroy(),100);
+  };
+  const fail=reason=>{if(closed)return;close(false);onEnd?.(reason);};
+  const timer=setTimeout(()=>fail('ホストにつながらなかったよ。同じWi‑Fiで試すか、新しい招待リンクを確認してね。'),24000);
+  peer.on('open',()=>{
+    if(closed)return;
+    onStatus?.('ホストに接続中…');
+    conn=peer.connect(id,{reliable:true,serialization:'json',label:'mahjong-lab-v1'});
+    conn.on('open',()=>{if(!closed)send(conn,'hello',{name:cleanName(name)});});
+    conn.on('data',m=>{
+      if(closed||!message(m))return;
+      if(m.type==='welcome'){accepted=true;clearTimeout(timer);}
+      if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。');return;}
+      if(accepted)onMessage?.(m);
+    });
+    conn.on('close',()=>fail('ホストとの接続が切れたよ。'));
+    conn.on('error',()=>fail('友人卓との接続を続けられなかったよ。'));
+  });
+  peer.on('error',e=>{
+    if(e?.type==='peer-unavailable')fail('部屋が見つからなかったよ。ホストに招待リンクを確認してね。');
+    else if(!accepted)fail('友人卓に接続できなかったよ。同じWi‑Fiで試してね。');
+  });
+  return {close,choose:(turn,key)=>send(conn,'choose',{turn,key})};
+}

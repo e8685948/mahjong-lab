@@ -187,3 +187,34 @@ button.brand:hover b{color:var(--gold)}
 [data-tilt=on] .board .tile.tile-back{--ivory-side:#586f9b;--ivory-base:#172841;background-color:#263e62}
 [data-tilt=on] .own .tile{--depth:clamp(1.5px,.6vw,5px)}
 [data-tilt=on] .board .round-info .tile{--depth:1.5px}
+
+.friend-panel label{display:block;color:var(--muted);font-size:.85rem;margin-top:.5rem}
+.friend-panel input{max-width:100%;min-width:0;width:100%;border:1px solid #456361;border-radius:8px;background:#112529;color:var(--text);padding:.58rem .62rem;font:inherit;font-size:16px}
+.friend-panel .friend-inline{display:flex;align-items:center;gap:8px;margin:.45rem 0;flex-wrap:wrap}
+.friend-panel .friend-inline input{flex:1 1 210px}
+.friend-panel ul{padding-left:1.3rem;font-size:.9rem;color:var(--mint)}
+.friend-panel .friend-inline .primary{margin:0}
+#join-open{margin-top:.65rem}
+#lobby-status,#join-status{min-height:1rem;color:var(--gold)}
+
+.top-view-options{
+  margin:0 0 8px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;
+  background:#13282e;color:var(--muted);font-size:.80rem
+}
+#live-view-options{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.top-view-options label{white-space:nowrap;display:inline-flex;gap:3px;align-items:center}
+.top-view-options .opponent-controls{justify-content:start}
+.top-view-options .opponent-controls select{font-size:.76rem;padding:2px 6px}
+.table .seathead.seat-active{
+  border-color:#ffdf6e;background:#342e16;color:#fff5c9;
+  box-shadow:0 0 0 1px #ffda62,0 0 clamp(4px,1.4cqw,11px) #ffe36dbb,inset 0 0 4px #e1b44755;
+}
+.table .seathead.seat-active .seat-wind{background:#8b6729;color:#fff4b9}
+.table .center{min-height:18.1cqw;max-height:22cqw}
+.table .center .center-dora{gap:.3cqw;margin:0}
+.table .center .center-dora .tile{width:2.95cqw;max-width:16px;margin:0}
+@media(orientation:landscape) and (max-height:600px){
+  [data-layout=wide] #view-options:not([hidden])~#play-page #live .table{width:min(100%,440px,max(119px,calc(100dvh - 241px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}
+  [data-layout=wide] #view-options:not([hidden])~#study-page #review-board .table{width:min(100%,410px,max(117px,calc(100dvh - 258px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}
+  [data-layout=wide] .top-view-options{padding:2px 6px;margin-bottom:3px}
+}
