@@ -1,6 +1,7 @@
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js';
 import { matchFormat, matchRules, openingHands, opponentHands } from './match-settings.js';
 import { SEAT_ROTATIONS, opponentRack } from './table-layout.js';
+import { recommendedDiscard, displayProbability } from './recommendation.js';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
@@ -10,11 +11,21 @@ let library=[], game=null, current=null, pending=null, ptr=0, selected='', revie
 try{const a=JSON.parse(localStorage.getItem(LS)||'[]');if(Array.isArray(a))library=a.filter(x=>x?.id&&Array.isArray(x.moments));}catch{}
 const status=s=>{$('status').textContent=s;};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
-function tile(p, {cls='',click=null}={}){
+function tile(p, {cls='',click=null,hint=null}={}){
   const el=create(click?'button':'span','tile '+cls);if(!safeP(p)){el.textContent='?';return el;}
   const src=p[0]==='z'?honors[+p[1]-1]:({m:'Man',p:'Pin',s:'Sou'}[p[0]]+classOf(p)+(p[1]==='0'?'-Dora':''));
   const img=create('img');img.src='assets/tiles/'+src+'.svg';img.alt=tileName(p);img.draggable=false;el.append(img);
-  if(click){ el.type='button';el.setAttribute('aria-label',tileName(p)+(p.includes('_')?' ツモ切り':''));el.onclick=click;}
+  const label=tileName(p)+(p.includes('_')?' ツモ切り':'');
+  if(click){el.type='button';el.setAttribute('aria-label',label);el.onclick=click;}
+  if(hint){
+    const name=hint.riichi?'Miai 推奨立直打牌':'Miai 推奨打牌';
+    const description=name+' '+displayProbability(hint.prob);
+    const arrow=create('span','hint-arrow');arrow.setAttribute('aria-hidden','true');el.append(arrow);
+    el.classList.add('recommended');if(hint.riichi)el.classList.add('recommended-riichi');
+    el.title=description;
+    if(click)el.setAttribute('aria-label',label+'、'+description);
+    else img.alt=label+'、'+description;
+  }
   return el;
 }
 function tileBack(cls=''){
@@ -68,10 +79,14 @@ function board(el,s,opts=[],display={}){
   paintRacks(table,s,display.show,display.view);
   const own=create('div','own');
   const hand=create('div','hand');hand.setAttribute('aria-label','自分の手牌');
-  for(const p of s.hand.tiles) {
-    const a=opts.find(x=>x.p===p);hand.append(tile(p,{click:a?()=>choose(a):null}));
+  let placed=false;
+  function addOwnTile(p,cls=''){
+    const a=opts.find(x=>x.p===p), marked=!placed&&display.hint?.tile===p;
+    hand.append(tile(p,{cls,click:a?()=>choose(a):null,hint:marked?display.hint:null}));
+    if(marked)placed=true;
   }
-  if(s.hand.draw){const p=s.hand.draw+'_',a=opts.find(x=>x.p===p);hand.append(tile(p,{cls:'drawn',click:a?()=>choose(a):null}));}
+  for(const p of s.hand.tiles)addOwnTile(p);
+  if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn');
   own.append(hand);
   if(s.hand.melds?.length){const bottomMelds=create('div','bottom-melds');addMelds(bottomMelds,s.hand.melds);own.append(bottomMelds);}
   root.append(table,own);el.replaceChildren(root);
@@ -103,7 +118,8 @@ function advice(el,list){
 function liveRender(s){
   const opts=pending?.legal||[], r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
-  board($('board'),s,active,liveRackOptions());$('live-hand-view').disabled=!$('live-reveal').checked;
+  const hint=$('tile-hint').checked?recommendedDiscard(pending?.advice,{riichiOnly:riichi}):null;
+  board($('board'),s,active,{...liveRackOptions(),hint});$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
@@ -138,7 +154,7 @@ function study(){
   const opponents=frame.snapshot?.opponents, show=$('review-reveal').checked;
   $('review-opponent-panel').hidden=!opponents?.length;
   $('review-hand-view').disabled=!show;
-  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value});
+  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,hint:recommendedDiscard(frame.advice)});
   advice($('review-advice'),frame.advice);
 }
 function tab(toStudy){
@@ -153,9 +169,27 @@ let prefs={};
 try{prefs=JSON.parse(localStorage.getItem(PREF)||'{}')||{};}catch{}
 $('match-format').value=matchFormat(prefs.format).id;
 $('setup-reveal').checked=prefs.reveal!==false;
+$('tile-hint').checked=prefs.tileHint!==false;
+let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
+const landscape=window.matchMedia('(orientation: landscape)');
+const compactLandscape=window.matchMedia('(orientation: landscape) and (max-height: 600px)');
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({format:$('match-format').value,reveal:$('setup-reveal').checked}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({format:$('match-format').value,reveal:$('setup-reveal').checked,tileHint:$('tile-hint').checked,layout:layoutPreference}));}catch{}
 }
+function updateLayout(){
+  const useWide=layoutPreference?layoutPreference==='wide':compactLandscape.matches;
+  document.documentElement.dataset.layout=useWide?'wide':'stacked';
+  $('layout-toggle').setAttribute('aria-pressed',String(useWide));
+  $('layout-toggle').textContent=useWide?'縦画面':'横画面';
+  $('layout-toggle').setAttribute('aria-label',useWide?'縦画面レイアウトに切り替え':'横画面レイアウトに切り替え');
+  $('rotate-note').hidden=!(useWide&&!landscape.matches);
+}
+$('layout-toggle').onclick=()=>{layoutPreference=document.documentElement.dataset.layout==='wide'?'stacked':'wide';savePrefs();updateLayout();};
+for(const mq of [landscape,compactLandscape]) {
+  if(mq.addEventListener)mq.addEventListener('change',updateLayout);else mq.addListener(updateLayout);
+}
+updateLayout();
+$('tile-hint').onchange=()=>{savePrefs();if(game&&latestSnapshot)liveRender(latestSnapshot);};
 function formatLabel(f){
   $('format-badge').textContent='四人麻雀 · '+f.label;
   $('start').textContent=f.label+'を始める';
