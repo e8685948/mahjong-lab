@@ -1,7 +1,8 @@
+import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
-import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.7.0';
+import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.8.0';
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.7.0';
-import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js?v=0.7.0';
+import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js?v=0.8.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { recommendedDiscard, displayProbability } from './recommendation.js';
@@ -224,8 +225,10 @@ $('cpu-speed').onchange=savePrefs;
 const cpuInputs=[1,2,3].map(i=>$('cpu-'+i));
 for(const [i,select] of cpuInputs.entries()){
   for(const id of cpuTypes){const o=create('option','',cpuLabel(id));o.value=id;select.append(o);}
-  select.value=cpuType(prefs.cpus?.[i]);select.onchange=savePrefs;
+  select.value=cpuType(prefs.cpus?.[i]);select.onchange=()=>{savePrefs();updatePxrNote();};
 }
+function updatePxrNote(){$('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr');}
+updatePxrNote();
 const auto={noCalls:normalizeCallSwitch(prefs.auto),tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
 const autoBar=$('auto-controls');
 const autoButtons=[...autoBar.querySelectorAll('[data-auto]')];
@@ -294,7 +297,8 @@ $('export').onclick=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,...item},null,2)],{type:'application/json'}));
   const a=create('a');a.href=url;a.download='mahjong-lab-'+item.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 };
-let worker, req=0, requests=new Map(),gameSeats;
+let worker, req=0, requests=new Map(),gameSeats,pxr;
+function closePxr(reason){pxr?.close(reason);pxr=null;}
 function resetWorker(err) {
   for(const r of requests.values()){clearTimeout(r.timer);r.reject(err);}requests.clear();worker?.terminate();worker=null;
 }
@@ -315,20 +319,53 @@ $('start').onclick=async ()=>{
   const speed=cpuSpeed($('cpu-speed').value);
   for(const el of $('setup-options').querySelectorAll('select,input'))el.disabled=true;
   btn.disabled=true;$('match-format').disabled=true;$('start-status').textContent='Miaiのモデルを読み込み中…';
-  try{await rpc({op:'init',eastOnly:f.eastOnly});}catch(e){if(s!==session)return;resetWorker(e);$('start-status').textContent='読み込めなかったよ。再試行してね。('+e.message+')';btn.disabled=false;for(const el of $('setup-options').querySelectorAll('select,input'))el.disabled=false;return;}
+  let loading='Miai';
+  try {
+    await rpc({op:'init',eastOnly:f.eastOnly});
+    if(s!==session)return;
+    if(cpus.includes('pxr')){
+      loading='pxr';
+      $('start-status').textContent='pxrのモデルを読み込み中…';
+      pxr=openPxr(message=>{if(s===session)$('start-status').textContent='pxr：'+message+'…';});
+      await pxr.init();
+    }
+  }catch(e){
+    if(s!==session)return;
+    closePxr(e);
+    if(loading==='Miai')resetWorker(e);
+    $('start-status').textContent=loading+'を読み込めなかったよ。再試行するか、対戦相手を変更してね。('+e.message+')';
+    btn.disabled=false;
+    for(const el of $('setup-options').querySelectorAll('select,input'))el.disabled=false;
+    return;
+  }
   if(s!==session)return;
   $('start-status').textContent='';$('start-pane').hidden=true;$('live').hidden=false;$('match-message').textContent='';
   status('対局中'); selected=''; ptr=0;
   startHands=[];handOrder=[];latestSnapshot=null;pending=null;riichi=false;auto.tsumogiri=false;paintAuto();formatLabel(f);
   $('live-reveal').checked=$('setup-reveal').checked;$('live-hand-view').value='current';paintLiveOpponents();
   current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,speed,moments:[]};
-  let warned=false;
+  const warned=new Set();
   const ui={
     resultPause:1200,snapshot,cancelled:()=>s!==session,ask(p){if(s!==session)return;pending=p;liveRender(p.snapshot);scheduleAuto();},
-    error(e){if(s!==session)return;status('Miai解析にエラー');$('match-message').textContent='解析できない場面があったよ。対局は続行できる。';console.warn(e.message);},
-    fallback(){if(!warned){warned=true;status('一部の手は代替CPUで続行');}}
+    error(e,engine='miai'){
+      if(s!==session)return;
+      const name=cpuLabel(engine);
+      status(name+'にエラー');
+      $('match-message').textContent=engine==='pxr'?'pxrを続けられないため、CPU 強めで続行するよ。':'Miaiで解析できない場面があったよ。対局は続行できる。';
+      console.warn(name+': '+e.message);
+      if(engine==='pxr'){
+        closePxr(e);
+        for(const [i,cpu] of cpus.entries())if(cpu==='pxr'){cpus[i]='strong';game.model.player[i+1]=cpuLabel('strong');}
+      }
+    },
+    fallback(engine){if(!warned.has(engine)){warned.add(engine);status(cpuLabel(engine)+'の一部の手は代替CPUで続行');}}
   };
-  const api={feed:(seat,events)=>worker&&(seat===0||cpus[seat-1]==='miai')&&s===session?rpc({op:'feed',seat,events}):Promise.resolve(null)};
+  const api={feed(seat,events,legal){
+    if(s!==session)return Promise.resolve(null);
+    if(seat&&cpus[seat-1]==='pxr'&&pxr)return pxr.feed(seat,events,legal);
+    if(worker&&(seat===0||cpus[seat-1]==='miai'))return rpc({op:'feed',seat,events});
+    return Promise.resolve(null);
+  }};
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai'));
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
@@ -346,7 +383,7 @@ $('start').onclick=async ()=>{
   game=new Majiang.Game(gameSeats,paipu=>{
     if(s!==session)return;
     current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};current.paipu=paipu;
-    persist();game=null;$('turn-text').textContent='対局終了 · あなたは '+paipu.rank[0]+' 位（'+paipu.defen[0]+' 点）';
+    closePxr();persist();game=null;$('turn-text').textContent='対局終了 · あなたは '+paipu.rank[0]+' 位（'+paipu.defen[0]+' 点）';
     const b=create('button','primary','この対局を検討');b.type='button';b.onclick=()=>{selected=current.id;ptr=0;tab(true);};
     const replay=create('button','','もう一度打つ'); replay.type='button';replay.onclick=goHome;
     $('actions').replaceChildren(b,replay);if(review)study();
@@ -359,7 +396,7 @@ function goHome(){
   if(game){
     ++session;game.stop();game=null;clearTimeout(autoTimer);
     const old=pending;pending=null;old?.reply({});
-    resetWorker(Error('対局を終了しました'));
+    resetWorker(Error('対局を終了しました'));closePxr();
   }
   latestSnapshot=null;gameSeats=null;riichi=false;handOrder=[];
   $('live').hidden=true;$('start-pane').hidden=false;
@@ -373,7 +410,7 @@ $('home').onclick=()=>{
     if(quit.open)return;
     quit.returnValue='stay';clearTimeout(autoTimer);quit.showModal();
   }else if($('start').disabled && !$('start-pane').hidden){
-    ++session;resetWorker(Error('読み込みを中止しました'));$('start-status').textContent='';goHome();
+    ++session;resetWorker(Error('読み込みを中止しました'));closePxr();$('start-status').textContent='';goHome();
   }else goHome();
 };
 quit.onclose=()=>{if(quit.returnValue==='quit')goHome();else scheduleAuto();};

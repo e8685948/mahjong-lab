@@ -97,7 +97,7 @@ export class Seat extends Majiang.Player {
   }
   enqueue(msg,legal=[]) {
     const events=this.bridge.events(msg,this.model);
-    if(events.length) this.queue=this.queue.then(()=>this.api.feed(this.seat,events,legal)).catch(e=>{this.ui.error(e);return null;});
+    if(events.length) this.queue=this.queue.then(()=>this.api.feed(this.seat,events,legal)).catch(e=>{this.ui.error(e,this.engine);return null;});
     else this.queue=this.queue.then(()=>null);
     return this.queue;
   }
@@ -114,7 +114,7 @@ export class Seat extends Majiang.Player {
     if(!found && advice.length)found=legal.find(x=>x.key===advice[0].key);
     if(Number.isInteger(result?.legalIndex))found=legal[result.legalIndex];
     if(!found) {
-      if(this.engine==='miai')this.ui.fallback(this.engine);
+      if(this.engine==='miai'||this.engine==='pxr')this.ui.fallback(this.engine);
       found=cpuAction(this,legal,this.engine==='defensive'?'defensive':this.engine!=='standard');
     }
     reply(found.reply);
