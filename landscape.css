@@ -53,7 +53,7 @@
   overflow:auto;overscroll-behavior:contain;
 }
 [data-layout=wide] #review-board .table {
-  width:min(100%,410px,max(135px,calc(var(--wide-h) - 223px - var(--safe-top) - var(--safe-bottom))));
+  width:min(100%,410px,max(184px,calc(var(--wide-h) - 223px - var(--safe-top) - var(--safe-bottom))));
 }
 [data-layout=wide] #review-board .hand .tile:not(.hand-chart-slot .tile),
 [data-layout=wide] #review-board .hand-chart-slot {

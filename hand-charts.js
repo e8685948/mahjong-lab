@@ -32,6 +32,11 @@ export function discardPolicy(advice,{riichiOnly=false}={}) {
   return scores;
 }
 
+export function hasDiscardAdvice(advice){
+  return Boolean(advice?.some(a=>DISCARD.test(a?.key??'')&&
+    (a.recommended===true||(Number.isFinite(a.prob)&&a.prob>=0&&a.prob<=1))));
+}
+
 function shapeDanger(tile,available,genbutsu) {
   const suit=tile[0],n=+tile[1],own=available(tile);
   const single=.15*clamp(own/2), pair=.18*clamp((own-1)/2);
@@ -66,6 +71,8 @@ export function dangerLevels(snapshot,p,seen=knownTiles(snapshot??{})) {
 
 export function chartForHand(snapshot,advice,{riichiOnly=false,actionable}={}) {
   const policy=discardPolicy(advice,{riichiOnly});
+  const pick=advice?.find(a=>a.recommended===true);
+  const recommendation=DISCARD.exec(pick?.key??'');
   const allow=actionable?new Set(actionable):snapshot?.seats?.[0]?.riichi
     ?new Set(snapshot.hand?.draw?[snapshot.hand.draw+'_']:[]):null;
   const tiles=new Map();
@@ -80,6 +87,10 @@ export function chartForHand(snapshot,advice,{riichiOnly=false,actionable}={}) {
     if(chart.policy?.prob>0&&(!best||chart.policy.prob>best.prob)){
       best={tile:key,prob:chart.policy.prob,riichi:chart.policy.reach>chart.policy.normal};
     }
+  }
+  if(recommendation&&(!riichiOnly||recommendation[1]==='r')&&tiles.has(recommendation[2])) {
+    best={tile:recommendation[2],riichi:recommendation[1]==='r',deterministic:true};
+    tiles.get(best.tile).recommended=true;
   }
   return {tiles,best};
 }

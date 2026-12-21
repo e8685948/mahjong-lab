@@ -1,3 +1,4 @@
+import { dennoRecommendation } from './assistant-ai.js';
 import { cpuAction } from './cpu.js?v=0.7.0';
 const winds=['E','S','W','N','P','F','C'];
 export const ordered=(a,ids)=>ids.reduce((out,id,i)=>(out[id]=a[i],out),[]);
@@ -36,6 +37,8 @@ function actionMatch(legal,a,txt='') {
   }
 }
 export function adviceFor(result, legal) {
+  const selected=typeof result?.recommendationKey==='string'&&legal.find(a=>a.key===result.recommendationKey);
+  if(selected)return [{key:selected.key,label:selected.label,recommended:true}];
   const options=new Map();
   for(const c of result?.top_k||[]){
     const a=actionMatch(legal,c.mjai,c.label);
@@ -96,8 +99,13 @@ export class Seat extends Majiang.Player {
     super.action(msg,cb);
   }
   enqueue(msg,legal=[]) {
+    if(this.seat===0&&this.engine==='denno'){
+      this.queue=this.queue.then(()=>dennoRecommendation(this.denno??=new DennoPlayer(),msg,legal))
+        .catch(e=>{this.ui.error(e,this.engine,this.seat);return null;});
+      return this.queue;
+    }
     const events=this.bridge.events(msg,this.model);
-    if(events.length) this.queue=this.queue.then(()=>this.api.feed(this.seat,events,legal)).catch(e=>{this.ui.error(e,this.engine);return null;});
+    if(events.length) this.queue=this.queue.then(()=>this.api.feed(this.seat,events,legal)).catch(e=>{this.ui.error(e,this.engine,this.seat);return null;});
     else this.queue=this.queue.then(()=>null);
     return this.queue;
   }

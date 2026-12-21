@@ -1,3 +1,4 @@
+import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.13.0';
 import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-result.js?v=0.12.0';
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
@@ -5,13 +6,13 @@ import { layoutMeld } from './meld-layout.js';
 import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
-import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.12.0';
+import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.13.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.10.8';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { displayProbability } from './recommendation.js';
-import { chartForHand, discardPolicy } from './hand-charts.js';
+import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.13.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
@@ -73,6 +74,7 @@ function chartTile(p,el,analysis,drawn){
     const bar=create('i','policy-bar');
     bar.style.setProperty('--score',(analysis.policy.prob*100)+'%');top.append(bar);
   }
+  if(analysis?.recommended)top.append(create('i','policy-pick'));
   const bottom=create('span','opponent-tracks');bottom.setAttribute('aria-hidden','true');
   for(const d of analysis?.danger??[]){
     const channel=create('i','risk-track risk-'+d.color);
@@ -82,9 +84,9 @@ function chartTile(p,el,analysis,drawn){
   }
   slot.append(top,el,bottom);return slot;
 }
-function graphLegend(){
+function graphLegend(engine){
   const info=create('div','graph-legend');
-  const top=create('span','graph-key policy-key','上：Miai推奨度');
+  const top=create('span',(reportsProbabilities(engine)?'graph-key policy-key':'graph-key pick-key'),reportsProbabilities(engine)?'上：Miai推奨度':'上：'+assistantLabel(engine)+'の推奨打牌');
   const order=create('span','graph-order');
   order.append(create('span','','下：放銃危険度（目安）'),create('span','graph-key risk-left','上家'),
     create('span','graph-key risk-middle','対面'),create('span','graph-key risk-right','下家'));
@@ -204,7 +206,9 @@ function board(el,s,opts=[],display={}){
     const wind=create('b','seat-wind',p.wind);
     if(start){wind.dataset.starter='true';wind.title='起家（東1局の親）';}
     if(p.riichi)wind.dataset.riichi='true';
-    header.append(wind,create('span',nameClass,label),create('span','seat-score',p.score.toLocaleString('ja-JP')));
+    const identity=create('span','seat-identity');
+    identity.append(create('span',nameClass,label),create('span','seat-score',p.score.toLocaleString('ja-JP')));
+    header.append(wind,identity);
     const river=create('div','river'+(p.river.length>24?' river-dense':''));
     river.style.setProperty('--river-rows',Math.max(4,Math.ceil(p.river.length/6)));
 
@@ -242,7 +246,7 @@ function board(el,s,opts=[],display={}){
   function addOwnTile(p,cls=''){
     const a=opts.find(x=>x.p===p), analysis=graph?.tiles.get(p);
     const mark=graph?.best?.tile===p?graph.best:null;
-    const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):'',
+    const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):analysis.recommended?assistantLabel(display.assistant)+'の推奨打牌':'',
       ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
     const face=tile(p,{cls:graph?'':cls,click:a?()=>choose(a):null,mark,annotation,dora:doraForTile(p,doras)});
     hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
@@ -252,7 +256,7 @@ function board(el,s,opts=[],display={}){
   const hadAutoFocus=display.controls?.contains(document.activeElement)?document.activeElement:null;
   if(display.controls){display.controls.hidden=false;own.append(display.controls);}
   own.append(hand);
-  if(graph)own.append(graphLegend());
+  if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');stage.append(table);
   root.append(info,stage,own);el.replaceChildren(root);
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
@@ -289,23 +293,29 @@ function snapshot(seat){
 function persist(){
   try{localStorage.setItem(LS,JSON.stringify(library.slice(0,10)));}catch{status('端末の容量不足。JSONで保存してね。');}
 }
-function advice(el,list,snapshot){
+function advice(el,list,snapshot,engine){
+  const name=assistantLabel(engine);
   el.replaceChildren();
-  if(!list?.length){el.append(create('p','micro','この場面のMiai候補はありません。'));return;}
+  if(!list?.length){el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
   const visible=list.slice(0,6), breakdown=analyzeDiscards(snapshot,visible), explained=explainDiscard(breakdown);
   if(explained){
     const reason=create('section','discard-explanation');
     reason.append(create('h3','','打牌理由と狙い（推測）'));
-    if(visible[0]?.key!==explained.row.key)reason.append(create('p','micro','Miaiの第1候補は「'+visible[0].label+'」。以下は打牌を選ぶ場合の解説。'));
+    if(visible[0]?.key!==explained.row.key)reason.append(create('p','micro',name+'の第1候補は「'+visible[0].label+'」。以下は打牌を選ぶ場合の解説。'));
     reason.append(create('b','',explained.row.label+'：'+explained.direction),create('p','',explained.facts.join(' ')),
-      create('p','micro','手牌と公開情報からの推測で、Miai自身の説明ではないよ。'));
+      create('p','micro','手牌と公開情報からの推測で、'+name+'自身の説明ではないよ。'));
     el.append(reason);
   }
   for(const a of visible){
-    const row=create('div','candidate'),bar=create('div','prob'),fill=create('i');
+    const row=create('div','candidate');
+    if(a.recommended===true){
+      row.classList.add('deterministic');row.append(create('span','',a.label),create('strong','candidate-value','推奨'));
+      el.append(row);continue;
+    }
+    const bar=create('div','prob'),fill=create('i');
     const prob=Math.min(1,Math.max(0,a.prob));
     fill.style.width=(prob*100)+'%';bar.append(fill);
-    bar.setAttribute('role','img');bar.setAttribute('aria-label','Miai推奨度 '+displayProbability(prob));
+    bar.setAttribute('role','img');bar.setAttribute('aria-label',name+'推奨度 '+displayProbability(prob));
     row.append(create('span','',a.label),bar,create('strong','candidate-value',displayProbability(prob)));el.append(row);
   }
   if(breakdown.length){
@@ -330,15 +340,18 @@ function liveRender(s){
   const locked=afterRiichi(pending?.snapshot||s);
   const analysis=document.documentElement.dataset.screen==='analysis';
   const tableOnly=document.documentElement.dataset.screen==='table';
-  const hintsEnabled=$('live-hints').checked&&!playingFriends;
+  const assistant=assistantId(current?.assistant);
+  const hintsEnabled=$('live-hints').checked&&!playingFriends&&assistant!=='off';
+  $('live-hint-controls').hidden=playingFriends||assistant==='off';
+  $('live-hints-label').textContent=assistantLabel(assistant)+'の候補・グラフ';
   const showHints=showDiscardHints(s,{enabled:hintsEnabled,pending:Boolean(pending)});
   $('live').toggleAttribute('data-hints-enabled',hintsEnabled);
   const opts=humanOptions(pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
-  const graph=s&&active.length&&showHints
+  const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
-  board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
+  board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
@@ -356,11 +369,12 @@ function liveRender(s){
     :active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s);
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
   if(!note.hidden)note.textContent=playingFriends?'友人卓では打牌ヒントはオフだよ。':
+    assistant==='off'?'アシスタントAIなしで対局中だよ。':
     locked?'立直後は候補・グラフを表示しないよ。':
     !$('live-hints').checked?'チェックを入れると候補・グラフが表示されるよ。':'自分の手番になったら候補を表示するよ。';
 }
@@ -385,17 +399,22 @@ function study(){
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   const frame=m[ptr];$('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';$('chosen').textContent=frame.chosen;
-  const locked=afterRiichi(frame.snapshot);
+  const locked=afterRiichi(frame.snapshot), assistant=assistantId(entry.assistant), name=assistantLabel(assistant);
   $('review-candidates').hidden=locked;
-  if(!locked&&frame.advice?.[0]?.key===frame.key)$('chosen').textContent+=' · Miai第1候補と一致';
+  $('review-assistant-title').textContent=entry.friends||assistant==='off'?'打牌ヒント':name+'の候補';
+  $('review-assistant-note').textContent=entry.friends||assistant==='off'?'':(reportsProbabilities(assistant)?
+    '推奨度はMiaiがその手を選ぶ確率。':'このAIは推奨打牌のみ表示し、確率は出さないよ。')+
+    ' 牌の下の3本は公開情報から計算した危険度の目安で、実測の放銃率ではないよ。';
+  if(!locked&&!entry.friends&&assistant!=='off'&&frame.advice?.[0]?.key===frame.key)$('chosen').textContent+=' · '+name+'の第1候補と一致';
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends));
   $('review-hand-view').disabled=!show;
-  const graph=!locked&&!entry.friends&&frame.snapshot&&discardPolicy(frame.advice).size?chartForHand(frame.snapshot,frame.advice):null;
-  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,graph});
+  const graph=!locked&&!entry.friends&&assistant!=='off'&&frame.snapshot&&hasDiscardAdvice(frame.advice)?chartForHand(frame.snapshot,frame.advice):null;
+  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,graph,assistant});
   if(locked)$('review-advice').replaceChildren();
-  else if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓ではMiaiのアドバイスは記録しないよ。'));
-  else advice($('review-advice'),frame.advice,frame.snapshot);
+  else if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓では打牌ヒントは記録しないよ。'));
+  else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
+  else advice($('review-advice'),frame.advice,frame.snapshot,assistant);
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
@@ -477,13 +496,19 @@ $('live-hints').checked=prefs.hints??true;
 $('match-rule').value=prefs.rule==null?'soul':rulePreset(prefs.rule);
 $('cpu-speed').value=cpuSpeed(prefs.speed);
 $('cpu-speed').onchange=savePrefs;
+$('assistant-ai').value=assistantId(prefs.assistant);
+$('assistant-ai').onchange=()=>{savePrefs();updatePxrNote();};
 const cpuInputs=[1,2,3].map(i=>$('cpu-'+i));
 for(const [i,select] of cpuInputs.entries()){
   for(const id of cpuTypes){const o=create('option','',cpuLabel(id));o.value=id;select.append(o);}
   select.value=cpuType(prefs.cpus?.[i]);select.onchange=()=>{savePrefs();updatePxrNote();formatLabel(matchFormat($('match-format').value));};
 }
 for(const id of cpuTypes.filter(x=>x!=='friend'))$('stats-opponent').append(new Option(cpuLabel(id)+'を含む',id));
-function updatePxrNote(){$('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr');}
+function updatePxrNote(){
+  const withFriend=cpuInputs.some(x=>x.value==='friend');
+  $('assistant-ai').disabled=withFriend;
+  $('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr')&&(withFriend||$('assistant-ai').value!=='pxr');
+}
 updatePxrNote();
 const auto={noCalls:normalizeCallSwitch(prefs.auto),tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
 const autoBar=$('auto-controls'),reachControl=$('reach-action');
@@ -559,7 +584,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=Boolean(game||guestMatch)&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
@@ -644,11 +669,12 @@ function rpc(data){
 }
 function setupChoice(){
   return {format:$('match-format').value,rule:$('match-rule').value,
-    cpus:cpuInputs.map(x=>cpuType(x.value)),speed:cpuSpeed($('cpu-speed').value)};
+    cpus:cpuInputs.map(x=>cpuType(x.value)),assistant:assistantId($('assistant-ai').value),speed:cpuSpeed($('cpu-speed').value)};
 }
 function disableSetup(locked){
   $('start').disabled=locked;
   for(const el of $('setup-options').querySelectorAll('select,input'))el.disabled=locked;
+  if(!locked)updatePxrNote();
 }
 function setPrivateMode(active){
   playingFriends=active;
@@ -813,14 +839,15 @@ async function startMatch(config,host=null){
   }
   disableSetup(true);
   const seating=seatOpponents(config.cpus), cpus=seating.map(x=>x.type);
+  const assistant=host?'off':assistantId(config.assistant);
   let loading='Miai';
   try {
-    if(!host||cpus.includes('miai')){
+    if(assistant==='miai'||cpus.includes('miai')){
       out.textContent='Miaiのモデルを読み込み中…';
       await rpc({op:'init',eastOnly:f.eastOnly});
     }
     if(s!==session)return;
-    if(cpus.includes('pxr')){
+    if(assistant==='pxr'||cpus.includes('pxr')){
       loading='pxr';out.textContent='pxrのモデルを読み込み中…';
       pxr=openPxr(message=>{if(s===session)out.textContent='pxr：'+message+'…';});
       await pxr.init();
@@ -848,7 +875,7 @@ async function startMatch(config,host=null){
   startHands=[];handOrder=[];latestSnapshot=null;pending=null;riichi=false;auto.tsumogiri=false;paintAuto();formatLabel(f);
   if(host)$('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(preset);
   $('live-hand-view').value='current';paintLiveOpponents();
-  current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,speed,friends:Boolean(host),moments:[]};
+  current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,assistant,speed,friends:Boolean(host),moments:[]};
   const warned=new Set();
   const roomViewers=Object.fromEntries(seating.map(({slot},i)=>[slot,i+1]));
   const ui={
@@ -865,11 +892,11 @@ async function startMatch(config,host=null){
       if(guests){await Promise.all([decision,guests.wait]);guests.clear();dismissWin();}
       else await decision;
     },
-    error(e,engine='miai'){
+    error(e,engine='miai',seat){
       if(s!==session)return;
       const name=cpuLabel(engine);
       status(name+'にエラー');
-      $('match-message').textContent=engine==='pxr'?'pxrを続けられないため、CPU 強めで続行するよ。':'Miaiで解析できない場面があったよ。対局は続行できる。';
+      $('match-message').textContent=seat===0?name+'はこの場面で推奨を出せなかったよ。対局は続行できるよ。':engine==='pxr'?'pxrを続けられないため、CPU 強めで続行するよ。':'Miaiで解析できない場面があったよ。対局は続行できる。';
       console.warn(name+': '+e.message);
       if(engine==='pxr'){
         closePxr(e);
@@ -881,10 +908,11 @@ async function startMatch(config,host=null){
   const api={feed(seat,events,legal){
     if(s!==session)return Promise.resolve(null);
     if(seat&&cpus[seat-1]==='pxr'&&pxr)return pxr.feed(seat,events,legal);
-    if(worker&&((seat===0&&!host)||cpus[seat-1]==='miai'))return rpc({op:'feed',seat,events});
+    if(seat===0&&assistant==='pxr'&&pxr)return pxrRecommendation(pxr,events,legal);
+    if(worker&&((seat===0&&assistant==='miai')||cpus[seat-1]==='miai'))return rpc({op:'feed',seat,events});
     return Promise.resolve(null);
   }};
-  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai'));
+  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:assistant));
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;handOrder=[];if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
