@@ -1,3 +1,4 @@
+import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
 import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.10.4';
 import { openPxr } from './pxr-client.js';
@@ -19,19 +20,28 @@ let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames=
 try{const a=JSON.parse(localStorage.getItem(LS)||'[]');if(Array.isArray(a))library=a.filter(x=>x?.id&&Array.isArray(x.moments));}catch{}
 const status=s=>{$('status').textContent=s;};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
-function tile(p, {cls='',click=null,mark=null,annotation=''}={}){
+function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
   const el=create(click?'button':'span','tile '+cls);if(!safeP(p)){el.textContent='?';return el;}
   const src=p[0]==='z'?honors[+p[1]-1]:({m:'Man',p:'Pin',s:'Sou'}[p[0]]+classOf(p)+(p[1]==='0'?'-Dora':''));
   const img=create('img');img.src='assets/tiles/'+src+'.svg';img.alt=tileName(p);img.draggable=false;el.append(img);
   const label=tileName(p)+(p.includes('_')?' ツモ切り':'');
   if(click){el.type='button';el.setAttribute('aria-label',label);el.onclick=click;}
+  if(dora){
+    el.classList.add('dora-glow');
+    if(dora.red)el.classList.add('dora-red');
+    el.dataset.doraCount=String(dora.count);
+    const shine=create('span','dora-shine');shine.setAttribute('aria-hidden','true');el.append(shine);
+    const description=(dora.red?'赤ドラ':'ドラ')+(dora.count>1?' · ドラ合計'+dora.count:'');
+    if(click)el.setAttribute('aria-description',description);
+    else img.alt+='、'+description;
+  }
   if(mark){
     el.classList.add('recommended');
     if(mark.riichi)el.classList.add('recommended-riichi');
   }
   if(annotation){
     if(click)el.setAttribute('aria-label',label+'、'+annotation);
-    else img.alt=label+'、'+annotation;
+    else img.alt=img.alt+'、'+annotation;
   }
   return el;
 }
@@ -64,12 +74,12 @@ function tileBack(cls=''){
   const back=create('span','tile tile-back '+cls);
   back.setAttribute('aria-hidden','true');return back;
 }
-function addMelds(target,melds){
+function addMelds(target,melds,doras){
   for(const m of melds){
     const group=create('span','rack-meld'), pieces=layoutMeld(meldParts(m));
     const closed=pieces.length===4&&pieces.every(x=>!x.from);
     for(const [i,p] of pieces.entries()){
-      const face=closed&&(i===0||i===3)?tileBack():tile(p.p,{cls:p.from?'claimed':''});
+      const face=closed&&(i===0||i===3)?tileBack():tile(p.p,{cls:p.from?'claimed':'',dora:doraForTile(p.p,doras)});
       if(p.from){
         const slot=create('span','meld-called');slot.dataset.from=p.from;
         const source=({'-':'上家','=':'対面','+':'下家'})[p.from];
@@ -81,21 +91,21 @@ function addMelds(target,melds){
   }
 }
 function paintRacks(root,s,show,view){
-  const racks=root.querySelectorAll('.opponent-rack');
+  const racks=root.querySelectorAll('.opponent-rack'),doras=doraIndicators(s.dora);
   for(const [n,rack] of racks.entries()){
     const p=s.seats[n+1], op=s.opponents?.[n], choices=opponentRack(op,{show,view,publicMelds:p.melds});
     rack.replaceChildren();
     rack.setAttribute('aria-label',p.wind+'家の手牌');
     const tiles=create('div','rack-concealed');
-    for(const x of choices.tiles)tiles.append(x===null?tileBack():tile(x));
-    if(choices.draw)tiles.append(choices.draw.face===null?tileBack('drawn'):tile(choices.draw.face,{cls:'drawn'}));
+    for(const x of choices.tiles)tiles.append(x===null?tileBack():tile(x,{dora:doraForTile(x,doras)}));
+    if(choices.draw)tiles.append(choices.draw.face===null?tileBack('drawn'):tile(choices.draw.face,{cls:'drawn',dora:doraForTile(choices.draw.face,doras)}));
     rack.append(tiles);
 
   }
 }
 function board(el,s,opts=[],display={}){
   if(!s){el.replaceChildren();return;}
-  const root=create('div','board'),table=create('div','table');
+  const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
   for(let n=0;n<4;n++){
     const p=s.seats[n], seat=create('section','table-seat table-seat-'+n), header=create('div','seathead'+(p.active?' seat-active':''));
     if(p.active)header.setAttribute('aria-current','true');
@@ -113,12 +123,12 @@ function board(el,s,opts=[],display={}){
     for(const d of p.river){
       const reach=d.includes('*');
       const cell=create('span','river-cell'+(reach?' reach-cell':''));
-      cell.append(tile(d,{cls:(reach?'reach ':'')+(/[-+=]/.test(d)?'called':'')}));
+      cell.append(tile(d,{cls:(reach?'reach ':'')+(/[-+=]/.test(d)?'called':''),dora:doraForTile(d,doras)}));
       river.append(cell);
     }
     seat.append(header,river);
     const melds=p.melds??[];
-    if(melds.length){const corner=create('div','corner-melds');corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds);seat.append(corner);}
+    if(melds.length){const corner=create('div','corner-melds');corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);seat.append(corner);}
     if(n!==0)seat.append(create('div','opponent-rack'));
     table.append(seat);
   }
@@ -141,7 +151,7 @@ function board(el,s,opts=[],display={}){
     const mark=graph?.best?.tile===p?graph.best:null;
     const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):'',
       ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
-    const face=tile(p,{cls:graph?'':cls,click:a?()=>choose(a):null,mark,annotation});
+    const face=tile(p,{cls:graph?'':cls,click:a?()=>choose(a):null,mark,annotation,dora:doraForTile(p,doras)});
     hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
   }
   for(const p of s.hand.tiles)addOwnTile(p);

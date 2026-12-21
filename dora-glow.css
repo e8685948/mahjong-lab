@@ -1,0 +1,30 @@
+/* Soft gold edge light with a narrow sheen. The glyph and hit box stay unchanged. */
+.board .tile.dora-glow{--dora-edge:#f5cc72;--dora-halo:#ffc35383;position:relative}
+.board .tile.dora-red{--dora-edge:#ffb48b;--dora-halo:#ff8e597a}
+.board .dora-shine{
+  position:absolute;z-index:1;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px var(--dora-edge),inset 0 0 4px var(--dora-halo),0 0 4px var(--dora-halo);
+}
+.board .own .dora-shine{box-shadow:inset 0 0 0 1px var(--dora-edge),inset 0 0 4px var(--dora-halo),0 0 6px var(--dora-halo)}
+.board .own .dora-shine::after{
+  content:"";position:absolute;top:-28%;bottom:-28%;left:-55%;width:32%;
+  transform:translateX(0) rotate(24deg);
+  background:linear-gradient(90deg,transparent,#fff5c77a 43%,#fff9db9a 50%,transparent);
+  opacity:0;animation:dora-sweep 3.9s ease-in-out infinite;
+}
+.board .own .dora-red .dora-shine::after{
+  background:linear-gradient(90deg,transparent,#ffe4ba76 43%,#ffe4c393 51%,transparent);
+}
+.board .own .hand-chart-slot:nth-child(even) .dora-shine::after,.board .own .tile:nth-child(even) .dora-shine::after{
+  animation-delay:.35s;
+}
+[data-tilt=on] .board .dora-shine{inset:0 var(--bevel-x) var(--bevel-y) 0}
+[data-tilt=on] .board .table .corner-melds .meld-called .tile.dora-glow{position:absolute}
+@keyframes dora-sweep{
+  0%,15%{transform:translateX(0) rotate(24deg);opacity:0}
+  29%{opacity:.72}
+  47%,100%{transform:translateX(530%) rotate(24deg);opacity:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .board .own .dora-shine::after{animation:none}
+}
