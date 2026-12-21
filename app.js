@@ -4,7 +4,7 @@ import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.8.0';
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.7.0';
-import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js?v=0.9.0';
+import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi } from './play-options.js?v=0.10.3';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { displayProbability } from './recommendation.js';
@@ -100,7 +100,9 @@ function board(el,s,opts=[],display={}){
     const p=s.seats[n], seat=create('section','table-seat table-seat-'+n), header=create('div','seathead'+(p.active?' seat-active':''));
     if(p.active)header.setAttribute('aria-current','true');
     seat.style.setProperty('--seat-rotation',SEAT_ROTATIONS[n]+'deg');
-    header.append(create('b','seat-wind',p.wind),create('span','seat-name',n===0?'あなた':p.name||cpuLabel(p.cpu)),create('span','',p.score.toLocaleString('ja-JP')),p.riichi?create('span','riichi','立直'):'');
+    const label=n===0?'あなた':p.name||cpuSeatLabel(p.cpu,p.playerId??n);
+    const nameClass='seat-name'+(/^Miai [1-3]$/.test(label)?' seat-name-miai':'');
+    header.append(create('b','seat-wind',p.wind),create('span',nameClass,label),create('span','',p.score.toLocaleString('ja-JP')),p.riichi?create('span','riichi','立直'):'');
     if(isStartingSeat(p,s.round)){
       const marker=create('span','seat-starter','起家');marker.title='起家（東1局の親）';header.insertBefore(marker,header.children[1]);
     }
@@ -178,7 +180,7 @@ function snapshot(seat){
   return {round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,
     dora:[...b.shan.baopai],hand,
     opponents:playingFriends?maskedHands(b,maps):opponentHands(game?.model,startHands,i),
-    seats:maps.map(l=>{const id=b.player_id[l];return {wind:W[l],starter:id===b.qijia,cpu:current?.cpus?.[id-1],
+    seats:maps.map(l=>{const id=b.player_id[l];return {wind:W[l],playerId:id,starter:id===b.qijia,cpu:current?.cpus?.[id-1],
       active:b.lunban===l,name:playingFriends?(id===0?'ホスト':friendNames[id]):undefined,score:b.defen[id],river:[...b.he[l]._pai],melds:[...b.shoupai[l]._fulou],riichi:b.shoupai[l].lizhi};})};
 }
 function persist(){
@@ -222,7 +224,8 @@ function advice(el,list,snapshot){
   }
 }
 function liveRender(s){
-  const opts=humanOptions(pending?.legal||[],auto), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
+  const locked=afterRiichi(pending?.snapshot);
+  const opts=humanOptions(pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
   const graph=s&&active.length&&!playingFriends&&$('live-hints').checked
@@ -233,8 +236,14 @@ function liveRender(s){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
     b.type='button';b.onclick=()=>choose(a);actions.append(b);
   }
-  if(r.length){const b=create('button',riichi?'primary':'',riichi?'立直をやめる':'立直する');b.type='button';b.onclick=()=>{riichi=!riichi;liveRender(s);};actions.append(b);}
-  if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
+  reachControl.hidden=!r.length;
+  reachControl.textContent=riichi?'取消':'立直';
+  reachControl.setAttribute('aria-label',riichi?'立直をやめる':'立直する');
+  reachControl.setAttribute('aria-pressed',String(riichi));
+  reachControl.onclick=()=>{if(!pending||reachControl.hidden)return;riichi=!riichi;liveRender(s);};
+  if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':locked&&active.length
+    ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
+    :active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=playingFriends||!pending||!$('live-hints').checked;
   if(!$('live-advice').hidden)advice($('live-advice'),candidates,s);
@@ -299,7 +308,7 @@ for(const [i,select] of cpuInputs.entries()){
 function updatePxrNote(){$('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr');}
 updatePxrNote();
 const auto={noCalls:normalizeCallSwitch(prefs.auto),tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
-const autoBar=$('auto-controls');
+const autoBar=$('auto-controls'),reachControl=$('reach-action');
 const autoButtons=[...autoBar.querySelectorAll('[data-auto]')];
 function paintAuto(){for(const button of autoButtons){
   const on=auto[button.dataset.auto];
@@ -310,7 +319,7 @@ function paintAuto(){for(const button of autoButtons){
 function scheduleAuto() {
   clearTimeout(autoTimer);
   if(!pending || $('quit-dialog').open)return;
-  const p=pending,a=automaticAction(humanOptions(p.legal,auto),auto);
+  const p=pending,locked=afterRiichi(p.snapshot),a=automaticAction(humanOptions(p.legal,auto,locked),{...auto,locked});
   if(a)autoTimer=setTimeout(()=>{if(pending===p&&!$('quit-dialog').open)choose(a);},a.kind==='pass'?0:270);
 }
 for(const button of autoButtons)button.onclick=()=>{
@@ -510,7 +519,7 @@ class FriendSeat extends Seat {
       const view=snapshot(this);
       if(view&&event?.hule){
         const h=event.hule, id=this.model.player_id[h.l];
-        view.resultMessage=(id===i?'あなた':id===0?'ホスト':friendNames[id]||cpuLabel(current?.cpus?.[id-1]))+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
+        view.resultMessage=(id===i?'あなた':id===0?'ホスト':friendNames[id]||cpuSeatLabel(current?.cpus?.[id-1],id))+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
       }else if(view&&event?.pingju)view.resultMessage=event.pingju.name||'流局';
       this.room.state(i,view);
     };
@@ -518,7 +527,9 @@ class FriendSeat extends Seat {
   }
   answer(legal=[]){
     if(!legal.length){this._callback({});return;}
-    this.room.ask(this.seat,snapshot(this),legal,this._callback);
+    const view=snapshot(this),options=humanOptions(legal,{},afterRiichi(view));
+    if(!options.length){this._callback({});return;}
+    this.room.ask(this.seat,view,options,this._callback);
   }
 }
 async function startMatch(config,host=null){
@@ -591,7 +602,7 @@ async function startMatch(config,host=null){
       hostRender();
       if(ev?.hule){
         const b=gameSeats[0].model,h=ev.hule,n=b.player_id[h.l];
-        $('match-message').textContent=(n===0?'あなた':friendNames[n]||cpuLabel(cpus[n-1]))+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
+        $('match-message').textContent=(n===0?'あなた':friendNames[n]||cpuSeatLabel(cpus[n-1],n))+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
       }
       if(ev?.pingju)$('match-message').textContent=ev.pingju.name||'流局';
     },summary(){}
@@ -606,7 +617,7 @@ async function startMatch(config,host=null){
     closePxr();persist();game=null;endScreen(paipu.rank[0],paipu.defen[0]);
   },rules,'Mahjong Lab · '+f.label);
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
-  game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuLabel(c))];game.dwell=0;game.wait=0;game.kaiju();
+  game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;game.kaiju();
 }
 function endScreen(rank,score){
   $('turn-text').textContent='対局終了 · あなたは '+rank+' 位（'+score+' 点）';

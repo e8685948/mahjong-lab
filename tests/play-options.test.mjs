@@ -66,3 +66,21 @@ test('defensive CPU prioritises a riichi opponent’s known safe discard',()=>{
   assert.equal(cpuAction(player,legal).p,'z1_');
   assert.equal(cpuAction(player,legal,'defensive').p,'m1');
 });
+
+test('after riichi the only human discard is the drawn tile, and it is automatically chosen',async()=>{
+  const {afterRiichi}=await import('../play-options.js');
+  const draw={kind:'dahai',p:'m3_'}, kept={kind:'dahai',p:'m3'}, kan={kind:'ankan'}, ron={kind:'hora'}, pass={kind:'pass'};
+  const locked=afterRiichi({seats:[{riichi:true}]});
+  assert.equal(locked,true);
+  assert.deepEqual(humanOptions([kept,draw,kan],{},locked),[draw]);
+  assert.equal(automaticAction([draw],{locked,tsumogiri:false}),draw);
+  assert.equal(automaticAction([ron,draw],{locked,tsumogiri:false}),null);
+  assert.equal(automaticAction([ron,draw],{locked,win:true}),ron);
+  assert.deepEqual(humanOptions([ron,pass],{},locked),[ron,pass]);
+});
+
+test('only Miai gets its stable numbered seat label',async()=>{
+  const {cpuSeatLabel}=await import('../play-options.js');
+  assert.deepEqual([1,2,3].map(i=>cpuSeatLabel('miai',i)),['Miai 1','Miai 2','Miai 3']);
+  assert.equal(cpuSeatLabel('pxr',2),'pxr');
+});

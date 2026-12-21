@@ -274,3 +274,14 @@ button.brand:hover b{color:var(--gold)}
   [data-layout=wide] .has-hand-charts .hand-chart-slot{width:min(var(--chart-face),3.55vw)}
   [data-layout=wide] .has-hand-charts .graph-legend{font-size:.61rem;padding-top:2px}
 }
+
+/* Keep the temporary declaration button beside the fixed hand controls. */
+.own .auto-controls #reach-action{
+  width:auto;min-width:46px;padding:0 5px;
+  color:#231b0e;background:#e6bf72;border-color:#ffe1a4;font-size:.83rem;font-weight:850;
+}
+.own .auto-controls #reach-action[aria-pressed=true]{color:#ffde99;background:#483923;border-color:#f2c778}
+.table .seathead .seat-name-miai{max-width:none;font-variant-numeric:tabular-nums}
+@media(orientation:landscape) and (max-height:600px){
+  [data-layout=wide] .table .seathead .seat-name-miai{font-size:clamp(.43rem,2.25cqw,.82rem)}
+}

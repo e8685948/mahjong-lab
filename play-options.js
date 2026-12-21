@@ -2,21 +2,29 @@ const cpuNames={miai:'Miai',strong:'CPU 強め',standard:'CPU 標準',defensive:
 export const cpuTypes=Object.keys(cpuNames);
 export const cpuType=value=>cpuTypes.includes(value)?value:'miai';
 export const cpuLabel=value=>cpuNames[cpuType(value)];
+export function cpuSeatLabel(cpu,seat){
+  const id=cpuType(cpu);
+  return id==='miai'&&Number.isInteger(seat)&&seat>=1&&seat<=3?'Miai '+seat:cpuLabel(id);
+}
+export const afterRiichi=snapshot=>Boolean(snapshot?.seats?.[0]?.riichi);
+const isTsumogiri=a=>a.kind==='dahai'&&a.p?.endsWith('_');
+
 
 export function normalizeCallSwitch(options){
   // Migrate old preferences (「鳴き」 ON) to the new inverted switch.
   return typeof options?.noCalls==='boolean'?options.noCalls:options?.calls===false;
 }
 
-export function humanOptions(legal, options) {
+export function humanOptions(legal, options, locked=false) {
+  if(locked)return legal.filter(a=>a.kind==='hora'||a.kind==='pass'||isTsumogiri(a));
   return normalizeCallSwitch(options)?legal.filter(a=>!['chi','pon','daiminkan'].includes(a.kind)):legal;
 }
-export function automaticAction(legal,{win=false,tsumogiri=false}={}) {
+export function automaticAction(legal,{win=false,tsumogiri=false,locked=false}={}) {
   const winAction=legal.find(a=>a.kind==='hora');
   if(winAction)return win?winAction:null;
   const only=legal.length===1?legal[0]:null;
   if(only?.kind==='pass')return only;
-  return tsumogiri?legal.find(a=>a.kind==='dahai'&&a.p.endsWith('_'))??null:null;
+  return tsumogiri||locked?legal.find(isTsumogiri)??null:null;
 }
 // Stable multiset reconciliation, including duplicate, drawn and red tiles.
 export function keepTileOrder(old,tiles) {
