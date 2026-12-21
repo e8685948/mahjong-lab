@@ -114,20 +114,43 @@ function addMelds(target,melds,doras){
     target.append(group);
   }
 }
-let winDecision=null, guestWinToken=null;
+const roundCue=$('round-announcement');
+const ROUND_CUE_MS=3000;
+let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
+function clearRoundCue(showResult){
+  const wait=roundCueWait;roundCueWait=null;
+  roundCue.hidden=true;
+  roundCue.replaceChildren();
+  if(wait){clearTimeout(wait.timer);wait.resolve(showResult);}
+}
+function announceRound(title,kind){
+  analysisOpen=false;tab(false);scrollSurface();
+  roundCue.dataset.result=kind;roundCue.hidden=false;
+  roundCue.replaceChildren(create('span','',title));
+  if(document.documentElement.dataset.layout!=='wide')
+    roundCue.scrollIntoView({block:'nearest'});
+  return new Promise(resolve=>{
+    roundCueWait={resolve,timer:setTimeout(()=>clearRoundCue(true),ROUND_CUE_MS)};
+  });
+}
 function dismissWin(){
+  ++winGeneration;clearRoundCue(false);
   const active=winDecision;winDecision=null;
   if($('win-dialog').open)$('win-dialog').close();
   active?.(false);guestWinToken=null;
 }
-function showWinCard(r,viewer,{waiting=false}={}){
+async function showWinCard(r,viewer,{waiting=false}={}){
   dismissWin();
+  const generation=winGeneration;
+  const draw=r.kind==='draw', kind=draw?'draw':r.from==null?'tsumo':'ron';
+  const title=draw?'流局':r.from==null?'ツモ':'ロン';
+  if(quit.open)await new Promise(resolve=>quit.addEventListener('close',resolve,{once:true}));
+  if(generation!==winGeneration||!await announceRound(title,kind)||generation!==winGeneration)return false;
   const dialog=$('win-dialog'), next=$('win-next'), who=$('win-who'),hand=$('win-hand');
   const nameAt=wind=>r.rows[wind].id===viewer?'あなた':r.rows[wind].name;
-  const draw=r.kind==='draw', winner=r.rows[r.winner];
-  dialog.dataset.result=draw?'draw':r.from==null?'tsumo':'ron';
-  $('win-title').textContent=draw?'流局':r.from==null?'ツモ':'ロン';
-  const callout=create('span','',$('win-title').textContent);$('win-callout').replaceChildren(callout);
+  const winner=r.rows[r.winner];
+  dialog.dataset.result=kind;
+  $('win-title').textContent=title;
   $('win-before').textContent=draw?'流局前':'和了前';
   $('win-after').textContent=draw?'流局後':'和了後';
   $('win-details').setAttribute('aria-label',draw?'流局内容':'和了内容');
@@ -201,8 +224,14 @@ function paintRacks(root,s,show,view){
 
   }
 }
+function setBoardRoot(el,root=null){
+  if(el!==$('board')){el.replaceChildren(...(root?[root]:[]));return;}
+  // Leave the announcement mounted when a view option re-renders the table.
+  for(const child of [...el.children])if(child!==roundCue)child.remove();
+  if(root)el.insertBefore(root,roundCue);
+}
 function board(el,s,opts=[],display={}){
-  if(!s){el.replaceChildren();return;}
+  if(!s){setBoardRoot(el);return;}
   const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
   const center=create('div','center center-hub');center.setAttribute('aria-label','局・席順と持ち点');
   for(let n=0;n<4;n++){
@@ -275,7 +304,7 @@ function board(el,s,opts=[],display={}){
   own.append(hand);
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');stage.append(table);
-  root.append(info,stage,own);el.replaceChildren(root);
+  root.append(info,stage,own);setBoardRoot(el,root);
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
 }
 let startHands=[], latestSnapshot=null, handOrder=[], autoTimer=null;
@@ -588,6 +617,7 @@ function paintStats(){
   $('stats-more').hidden=list.length<=statsLimit;
 }
 function showStats(){
+  if(roundCueWait)return;
   statsOpen=true;review=false;
   $('play-page').hidden=true;$('study-page').hidden=true;$('stats-page').hidden=false;
   $('play-tab').setAttribute('aria-pressed','false');$('study-tab').setAttribute('aria-pressed','false');
@@ -602,6 +632,7 @@ function refreshTopOptions(replayVisible=false){
   $('view-options').hidden=!showLive&&!showReview;
 }
 function tab(toStudy){
+  if(toStudy&&roundCueWait)return;
   statsOpen=false;$('stats-page').hidden=true;$('stats-tab').setAttribute('aria-pressed','false');
   analysisOpen=toStudy||analysisOpen;
   review=toStudy;$('play-page').hidden=review;$('study-page').hidden=!review;
@@ -701,6 +732,7 @@ function refreshLayoutContent(){
   }
 }
 $('screen-switch').onclick=()=>{
+  if(roundCueWait)return;
   if(document.documentElement.dataset.screen==='table'){
     analysisOpen=true;refreshLayoutContent();
   }else{
@@ -858,7 +890,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.15.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.15.2'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1171,13 +1203,14 @@ function goHome(){
   closePxr();resetWorker(Error('対局を終了しました'));
   latestSnapshot=null;gameSeats=null;riichi=false;handOrder=[];
   $('live').hidden=true;$('start-pane').hidden=false;$('friend-lobby').hidden=true;$('friend-join').hidden=true;
-  $('board').replaceChildren();$('actions').replaceChildren();$('start-status').textContent='';delete $('room-start').dataset.busy;
+  setBoardRoot($('board'));$('actions').replaceChildren();$('start-status').textContent='';delete $('room-start').dataset.busy;
   disableSetup(false);setPrivateMode(false);formatLabel(matchFormat($('match-format').value));
   if(roomFromURL()){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}
   status('');analysisOpen=false;releaseOrientation();updateLayout();tab(false);scrollSurface();$('home').focus();
 }
 const quit=$('quit-dialog');
 $('home').onclick=()=>{
+  if(roundCueWait)return;
   if(game||guestMatch){
     if(quit.open)return;
     $('quit-desc').textContent=playingFriends?'退出すると全員の対局が終了するよ。この対局の続きからは再開できない。':'ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。';

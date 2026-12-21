@@ -67,20 +67,21 @@
   #win-dialog[open] .win-header h2 {animation:round-outcome-in .26s ease-out both}
   @keyframes round-outcome-in {from {opacity:.25;transform:translateY(.14em)} to {opacity:1;transform:translateY(0)}}
 }
-.win-callout{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:1}
-.win-callout span{opacity:0}
+/* A table-wide cue precedes the result dialog in both orientations. */
+#board{position:relative}
+.round-announcement{
+  position:absolute;inset:0;z-index:5;display:grid;place-items:center;
+  border-radius:inherit;background:radial-gradient(ellipse,#08101ebd,#08101e73);
+  color:#ffe391;text-align:center;user-select:none;
+}
+.round-announcement span{
+  font-size:clamp(3rem,17dvmin,7rem);font-weight:950;
+  line-height:1.15;letter-spacing:.12em;text-indent:.12em;
+  text-shadow:0 3px 0 #523516,0 0 22px #b67c3d88,0 6px 24px #020609;
+}
+.round-announcement[data-result=draw]{color:#e0f5ff}
+.round-announcement[data-result=draw] span{text-shadow:0 3px 0 #223743,0 6px 24px #020609}
 @media(prefers-reduced-motion:no-preference){
-  #win-dialog[open] .win-callout span{
-    padding:.4em .84em;border:1px solid #eaca7a;border-radius:.28em;
-    background:#162531f0;color:#ffdf87;font-size:clamp(2rem,12dvmin,5rem);
-    font-weight:900;line-height:1.15;letter-spacing:.12em;
-    text-shadow:0 .05em .14em #1e160a;box-shadow:0 4px 22px #0009;
-    animation:round-callout .75s ease-out both;
-  }
-  #win-dialog[open][data-result=draw] .win-callout span{color:#dcf1f7;border-color:#a9d2df}
-  @keyframes round-callout{
-    0%{opacity:0;transform:scale(.88)}
-    16%,65%{opacity:1;transform:scale(1)}
-    100%{opacity:0;transform:scale(1.04)}
-  }
+  .round-announcement span{animation:round-cue-in .18s ease-out both}
+  @keyframes round-cue-in{from{transform:scale(.94);opacity:.65}to{transform:scale(1);opacity:1}}
 }
