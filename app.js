@@ -245,14 +245,16 @@ function renderSeatDeclarations(){
   for(const cue of seatDeclarations.values()){
     const elapsed=Math.max(0,performance.now()-cue.shownAt);
     if(elapsed>=DECLARATION_MS)continue;
-    const at=live.querySelector(cue.seat===0?'.own .hand':'.table-seat-'+cue.seat+' .opponent-rack');
+    const center=cue.seat===0&&cue.kind==='riichi';
+    const at=live.querySelector(center?'.stage':cue.seat===0?'.own .hand':'.table-seat-'+cue.seat+' .opponent-rack');
     if(!at)continue;
-    const mark=create('span','seat-declaration',declarationLabel(cue.kind));
+    const mark=create('span','seat-declaration'+(center?' table-riichi-cue':''),center?'リーチ':declarationLabel(cue.kind));
     mark.dataset.kind=cue.kind;
     mark.style.setProperty('--declaration-duration',DECLARATION_MS+'ms');
     mark.style.setProperty('--declaration-delay',(-elapsed)+'ms');
     mark.style.setProperty('--declaration-upright',(-SEAT_ROTATIONS[cue.seat])+'deg');
     at.append(mark);
+    if(center)continue;
     // A large label at either side stays centered unless it would clip the edge.
     const surface=live.querySelector('.board')?.getBoundingClientRect();
     if(surface){
@@ -512,8 +514,19 @@ document.addEventListener('click',e=>{
     suppressPreviewClick=false;e.preventDefault();e.stopPropagation();
   }
 },true);
+function alignHandActions(){
+  const own=handDock.closest('.own'), hand=own?.querySelector('.hand');
+  const last=hand&&[...hand.children].findLast(el=>el.matches('.tile,.hand-chart-slot'));
+  if(!last||!own.clientWidth)return;
+  // Layout coordinates ignore the app's simulated 90-degree rotation and
+  // ignore tile lift/drag transforms, which must not move the action buttons.
+  const end=hand.offsetLeft+last.offsetLeft+last.offsetWidth;
+  own.style.setProperty('--hand-actions-end',Math.max(3,own.clientWidth-end)+'px');
+}
+const handActionsObserver=typeof ResizeObserver==='function'?new ResizeObserver(alignHandActions):null;
+window.addEventListener('resize',alignHandActions,{passive:true});
 function board(el,s,opts=[],display={}){
-  if(!s){setBoardRoot(el);return;}
+  if(!s){if(el===$('board'))handActionsObserver?.disconnect();setBoardRoot(el);return;}
   const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
   const showMeldRow=el===$('board')&&document.documentElement.dataset.screen==='table'&&
     document.documentElement.dataset.layout==='wide'&&Boolean(s.seats[0].melds?.length);
@@ -594,9 +607,10 @@ function board(el,s,opts=[],display={}){
   }
   for(const p of s.hand.tiles)addOwnTile(p);
   if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn');
-  const hadAutoFocus=display.controls?.contains(document.activeElement)?document.activeElement:null;
+  const hadAutoFocus=display.controls&&(display.controls.contains(document.activeElement)||
+    reachControl===document.activeElement)?document.activeElement:null;
   if(display.controls){
-    display.controls.hidden=false;own.append(display.controls,clockView);
+    display.controls.hidden=false;own.append(display.controls,clockView,handDock);
     own.style.setProperty('--hand-count',hand.childElementCount);
     own.toggleAttribute('data-draw',Boolean(s.hand.draw));
   }
@@ -609,7 +623,11 @@ function board(el,s,opts=[],display={}){
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');stage.append(table);
   root.append(info,stage,own);setBoardRoot(el,root);
-  if(el===$('board')){updateOwnReflow(root,s,opts);renderSeatDeclarations();scheduleRackGapExpiry(s);}
+  if(el===$('board')){
+    handActionsObserver?.disconnect();
+    if(display.controls){alignHandActions();handActionsObserver?.observe(own);}
+    updateOwnReflow(root,s,opts);renderSeatDeclarations();scheduleRackGapExpiry(s);
+  }
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
 }
 let startHands=[], latestSnapshot=null, handOrder=[], autoTimer=null, opponentGaps=null;
@@ -750,7 +768,7 @@ function liveRender(s){
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
   board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
-  const actions=$('actions');actions.replaceChildren();
+  $('actions').replaceChildren();turnChoices.replaceChildren();
   const meldOdds=tableOnly&&showHints&&reportsProbabilities(assistant)?meldProbabilities(opts,candidates):null;
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':isCall(a.kind)?'call-choice':'',a.label);
@@ -760,9 +778,10 @@ function liveRender(s){
       b.append(create('span','call-prob',label));
       b.setAttribute('aria-label',a.label+'、'+assistantLabel(assistant)+'推奨度 '+label);
     }
-    b.type='button';b.onclick=()=>choose(a);actions.append(b);
+    b.type='button';b.onclick=()=>choose(a);turnChoices.append(b);
   }
   reachControl.hidden=!r.length;
+  handDock.hidden=!r.length&&!turnChoices.childElementCount;
   reachControl.textContent=riichi?'取消':'立直';
   reachControl.setAttribute('aria-label',riichi?'立直をやめる':'立直する');
   reachControl.setAttribute('aria-pressed',String(riichi));
@@ -1033,7 +1052,7 @@ function updatePxrNote(){
 }
 updatePxrNote();
 const auto={noCalls:normalizeCallSwitch(prefs.auto),tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
-const autoBar=$('auto-controls'),reachControl=$('reach-action');
+const autoBar=$('auto-controls'),reachControl=$('reach-action'),handDock=$('hand-actions'),turnChoices=$('turn-choices');
 const autoButtons=[...autoBar.querySelectorAll('[data-auto]')];
 function paintAuto(){for(const button of autoButtons){
   const on=auto[button.dataset.auto];
@@ -1255,7 +1274,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.3'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.4'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1548,6 +1567,7 @@ async function startMatch(config,host=null){
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;updateLayout();game.kaiju();
 }
 function endScreen(rank,score,point){
+  handDock.hidden=true;turnChoices.replaceChildren();
   stopOwnReflow();
   releaseOrientation();updateLayout();
   $('turn-text').removeAttribute('data-quiet');
@@ -1584,6 +1604,7 @@ function goHome(){
   closePxr();resetWorker(Error('対局を終了しました'));
   latestSnapshot=null;gameSeats=null;riichi=false;handOrder=[];opponentGaps=null;receiveOpponentGaps.clear();
   $('live').hidden=true;$('start-pane').hidden=false;$('friend-lobby').hidden=true;$('friend-join').hidden=true;
+  handActionsObserver?.disconnect();handDock.hidden=true;turnChoices.replaceChildren();
   setBoardRoot($('board'));$('actions').replaceChildren();$('start-status').textContent='';delete $('room-start').dataset.busy;
   disableSetup(false);setPrivateMode(false);formatLabel(matchFormat($('match-format').value));
   if(roomFromURL()){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}
