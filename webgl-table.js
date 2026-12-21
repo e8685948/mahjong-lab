@@ -1,4 +1,4 @@
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.8';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.10';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.

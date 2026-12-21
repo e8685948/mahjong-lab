@@ -1,9 +1,10 @@
 // Transient display geometry only. Do not store or send the concealed hand.
 export const OPPONENT_GAP_MS=500;
-export const OPPONENT_SLIDE_MS=540;
+export const OPPONENT_SLIDE_MS=360;
+const LEGACY_SLIDE_MS=540, LEGACY_SETTLE_MS=OPPONENT_GAP_MS+LEGACY_SLIDE_MS;
 const SETTLE_MS=OPPONENT_GAP_MS+OPPONENT_SLIDE_MS;
-// Keep the old 500ms wire field for older guests; the second field is only
-// timing geometry, never a tile code or an opponent's concealed hand.
+// Keep both legacy wire fields for older guests. The optional slideMs only
+// changes the receiver's animation duration; there are no tile identities.
 export function gapEnd(gap,motion=true){
   return motion||!Number.isFinite(gap?.slidesAt)?gap?.expiresAt:gap.slidesAt;
 }
@@ -27,8 +28,9 @@ export function gapFromDiscard(before,p){
 export function validWireGap(g){
   return Boolean(g&&int(g.size,1,14)&&int(g.index,0,g.size-1)&&
     Number.isSafeInteger(g.id)&&g.id>0&&int(g.remainingMs,1,OPPONENT_GAP_MS)&&
-    (g.settleMs===undefined||(int(g.settleMs,1,SETTLE_MS)&&
-      g.remainingMs===Math.max(1,g.settleMs-OPPONENT_SLIDE_MS))));
+    (g.settleMs===undefined?g.slideMs===undefined:
+      int(g.settleMs,1,LEGACY_SETTLE_MS)&&g.remainingMs===Math.max(1,g.settleMs-LEGACY_SLIDE_MS)&&
+      (g.slideMs===undefined||(g.slideMs===OPPONENT_SLIDE_MS&&g.settleMs>LEGACY_SLIDE_MS-g.slideMs))));
 }
 export function captureOpponentGaps(game,readHand,now=()=>performance.now()){
   const active=new Map();
@@ -63,7 +65,8 @@ export function captureOpponentGaps(game,readHand,now=()=>performance.now()){
       if(remaining<=0){active.delete(player);return null;}
       const {index,size,expiresAt,id}=cue;
       const settleMs=Math.ceil(remaining);
-      return wire?{index,size,id,remainingMs:Math.max(1,settleMs-OPPONENT_SLIDE_MS),settleMs}:
+      return wire?{index,size,id,remainingMs:Math.max(1,settleMs-OPPONENT_SLIDE_MS),
+        settleMs:settleMs+LEGACY_SLIDE_MS-OPPONENT_SLIDE_MS,slideMs:OPPONENT_SLIDE_MS}:
         {index,size,expiresAt,slidesAt:expiresAt-OPPONENT_SLIDE_MS};
     }
   };
@@ -89,9 +92,11 @@ export function opponentGapReceiver(now=()=>performance.now()){
         }
         if(cue&&wire.id<cue.id)return safe;
         if(cue?.id!==wire.id){
-          const expire=time+(wire.settleMs??wire.remainingMs);
+          const slide=wire.slideMs??LEGACY_SLIDE_MS;
+          const duration=wire.settleMs===undefined?wire.remainingMs:wire.settleMs-LEGACY_SLIDE_MS+slide;
+          const expire=time+duration;
           cue={index:wire.index,size:wire.size,id:wire.id,expiresAt:expire};
-          if(wire.settleMs!==undefined)cue.slidesAt=expire-OPPONENT_SLIDE_MS;
+          if(wire.settleMs!==undefined)cue.slidesAt=expire-slide;
           seen.set(seat,cue);
         }
         if(cue.expiresAt<=time)return safe;

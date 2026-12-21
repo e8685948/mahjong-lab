@@ -500,7 +500,7 @@ button.brand:hover b{color:var(--gold)}
 [data-layout=wide][data-screen=table] #board .opponent-rack{--rack-slot-width:var(--rack-width)}
 .opponent-rack .rack-gap-slide{
   border-width:0;
-  animation:rack-gap-close var(--rack-slide-duration,540ms) ease-in-out var(--rack-slide-delay,0ms) forwards;
+  animation:rack-gap-close var(--rack-slide-duration,360ms) ease-in-out var(--rack-slide-delay,0ms) forwards;
 }
 @keyframes rack-gap-close{
   from{width:var(--rack-slot-width);margin-inline-end:0}

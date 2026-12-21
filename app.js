@@ -1,5 +1,5 @@
-import { spatialFrames } from './spatial-table.js?v=0.17.8';
-import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd, OPPONENT_SLIDE_MS } from './opponent-hand-gap.js?v=0.17.8';
+import { spatialFrames } from './spatial-table.js?v=0.17.10';
+import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
 import { clockLimit, isCall, timeoutChoice, remainingSeconds } from './decision-clock.js?v=0.16.0';
@@ -78,19 +78,6 @@ function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
   }
   return el;
 }
-// The indicator is not itself the dora. Keep this decoration separate from
-// doraForTile(), so scoring and highlights on the actual bonus tiles stay intact.
-function indicatorTile(p){
-  const face=tile(p,{cls:'dora-indicator-tile'});
-  if(!face.querySelector('img'))return face;
-  const sparkle=create('span','dora-indicator-sparkle');
-  sparkle.setAttribute('aria-hidden','true');
-  // Board nodes are rebuilt after discards; keep the twinkle on the same phase.
-  sparkle.style.setProperty('--indicator-phase',-(performance.now()%2400)+'ms');
-  face.append(sparkle);
-  return face;
-}
-
 function chartTile(p,el,analysis,drawn){
   const slot=create('span','hand-chart-slot'+(drawn?' chart-drawn':''));
   slot.dataset.tile=p;
@@ -205,7 +192,7 @@ async function showWinCard(r,viewer,{waiting=false}={}){
     if(winner.change!==r.base)$('win-total').append(create('small','micro','和了点 '+r.base.toLocaleString('ja-JP')+'点＋本場・供託'));
     for(const [label,arr] of [['ドラ表示',r.dora],['裏ドラ表示',r.ura]]){
       if(!arr.length)continue;
-      const div=create('div','');div.append(create('small','',label),...arr.map(indicatorTile));$('win-indicators').append(div);
+      const div=create('div','');div.append(create('small','',label),...arr.map(p=>tile(p)));$('win-indicators').append(div);
     }
   }else $('win-total').textContent=r.rows.some(row=>row.change!==0)?'点数移動':'点数移動なし';
   $('win-scores').replaceChildren(...r.rows.map((row,i)=>{
@@ -343,7 +330,7 @@ function paintRacks(root,s,show,view){
         if(rackMotion.matches&&Number.isFinite(gap.slidesAt)){
           el.classList.add('rack-gap-slide');
           el.style.setProperty('--rack-slide-delay',(gap.slidesAt-now)+'ms');
-          el.style.setProperty('--rack-slide-duration',OPPONENT_SLIDE_MS+'ms');
+          el.style.setProperty('--rack-slide-duration',(gap.expiresAt-gap.slidesAt)+'ms');
         }
       }
       tiles.append(el);
@@ -353,7 +340,7 @@ function paintRacks(root,s,show,view){
 
   }
 }
-const HOLD_REFLOW=270, SLIDE_REFLOW=225;
+const HOLD_REFLOW=270, SLIDE_REFLOW=175;
 let ownReflow=null;
 function stopOwnReflow(){
   if(!ownReflow)return;
@@ -594,9 +581,13 @@ function board(el,s,opts=[],display={}){
     bearing.style.setProperty('--seat-rotation',SEAT_ROTATIONS[n]+'deg');
     bearing.append(header);center.append(bearing);
     seat.append(river);
-    const melds=p.melds??[];
-    if(melds.length){const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);seat.append(corner);}
-    if(n!==0)seat.append(create('div','opponent-rack'));
+    const melds=p.melds??[], rail=create('div','seat-rack-line');
+    if(n!==0)rail.append(create('div','opponent-rack'));
+    if(melds.length){
+      const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);
+      corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);rail.append(corner);
+    }
+    seat.append(rail);
     table.append(seat);
   }
   const centerInfo=create('div','center-hub-info');
@@ -604,9 +595,9 @@ function board(el,s,opts=[],display={}){
   counters.append(create('span','',s.honba+'本場'),create('span','','供託'+s.sticks));
   center.append(centerInfo);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
-  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(indicatorTile(p));
+  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));
   const middleDora=create('div','dora center-dora');middleDora.setAttribute('aria-label','中央のドラ表示牌');
-  for(const p of s.dora)middleDora.append(indicatorTile(p));
+  for(const p of s.dora)middleDora.append(tile(p));
   centerInfo.append(create('b','',s.round),counters,middleDora,create('span','center-wall','残り '+s.wall));
   info.append(create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
   paintRacks(table,s,display.show,display.view);
@@ -623,7 +614,14 @@ function board(el,s,opts=[],display={}){
     const mark=graph?.best?.tile===p?graph.best:null;
     const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):analysis.recommended?assistantLabel(display.assistant)+'の推奨打牌':'',
       ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
-    const face=tile(p,{cls:graph?'':cls,click:a||previewable?()=>{}:null,mark,annotation,dora:doraForTile(p,doras)});
+    const dora=doraForTile(p,doras);
+    const face=tile(p,{cls:graph?'':cls,click:a||previewable?()=>{}:null,mark,annotation,dora});
+    if(dora){
+      const sparkle=create('span','hand-dora-twinkle');sparkle.setAttribute('aria-hidden','true');
+      // Keep the animation in phase when the board redraws between turns.
+      sparkle.style.setProperty('--twinkle-phase',-(performance.now()%3200)+'ms');
+      face.append(sparkle);
+    }
     if(a)discardButton(face,a,hand.childElementCount,pending);
     else if(previewable)previewButton(face,JSON.stringify([hand.childElementCount,p]));
     hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
@@ -632,9 +630,14 @@ function board(el,s,opts=[],display={}){
   if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn');
   const hadAutoFocus=display.controls&&(display.controls.contains(document.activeElement)||
     reachControl===document.activeElement)?document.activeElement:null;
+  const ownMelds=s.seats[0].melds??[];
+  if(ownMelds.length){
+    const line=create('div','own-meld-line');
+    line.setAttribute('aria-label','自分の副露');addMelds(line,ownMelds,doras);hand.append(line);
+  }
   if(display.controls){
     display.controls.hidden=false;own.append(display.controls,clockView,handDock);
-    own.style.setProperty('--hand-count',hand.childElementCount);
+    own.style.setProperty('--hand-count',s.hand.tiles.length+Number(Boolean(s.hand.draw)));
     own.toggleAttribute('data-draw',Boolean(s.hand.draw));
   }
   own.append(hand);
@@ -1104,7 +1107,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.8').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.10').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1293,7 +1296,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.9'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.10'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

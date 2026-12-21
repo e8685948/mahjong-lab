@@ -28,17 +28,30 @@ test('an opponent hand-discard gap reserves world width without drawing a concea
  assert(Math.abs(rack[0].y-rack[1].y)>2*TILE_WIDTH);
 });
 
-test('each seat places open groups along its own right corner, separate from the centered rack',()=>{
- const meld=[{side:true},{},{}], world=worldTable({seats:[0,1,2,3].map(()=>({
-  ...seat(13),melds:[meld,meld,meld,meld],
- }))});
- for(const [n,angle] of [0,-Math.PI/2,Math.PI,Math.PI/2].entries()){
-  const tiles=world.pieces.filter(p=>p.type==='meld'&&p.seat===n);
-  assert.equal(tiles.length,12);
-  const local=tiles.map(p=>[p.x*Math.cos(angle)+p.y*Math.sin(angle),p.y*Math.cos(angle)-p.x*Math.sin(angle)]);
-  assert(local.every(([x,y])=>x>6&&y>11&&x<14&&y<14));
-  assert(local[0][0]>local[3][0]);
-  assert(local[0][1]>local[6][1]);
+test('all open groups follow the rack on one row, ordered from right to left',()=>{
+ const meld=[{side:true},{},{}], kan=[{}, {}, {side:true}, {}];
+ for(let count=1;count<=4;count++){
+  const calls=[meld,kan,kan,meld].slice(0,count);
+  const world=worldTable({seats:[0,1,2,3].map(()=>({
+   ...seat(13),rack:Array(14-3*count).fill({}),melds:calls,
+  }))});
+  assert.equal(world.pieces.filter(p=>p.type==='meld'&&p.seat===0).length,0); // rendered together in HTML
+  for(const [n,angle] of [0,-Math.PI/2,Math.PI,Math.PI/2].entries()){
+   if(n===0)continue;
+   const inverse=p=>[p.x*Math.cos(angle)+p.y*Math.sin(angle),p.y*Math.cos(angle)-p.x*Math.sin(angle)];
+   const tiles=world.pieces.filter(p=>p.type==='meld'&&p.seat===n);
+   const rack=world.pieces.filter(p=>p.type==='rack'&&p.seat===n);
+   assert.equal(tiles.length,calls.flat().length);
+   assert([...tiles,...rack].every(p=>Math.abs(inverse(p)[1]-11.7)<1e-8));
+   assert(Math.min(...tiles.map(p=>inverse(p)[0]-(p.side?TILE_LENGTH:TILE_WIDTH)/2))>
+      Math.max(...rack.map(p=>inverse(p)[0]+TILE_WIDTH/2)));
+   let first=0,last=Infinity;
+   for(const group of calls){
+    const range=tiles.slice(first,first+group.length).map(p=>inverse(p)[0]);
+    assert(Math.max(...range)<last);
+    last=Math.min(...range);first+=group.length;
+   }
+  }
  }
 });
 
@@ -70,9 +83,10 @@ test('two quads along the corner do not obscure the rack at an oblique camera an
 
 test('a fixed camera reserves room for any seat to add four quads without a change in framing',()=>{
  const kan=[{}, {}, {side:true}, {}];
- const frame={seats:[0,1,2,3].map(()=>({
-  ...seat(24),rack:Array(14).fill({}),drawn:true,melds:[kan,kan,kan,kan],
+ const frame={seats:[0,1,2,3].map(n=>({
+  ...seat(24),rack:Array(14-3*n).fill({}),drawn:true,melds:Array(n).fill(kan),
  }))};
+ frame.seats[1]={...seat(24),rack:Array(2).fill({}),drawn:true,melds:Array(4).fill(kan)};
  for(const [w,h] of [[325,325],[380,650],[550,210],[800,260],[1100,480]]){
   const camera=worldCamera(w,h);
   const {pieces}=worldTable(frame);
@@ -96,4 +110,17 @@ test('the 3D gap closes gradually while preserving tile width',()=>{
  assert(early[0]>middle[0]&&middle[0]>late[0]);
  assert(early[1]<middle[1]&&middle[1]<late[1]);
  assert(Math.abs((early[2]-early[1])-(late[2]-late[1]))<1e-8);
+});
+
+test('the zoom increases without letting a long river run into the hand row',()=>{
+ const seats=[0,1,2,3].map(()=>({...seat(28),rack:Array(13).fill({}),drawn:false}));
+ const {pieces}=worldTable({seats});
+ assert(Math.max(...pieces.filter(p=>p.seat===0&&p.type==='river').map(p=>p.y))<10);
+ assert(Math.abs(pieces.find(p=>p.seat===2&&p.type==='rack').y)<12);
+ for(const [w,h] of [[325,325],[550,210],[800,260],[1100,480]]){
+   const current=worldCamera(w,h);
+   const oldNear=13.95*current.sin+TILE_THICKNESS*current.cos+
+     current.focal*Math.max((13.95+.45)/(w*.445),(13.95*current.cos-TILE_THICKNESS*current.sin+.45)/(h*.447));
+   assert(current.distance<oldNear);
+ }
 });

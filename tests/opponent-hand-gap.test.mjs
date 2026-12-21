@@ -32,7 +32,7 @@ test('slot capture starts only when the paced discard executes and clears on own
  assert.equal(tracker.get(3),null);
  now+=1100;queued();
  assert.deepEqual(local,{index:1,size:3,expiresAt:now+OPPONENT_GAP_MS+OPPONENT_SLIDE_MS,slidesAt:now+OPPONENT_GAP_MS});
- assert.deepEqual(wire,{index:1,size:3,id:1,remainingMs:OPPONENT_GAP_MS,settleMs:OPPONENT_GAP_MS+OPPONENT_SLIDE_MS});
+ assert.deepEqual(wire,{index:1,size:3,id:1,remainingMs:OPPONENT_GAP_MS,settleMs:OPPONENT_GAP_MS+540,slideMs:OPPONENT_SLIDE_MS});
  assert.equal(validWireGap(wire),true);
  assert.equal(tracker.get(0),null);
  // Current wind 1 draws next in clockwise order; original wind 2 no longer holds a gap.
@@ -76,4 +76,19 @@ test('holds the gap, then glides closed without extending the time on repeated p
  assert.equal(validWireGap(packet(1,1040).opponents[0].discardGap),false);
  now=1140;
  assert.equal(rx.apply(packet(1,400)).opponents[0].discardGap,undefined);
+});
+
+test('new guests close the gap sooner without breaking legacy guest validation',()=>{
+ let now=10;
+ const rx=opponentGapReceiver(()=>now);
+ const wire={size:4,index:2,id:1,remainingMs:500,settleMs:1040,slideMs:360};
+ assert(wire.settleMs<=1040&&wire.remainingMs===Math.max(1,wire.settleMs-540));
+ const view={seats:[{playerId:0},{playerId:1}],opponents:[{discardGap:wire}]};
+ const cue=rx.apply(view).opponents[0].discardGap;
+ assert.deepEqual(cue,{size:4,index:2,slidesAt:510,expiresAt:870});
+ assert.equal(gapFraction(cue,690),.5);
+ assert.equal(validWireGap({...wire,slideMs:-1}),false);
+ assert.equal(validWireGap({...wire,remainingMs:1,settleMs:180}),false);
+ now=870;
+ assert.equal(rx.apply(view).opponents[0].discardGap,undefined);
 });

@@ -72,3 +72,66 @@
 [data-layout=wide][data-tilt=on][data-screen=table] #live #board .board[data-webgl=on] .table{
   transform:none;
 }
+
+/* On the flat table keep the four original corner stacks. In 3D, the local
+   player has a single interactive HTML hand with its public melds alongside. */
+.seat-rack-line{display:contents}
+.own-meld-line{display:none}
+[data-tilt=on] .table-seat-0 .seat-rack-line{display:none}
+[data-tilt=on] .board .own .hand{padding-inline-start:clamp(4px,1.2vw,12px)}
+[data-tilt=on] .board .own-meld-line{
+  --meld-w:clamp(10px,3.3vw,21px);
+  display:flex;flex:none;flex-direction:row-reverse;align-items:flex-end;
+  align-self:flex-end;gap:clamp(2px,.6vw,5px);margin-inline-start:clamp(4px,1.2vw,11px);
+  margin-bottom:calc(var(--drop,0px) + 2px);pointer-events:none;
+}
+[data-tilt=on][data-layout=wide][data-screen=table] #board .own-meld-line{
+  --meld-w:clamp(11px,calc(var(--hand-face) * .66),30px)
+}
+[data-tilt=on] .board .own-meld-line .rack-meld{align-items:flex-end;gap:1px}
+[data-tilt=on] .board .own .hand .own-meld-line .tile{
+  flex:none;width:var(--meld-w);height:calc(var(--meld-w) * 4 / 3);
+  margin:0;padding:0;pointer-events:none;
+  box-shadow:0 2px 0 #e1a844,0 3px 3px #09170eb3;
+}
+[data-tilt=on] .own-meld-line .meld-called{
+  position:relative;flex:none;width:calc(var(--meld-w) * 4 / 3);height:var(--meld-w)
+}
+[data-tilt=on] .board .own-meld-line .meld-called .tile{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg)
+}
+[data-tilt=on][data-layout=wide][data-screen=table] #board .own .decision-clock{
+  right:max(7px,var(--hand-actions-end,7px))
+}
+
+/* The CSS perspective fallback uses the same right-to-left layout. */
+[data-tilt=on] .board:not([data-webgl=on]) .table-seat:not(.table-seat-0) .seat-rack-line{
+  position:absolute;top:92.5%;left:51.5%;width:max-content;max-width:99%;
+  transform:translate(-50%,-50%);display:flex;align-items:flex-end;gap:1.2cqw;
+}
+[data-tilt=on][data-layout=wide] #board .board:not([data-webgl=on]) .table-seat:not(.table-seat-0) .seat-rack-line{
+  top:calc(92.5% + var(--seat-outset,0px) * .7)
+}
+[data-tilt=on] .board:not([data-webgl=on]) .table-seat .seat-rack-line>.opponent-rack{
+  position:static;max-width:none;transform:none
+}
+[data-tilt=on][data-layout=wide] #board .board:not([data-webgl=on]) .seat-rack-line>.opponent-rack{
+  --rack-width:min(calc(var(--tile-unit) * 15),5.5cqw);
+  --rack-height:calc(var(--rack-width) * 4 / 3)
+}
+[data-tilt=on] .board:not([data-webgl=on]) .table .seat-rack-line>.corner-melds{
+  --meld-w:min(3.35cqw,23px);
+  position:static;display:flex;flex:none;flex-direction:row-reverse;direction:ltr;gap:1cqw
+}
+[data-tilt=on][data-layout=wide] #board .board:not([data-webgl=on]) .table .seat-rack-line>.corner-melds{
+  --meld-w:min(calc(var(--tile-unit) * 16),3.8cqw)
+}
+[data-tilt=on][data-layout=wide][data-screen=table] #board .own .hand{
+  padding-inline-start:clamp(4px,1.2vw,12px)
+}
+[data-tilt=on][data-layout=wide][data-screen=table] #board .own .hand .own-meld-line .tile{
+  width:var(--meld-w);height:calc(var(--meld-w) * 4 / 3);pointer-events:none
+}
+[data-tilt=on] .board .own .hand .own-meld-line .tile-back{
+  background:linear-gradient(#ffd66d,#dfaa35);border-color:#d7b055
+}
