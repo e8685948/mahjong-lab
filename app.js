@@ -18,7 +18,7 @@ import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.15.0
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.13.1';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
+import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.17.3';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.13.0';
 const $=id=>document.getElementById(id);
@@ -125,7 +125,7 @@ function addMelds(target,melds,doras){
   }
 }
 const roundCue=$('round-announcement');
-const CUE_MS=500;
+const ROUND_CUE_MS=1000, DECLARATION_MS=500;
 let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
@@ -140,7 +140,7 @@ function announceRound(title,kind){
   if(document.documentElement.dataset.layout!=='wide')
     roundCue.scrollIntoView({block:'nearest'});
   return new Promise(resolve=>{
-    roundCueWait={resolve,timer:setTimeout(()=>clearRoundCue(true),CUE_MS)};
+    roundCueWait={resolve,timer:setTimeout(()=>clearRoundCue(true),ROUND_CUE_MS)};
   });
 }
 function dismissWin(){
@@ -235,7 +235,7 @@ function showSeatDeclaration(input){
     if(seatDeclarations.get(cue.seat)===entry){
       seatDeclarations.delete(cue.seat);renderSeatDeclarations();
     }
-  },CUE_MS);
+  },DECLARATION_MS);
 }
 function renderSeatDeclarations(){
   const live=$('board');
@@ -244,12 +244,12 @@ function renderSeatDeclarations(){
   if(roundCueWait||$('win-dialog').open||$('live').hidden)return;
   for(const cue of seatDeclarations.values()){
     const elapsed=Math.max(0,performance.now()-cue.shownAt);
-    if(elapsed>=CUE_MS)continue;
+    if(elapsed>=DECLARATION_MS)continue;
     const at=live.querySelector(cue.seat===0?'.own .hand':'.table-seat-'+cue.seat+' .opponent-rack');
     if(!at)continue;
     const mark=create('span','seat-declaration',declarationLabel(cue.kind));
     mark.dataset.kind=cue.kind;
-    mark.style.setProperty('--declaration-duration',CUE_MS+'ms');
+    mark.style.setProperty('--declaration-duration',DECLARATION_MS+'ms');
     mark.style.setProperty('--declaration-delay',(-elapsed)+'ms');
     mark.style.setProperty('--declaration-upright',(-SEAT_ROTATIONS[cue.seat])+'deg');
     at.append(mark);
@@ -660,14 +660,27 @@ function advice(el,list,snapshot,engine){
   const name=assistantLabel(engine);
   el.replaceChildren();
   if(!list?.length){el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
-  const visible=list.slice(0,6), breakdown=analyzeDiscards(snapshot,visible), explained=explainDiscard(breakdown);
-  if(explained){
-    const reason=create('section','discard-explanation');
-    reason.append(create('h3','','打牌理由と狙い（推測）'));
-    if(visible[0]?.key!==explained.row.key)reason.append(create('p','micro',name+'の第1候補は「'+visible[0].label+'」。以下は打牌を選ぶ場合の解説。'));
-    reason.append(create('b','',explained.row.label+'：'+explained.direction),create('p','',explained.facts.join(' ')),
-      create('p','micro','手牌と公開情報からの推測で、'+name+'自身の説明ではないよ。'));
-    el.append(reason);
+  const visible=list.slice(0,6), rows=analyzeDiscards(snapshot,list);
+  const breakdown=rows.filter(x=>visible.some(a=>a.key===x.key));
+  const summary=adviceSummary(snapshot,list,rows);
+  if(summary){
+    const {best,next,row,turn,phase,intent}=summary;
+    const detail=create('section','discard-explanation');
+    const meta=[snapshot?.round,turn==null?'':turn+'巡目',phase].filter(Boolean);
+    detail.append(create('h3','',[meta.slice(0,-1).join(' '),phase].filter(Boolean).join(' ・ ')));
+    const probFor=a=>reportsProbabilities(engine)&&a.recommended!==true&&
+      Number.isFinite(a.prob)&&a.prob>=0&&a.prob<=1?displayProbability(a.prob).replace(/\.0%$/,'%'):'';
+    const bestProb=probFor(best);
+    const label=a=>a.label.replace(/^打 +/,'打');
+    detail.append(create('b','advice-recommendation','おすすめ：'+label(best)+'（'+name+(bestProb?' '+bestProb:'')+'）'));
+    const lines=create('ul','advice-details');
+    if(row)lines.append(create('li','',shantenLabel(row.shanten)+'、'+(row.shanten===0?'待ち':'受入れ')+' '+row.total+'枚'+
+      (row.tiles.length?'（'+row.tiles.length+'種）':'')));
+    if(intent.length)lines.append(create('li','','狙い（推測）：'+intent.join(' ／ ')));
+    if(next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
+    if(lines.childElementCount)detail.append(lines);
+    if(intent.length)detail.append(create('p','micro','狙いは手牌と公開情報からの推測。'+name+'自身の説明ではないよ。'));
+    el.append(detail);
   }
   for(const a of visible){
     const row=create('div','candidate');
@@ -1242,7 +1255,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.3'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

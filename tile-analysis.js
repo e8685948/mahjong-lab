@@ -56,38 +56,80 @@ export function analyzeDiscards(s,list) {
     }
     const after=copy.map(kind).filter(Boolean), publicOwn=meldTiles(melds).map(kind);
     const safeAgainst=riichi.filter(seat=>(seat.river??[]).some(x=>kind(x)===kind(p))).map(x=>x.wind);
-    rows.push({...result,key:option.key,label:option.label,p,reach:mode==='r',prob:option.prob,safeAgainst,
+    const ownCount=after.concat(publicOwn).filter(x=>x===kind(p)).length+1;
+    const openSequence=melds.some(m=>new Set(meldTiles([m]).map(kind)).size>1);
+    rows.push({...result,externalCopies:Math.max(0,(seen.get(kind(p))||0)-ownCount),openSequence,key:option.key,label:option.label,p,reach:mode==='r',prob:option.prob,safeAgainst,
       threats:riichi.length,after,publicOwn,seatWind:s.seats?.[0]?.wind,roundWind:s.round?.[0]});
   }
   return rows;
 }
 export const shantenLabel=shapes;
-export function explainDiscard(rows) {
-  if(!rows.length)return null;
-  const row=rows.reduce((a,b)=>a.prob>=b.prob?a:b);
-  const better=rows.some(x=>x.shanten<row.shanten||(x.shanten===row.shanten&&x.total>row.total));
-  const facts=['打牌後は'+shapes(row.shanten)+(row.shanten===0?'、形の上での待ち':'、有効牌')+'は'+row.tiles.length+'種・最大'+row.total+'枚。'];
-  const p=kind(row.p), hand=row.after.concat(row.publicOwn);
-  if(row.safeAgainst.length)facts.push(row.safeAgainst.map(w=>w+'家').join('・')+'の立直には現物。'+(row.safeAgainst.length<row.threats?'他の立直者にも安全とは限らない。':''));
-  if(row.furiten)facts.push('自分の河に待ち牌があり、ロンはフリテン。');
-  if(row.reach)return {row,direction:'立直で聴牌',facts};
-  if(row.safeAgainst.length&&better&&row.safeAgainst.length===row.threats)
-    return {row,direction:'降り・回し打ちを優先する候補',facts:[...facts,'牌効率が上の候補より、立直への安全を取る打ち方。']};
-  for(const [s,name] of Object.entries(suitNames)){
-    const main=hand.filter(p=>p[0]===s).length, honors=hand.filter(p=>p[0]==='z').length;
-    const off=hand.length-main-honors;
-    if(p[0]!==s&&p[0]!=='z'&&main>=6&&main+honors>=9&&off<=3&&row.publicOwn.every(x=>x[0]===s||x[0]==='z'))
-      return {row,direction:honors?name+'の混一色を意識':name+'の清一色を意識',
-        facts:[...facts,(honors?name+'と字牌':name)+'が多く、別の色の'+tileName(row.p)+'を整理する打牌。']};
+function recommendationIntent(row,alternatives){
+  const removed=kind(row.p), hand=row.after.concat(row.publicOwn);
+  const counts=new Map();
+  for(const t of hand)counts.set(t,(counts.get(t)||0)+1);
+  const facts=[], plans=[];
+  const add=(name,reason='')=>plans.push({name,reason});
+  if(row.reach)add('立直して聴牌');
+  else if(row.shanten===0)add('聴牌を取る');
+  if(row.safeAgainst.length){
+    facts.push(row.safeAgainst.map(w=>w+'家').join('・')+'の立直に対する現物'+
+      (row.safeAgainst.length<row.threats?'（ほかの立直者には安全とは限らない）':''));
   }
-  if(outside(p)&&hand.filter(outside).length<=2&&!row.publicOwn.some(outside))
-    return {row,direction:'タンヤオを狙う',facts:[...facts,'端牌・字牌を減らして、2〜8の牌に寄せる打ち方。']};
-  const honors=[...new Set(['z5','z6','z7',windTile(row.seatWind),windTile(row.roundWind)].filter(Boolean))]
-    .filter(x=>hand.filter(t=>t===x).length>=2&&p!==x);
-  if(honors.length&&row.shanten>0)
-    return {row,direction:'役牌を残して手を進める',facts:[...facts,honors.map(tileName).join('・')+'の対子・刻子を残す。']};
-  if(!better&&rows.some(x=>kind(x.p)!==p))
-    facts.push('表示中の打牌候補では、向聴数が最小で、同じ向聴数の中では受け入れが最多。');
-  else if(better)facts.push('受け入れや向聴数だけで見ると有利な別候補もある。この一打の狙いは断定できない。');
-  return {row,direction:row.shanten===0?'聴牌を取る':row.safeAgainst.length?'立直への安全も意識':'手を進める形を比較',facts};
+  if(!row.reach&&row.shanten>0){
+    const tokens=[...new Set(['z5','z6','z7',windTile(row.seatWind),windTile(row.roundWind)].filter(Boolean))];
+    for(const t of tokens){
+      if((counts.get(t)||0)>=2)add('役牌（'+tileName(t)+'）',t===removed?'残りの'+tileName(t)+'を役牌に使える':'');
+    }
+    for(const [s,label] of Object.entries(suitNames)){
+      const main=hand.filter(t=>t[0]===s).length, honors=hand.filter(t=>t[0]==='z').length;
+      if(main>=6&&main+honors>=10&&hand.length-main-honors<=3&&
+        row.publicOwn.every(t=>t[0]===s||t[0]==='z')){
+        add(label+'の'+(honors?'混一色':'清一色'),removed[0]!==s&&removed[0]!=='z'?'ほかの色を整理':'');
+      }
+    }
+    if(hand.filter(outside).length<=2&&!row.publicOwn.some(outside))
+      add('タンヤオ',outside(removed)?'端牌・字牌を減らしてタンヤオに近づく':'');
+    const pairs=[...counts.values()].filter(n=>n>=2).length;
+    if(!row.publicOwn.length&&pairs>=4)add('七対子');
+    if(!row.openSequence&&pairs>=4)add('対々');
+    if(pairs>=4&&!counts.has(removed)&&(!row.publicOwn.length||!row.openSequence))
+      facts.push(tileName(removed)+'は対子・刻子を崩さない打牌');
+  }
+  for(const why of new Set(plans.map(p=>p.reason).filter(Boolean)))facts.push(why);
+  if(!counts.has(removed)){
+    if(row.externalCopies>=2)facts.push(tileName(removed)+'は場に'+row.externalCopies+'枚見えていて、重なりにくい');
+    else if(removed[0]==='z')facts.push(tileName(removed)+'は手の中で対子になっていない字牌');
+    else if(!row.after.some(t=>t[0]===removed[0]&&Math.abs(Number(t[1])-Number(removed[1]))<=2))
+      facts.push(tileName(removed)+'は手の中で順子につながっていない孤立牌');
+  }
+  if(row.furiten)facts.push('自分の河に待ち牌があり、ロンはフリテン');
+  const others=alternatives.filter(x=>kind(x.p)!==removed);
+  if(others.length){
+    const better=others.some(x=>x.shanten<row.shanten||
+      (x.shanten===row.shanten&&x.total>row.total));
+    if(!better)facts.push('AI候補の中では向聴数が最小で、同じ向聴数の中では受入れが最多');
+    else if(row.safeAgainst.length&&row.safeAgainst.length===row.threats)add('降り・回し打ち');
+    else facts.push('向聴数や受入れで有利な別候補もあり、狙いは断定できない');
+  }
+  if(!plans.length&&!facts.length)facts.push('この一打を選んだ狙いは、手牌と公開情報だけでは断定できない');
+  return [...(plans.length?[plans.map(p=>p.name).join('・')]:[]),...facts];
+}
+
+const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
+const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
+
+export function adviceSummary(snapshot,list,rows){
+  const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
+    (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
+    (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
+  const best=ranked[0];
+  if(!best)return null;
+  const next=ranked.find(a=>recommendationIdentity(a)!==recommendationIdentity(best))??null;
+  const row=rows.find(x=>x.key===best.key)??null;
+  const river=snapshot?.seats?.[0]?.river;
+  const turn=Array.isArray(river)?river.length+1:null;
+  const phase=row||ranked.some(a=>/^[dr][mpsz][0-9]_?$/.test(a.key))?'打牌':
+    best.key==='hora'?'和了判断':/^(ankan|kakan)/.test(best.key)?'カン判断':'鳴き・見送り';
+  return {best,next,row,turn,phase,intent:row?recommendationIntent(row,rows):[]};
 }

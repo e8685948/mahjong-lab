@@ -443,3 +443,8 @@ button.brand:hover b{color:var(--gold)}
   outline:clamp(1.5px,.52cqw,3px) solid #ffda22;
   outline-offset:calc(-1 * clamp(1.5px,.52cqw,3px));
 }
+
+.discard-explanation .advice-recommendation{font-size:.98rem;line-height:1.4}
+.advice-details{margin:.35rem 0 .1rem;padding-inline-start:1.15rem;font-size:.84rem;line-height:1.6;overflow-wrap:anywhere}
+.advice-details li+li{margin-top:.18rem}
+.advice-next{color:var(--gold)}
