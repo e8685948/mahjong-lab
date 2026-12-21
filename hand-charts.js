@@ -9,7 +9,7 @@ export const opponentOrder=Object.freeze([
   Object.freeze({seat:1,label:'下家',color:'right'}),
 ]);
 
-function kindOf(p) {
+export function kindOf(p) {
   if(typeof p!=='string')return null;
   const q=p.slice(0,2);
   return TYPE.test(q)?q[0]+(q[1]==='0'?'5':q[1]):null;
@@ -61,6 +61,10 @@ export function dangerLevels(snapshot,p,seen=knownTiles(snapshot??{})) {
     if(!seat)return {...op,score:0,level:'情報なし',known:false};
     const genbutsu=new Set((seat.river??[]).map(kindOf).filter(Boolean));
     if(genbutsu.has(tile))return {...op,score:0,level:'現物',known:true};
+    if(seat.riichi){
+      for(const p of seat.passed??[])genbutsu.add(kindOf(p));
+      if(genbutsu.has(tile))return {...op,score:0,level:'立直後に通過',known:true};
+    }
     const late=Number.isFinite(snapshot.wall)?clamp((70-snapshot.wall)/70):.45;
     const opens=(seat.melds??[]).filter(m=>/[-+=]/.test(m)).length;
     const threat=seat.riichi?1:clamp(.24+.4*late+.14*opens,0,.94);

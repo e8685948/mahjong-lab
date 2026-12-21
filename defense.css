@@ -1,0 +1,14 @@
+.defense{margin:8px 0;padding:10px 11px;border-radius:10px;background:linear-gradient(130deg,#142c45,#0c2331);border:1px solid #527995;line-height:1.55;font-size:13px}
+.def-targets{color:#b3dafe;font-weight:bold;letter-spacing:.03em}
+.def-item{margin:7px 0}
+.def-item+.def-item{border-top:1px solid #38546b;padding-top:7px}
+.def-caption{display:flex;align-items:center;gap:8px;color:#ffe1a0;font-size:15px}
+.def-caption .tile{width:24px;flex:none}
+.defense .def-item p,.defense p.def-trade{line-height:1.6;font-size:13px;margin:4px 0}
+.defense .def-item p b{display:inline;font-size:inherit}
+.def-item [data-risk=safe]{color:#a0f3d0}
+.def-item [data-risk=high]{color:#ffb9a6}
+.defense p.def-trade{border-left:2px solid #78b7e8;padding-left:8px;color:#cce7fc}
+.defense summary{cursor:pointer;color:#a4d7ff;padding:10px 0;font-size:13px}
+.defense p.micro{font-size:11px;line-height:1.5;color:#b8cbd9}
+.defense p.def-caution{color:#ffcf90;font-size:13px;line-height:1.5}

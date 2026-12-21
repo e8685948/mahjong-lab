@@ -1,3 +1,4 @@
+import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
 import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
 import { sound, enableSound } from './table-sound.js?v=0.24.0';
@@ -25,7 +26,7 @@ import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuT
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.25.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
-import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.13.0';
+import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
@@ -364,6 +365,7 @@ const lastDiscards=new WeakMap();
 function trackDiscard(model,event){
   if(!event||event.fulou){lastDiscards.delete(model);return;}
   if(event.dapai){
+    recordDiscard(model.he,event.dapai);
     const {l}=event.dapai;
     lastDiscards.set(model,{wind:l,index:model.he[l]._pai.length-1});
   }
@@ -820,7 +822,7 @@ function snapshot(seat){
     dora:[...b.shan.baopai],hand,
     opponents,
     seats:maps.map(l=>{const id=b.player_id[l];return {wind:W[l],playerId:id,starter:id===b.qijia,cpu:current?.cpus?.[id-1],
-      active:b.lunban===l,name:id===0&&playingFriends?'ホスト':game.model.player[id],score:b.defen[id],river:[...b.he[l]._pai],melds:[...b.shoupai[l]._fulou],riichi:b.shoupai[l].lizhi};})};
+      active:b.lunban===l,name:id===0&&playingFriends?'ホスト':game.model.player[id],score:b.defen[id],river:[...b.he[l]._pai],passed:passedTiles(b.he[l]),melds:[...b.shoupai[l]._fulou],riichi:b.shoupai[l].lizhi};})};
 }
 function persist(){
   try{localStorage.setItem(LS,JSON.stringify(library.slice(0,10)));}catch{status('端末の容量不足。JSONで保存してね。');}
@@ -853,9 +855,58 @@ function paintGuide(detail,row,guide){
   section.append(create('p','micro',row.shanten?'打牌後の手牌と公開情報から推測。AIの推奨度は打牌に対するものです。':'通常の和了で判定。ドラや一発・海底などは除きます。'));
   detail.append(section);
 }
-function wideGuide(s,list,enabled){
+function paintDefense(detail,s,plan,row,rows,name){
+  const {top,choices,targets}=plan;
+  const ai=choices.find(c=>c.p.slice(0,2)===row?.p);
+  const section=create('section','defense');
+  section.append(create('div','def-targets',targets));
+  const line=(choice,title)=>{
+    const item=create('div','def-item'),caption=create('div','def-caption');
+    caption.append(tile(choice.p),create('strong','',title+'　打'+tileName(choice.p)));
+    item.append(caption);
+    for(const r of choice.risks){
+      const p=create('p','');
+      p.append(create('b','',r.label+(r.score>0?'・危険度'+r.level:'')+'　'),document.createTextNode(r.why));
+      p.dataset.risk=r.score===0?'safe':r.level==='高め'?'high':'other';
+      item.append(p);
+    }
+    return item;
+  };
+  section.append(line(top,ai===top?'守備候補・AIと一致':'守備優先なら'));
+  if(!plan.hasCommon)section.append(create('p','def-caution','対象者全員に通ると判断できる牌はありません。候補にも放銃の可能性があります。'));
+  const safeRow=rows.find(x=>x.p===top.p.slice(0,2))??analyzeDiscards(s,[{key:'d'+top.p}])[0];
+  if(ai&&ai!==top)section.append(line(ai,name+'推奨'));
+  const other=rows.filter(x=>x.p!==safeRow?.p).sort((a,b)=>a.shanten-b.shanten||b.total-a.total)[0];
+  const compare=ai===top?other:row;
+  if(safeRow&&compare){
+    const loss=safeRow.shanten>compare.shanten?(compare.shanten===0?'聴牌を崩して守る選択です。':'向聴数を戻して守る選択です。'):
+      safeRow.shanten===compare.shanten&&safeRow.total<compare.total?'受け入れを減らして守る選択です。':
+      safeRow.shanten===compare.shanten?'向聴数を保ちながら守れます。':'';
+    const metrics=x=>'打'+tileName(x.p)+'は'+shantenLabel(x.shanten)+'・'+(x.shanten===0?'待ち':'受け入れ')+x.total+'枚';
+    section.append(create('p','def-trade',loss+metrics(safeRow)+'、'+metrics(compare)+'。'));
+  }
+  const rest=choices.filter(c=>c!==top&&c!==ai);
+  if(rest.length){
+    const extra=create('details','');
+    extra.append(create('summary','','ほかの'+rest.length+'種を安全度順に見る'));
+    for(const c of rest)extra.append(line(c,'候補'));
+    section.append(extra);
+  }
+  section.append(create('p','micro','立直者への危険度を優先し、同程度なら他家も考慮。公開情報による目安で、AIの思考や放銃率を示すものではありません。'));
+  detail.append(section);
+}
+function wideGuide(s,list,enabled,defense){
   const button=$('yaku-shortcut');button.hidden=true;
-  if(!enabled||!list?.length)return;
+  if(!enabled)return;
+  if(defense){
+    const {top}=defense;
+    const reason=top.common?(top.risks.length>1?'共通の安全牌':top.risks[0].label+'の'+top.risks[0].level):top.risks.map(x=>x.label+' '+x.level).join(' / ');
+    button.textContent='守備なら打'+tileName(top.p)+'　'+reason+' ›';
+    button.setAttribute('aria-label',button.textContent+'　安全度の理由を開く');
+    button.hidden=false;
+    return;
+  }
+  if(!list?.length)return;
   const best=list.reduce((a,b)=>b.prob>a.prob?b:a);
   const row=analyzeDiscards(s,[best])[0];
   if(!row)return;
@@ -866,10 +917,10 @@ function wideGuide(s,list,enabled){
   button.hidden=false;
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
-function advice(el,list,snapshot,engine,bot,rule=current?.rule){
+function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
-  if(!list?.length){el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
+  if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
   const visible=list.slice(0,6), rows=analyzeDiscards(snapshot,list);
   const breakdown=rows.filter(x=>visible.some(a=>a.key===x.key));
   const guides=new Map();
@@ -888,6 +939,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule){
     const bestProb=probFor(best);
     const label=a=>a.label.replace(/^打 +/,'打');
     detail.append(create('b','advice-recommendation','おすすめ：'+label(best)+'（'+name+(bestProb?' '+bestProb:'')+'）'));
+    if(defense)paintDefense(detail,snapshot,defense,row,rows,name);
     if(row)paintGuide(detail,row,guideFor(row));
     const lines=create('ul','advice-details');
     if(row)lines.append(create('li','',shantenLabel(row.shanten)+'、'+(row.shanten===0?'待ち':'受入れ')+' '+row.total+'枚'+
@@ -976,8 +1028,10 @@ function liveRender(s){
   }
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
+  const defense=showHints&&!pending.sent&&!riichi&&!opts.some(a=>a.kind==='hora')?
+    defenseChoices(s,active.map(a=>a.p)):null;
   wideGuide(s,riichi?candidates?.filter(a=>a.key.startsWith('r')):candidates,
-    tableOnly&&showHints&&assistant==='miai'&&active.length&&!pending?.sent);
+    tableOnly&&showHints&&(assistant==='miai'||defense)&&active.length&&!pending?.sent,defense);
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
   board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
@@ -1019,7 +1073,7 @@ function liveRender(s){
     :active.length?(quickDiscardAllowed(opts)?'あなたの手番 · 1タップで打牌':'あなたの手番 · 2回タップか、卓へスライドで打牌'):'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot);
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot,current?.rule,defense);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1043,7 +1097,7 @@ function completeChoice(a,timedOut=false,slot=null){
   if(!pending)return;
   clearTimeout(autoTimer);
   const p=pending;startOwnReflow(p,a,timedOut?null:slot??p.pickSlot);pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
-  current.moments.push({snapshot:withoutOpponentGaps(p.snapshot),advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
+  current.moments.push({discards:p.snapshot?.hand?.draw?undefined:p.legal.filter(x=>x.kind==='dahai').map(x=>x.p),snapshot:withoutOpponentGaps(p.snapshot),advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
   if(!p.remote)p.reply(a.reply,a.key);
@@ -1251,7 +1305,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','通常対局では打牌ヒントを記録しません。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)));
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
