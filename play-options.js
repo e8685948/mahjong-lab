@@ -7,6 +7,9 @@ export function cpuSeatLabel(cpu,seat){
   return id==='miai'&&Number.isInteger(seat)&&seat>=1&&seat<=3?'Miai '+seat:cpuLabel(id);
 }
 export const afterRiichi=snapshot=>Boolean(snapshot?.seats?.[0]?.riichi);
+export function showDiscardHints(snapshot,{enabled=true,friends=false,pending=true,tableOnly=false}={}){
+  return Boolean(snapshot&&enabled&&!friends&&pending&&!tableOnly&&!afterRiichi(snapshot));
+}
 const isTsumogiri=a=>a.kind==='dahai'&&a.p?.endsWith('_');
 
 

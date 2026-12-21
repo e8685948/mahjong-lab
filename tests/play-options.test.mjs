@@ -84,3 +84,15 @@ test('only Miai gets its stable numbered seat label',async()=>{
   assert.deepEqual([1,2,3].map(i=>cpuSeatLabel('miai',i)),['Miai 1','Miai 2','Miai 3']);
   assert.equal(cpuSeatLabel('pxr',2),'pxr');
 });
+
+test('discard tips disappear after your own riichi or in the landscape table view',async()=>{
+  const {showDiscardHints}=await import('../play-options.js');
+  const pre={seats:[{riichi:false},{riichi:true}]};
+  const post={seats:[{riichi:true},{riichi:false}]};
+  assert.equal(showDiscardHints(pre),true);
+  assert.equal(showDiscardHints(post),false);
+  assert.equal(showDiscardHints(pre,{tableOnly:true}),false);
+  assert.equal(showDiscardHints(pre,{friends:true}),false);
+  assert.equal(showDiscardHints(pre,{pending:false}),false);
+  assert.equal(showDiscardHints(pre,{enabled:false}),false);
+});

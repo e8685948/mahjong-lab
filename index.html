@@ -1,16 +1,15 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.10.4"><link rel="stylesheet" href="./tile-depth.css?v=0.9.0"><link rel="stylesheet" href="./dora-glow.css?v=0.10.5"></head>
-<body>
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.10.6"><link rel="stylesheet" href="./tile-depth.css?v=0.9.0"><link rel="stylesheet" href="./dora-glow.css?v=0.10.5"><link rel="stylesheet" href="./landscape.css?v=0.10.6"></head>
+<body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
-  <nav class="tabs" aria-label="画面"><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><span id="status" role="status"></span><button id="tilt-toggle" type="button" aria-pressed="false">立体卓</button><button id="layout-toggle" type="button" aria-pressed="false">横画面</button></nav>
+  <nav class="tabs" aria-label="画面"><button id="compact-home" type="button" aria-label="Mahjong Labのタイトルへ" hidden>雀</button><button id="screen-switch" type="button" hidden>分析・設定</button><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><span id="status" role="status"></span><button id="tilt-toggle" type="button" aria-pressed="false">立体卓</button><button id="layout-toggle" type="button" aria-pressed="false">横画面</button></nav>
   <div id="view-options" class="top-view-options" hidden>
     <div id="live-view-options" hidden><div class="hint-controls" id="live-hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> Miaiの候補・グラフ</label></div><section class="opponent-panel" id="live-opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の牌を表向きにする</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section></div>
     <section class="opponent-panel" id="review-opponent-panel" aria-label="検討用の他家の手牌" hidden><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="review-reveal" checked> 他家3人の牌を表向きにする</label><label for="review-hand-view" class="sr">検討で表示する牌</label><select id="review-hand-view"><option value="current">この時点の手牌</option><option value="opening">配牌</option></select></div></section>
 
   </div>
-  <p id="rotate-note" class="micro" hidden>スマホを横にすると、卓と操作が横並びになるよ。</p>
   <section id="play-page">
     <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>相手とルールを選んで練習。対局後は、自分の選択とMiaiの候補を比較できる。</p>
     <div class="setup-options" id="setup-options">
@@ -39,7 +38,7 @@
     <div id="auto-controls" class="auto-controls" role="group" aria-label="対局中の操作設定" hidden>
       <button type="button" id="reach-action" aria-label="立直する" aria-pressed="false" hidden>立直</button><button type="button" data-auto="sort" aria-label="自動理牌" title="自動理牌">理</button><button type="button" data-auto="noCalls" aria-label="鳴きなし" title="鳴きなし">鳴</button>
       <button type="button" data-auto="win" aria-label="自動和了" title="自動和了">和</button><button type="button" data-auto="tsumogiri" aria-label="自動ツモ切り" title="自動ツモ切り">切</button>
-    </div><div id="live-advice" hidden></div></section></div>
+    </div><div id="live-advice" hidden></div><p id="live-advice-note" class="micro" hidden></p></section></div>
   </section>
   <section id="study-page" hidden>
     <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div><label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>JSON保存</button></div></div>
@@ -47,10 +46,10 @@
     <div id="analysis-page" hidden>
       <div class="review-main"><div class="pager"><button id="prev" type="button">← 前の判断</button><strong id="counter"></strong><button id="next" type="button">次の判断 →</button></div>
       <label for="seek" class="sr">判断順</label><input id="seek" type="range" min="0" value="0" step="1">
-      <div id="review-board"></div></div><aside class="review-side" aria-label="判断の比較"><div class="comparison"><section class="panel"><h2>自分の選択</h2><p id="chosen" class="chosen"></p></section><section class="panel"><h2>Miaiの候補</h2><p class="micro">推奨度はMiaiがその手を選ぶ確率。下の3本は公開情報から計算した危険度の目安で、実測の放銃率ではないよ。</p><div id="review-advice"></div></section></div></aside>
+      <div id="review-board"></div></div><aside class="review-side" aria-label="判断の比較"><div class="comparison"><section class="panel"><h2>自分の選択</h2><p id="chosen" class="chosen"></p></section><section class="panel" id="review-candidates"><h2>Miaiの候補</h2><p class="micro">推奨度はMiaiがその手を選ぶ確率。下の3本は公開情報から計算した危険度の目安で、実測の放銃率ではないよ。</p><div id="review-advice"></div></section></div></aside>
     </div>
   </section>
   <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a> · <a href="https://github.com/kobalab/majiang-ai">電脳麻将 AI</a>（<a href="./licenses/majiang-ai.MIT.txt">MIT</a>） · <a href="./licenses/pxr-notice.html">pxr by Shintaro Minami（非商用）</a> · <a href="./licenses/peerjs.MIT.txt">PeerJS（友人卓）</a></div></footer>
-</main>
+</main></div>
 <dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p id="quit-desc">ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
-<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.10.5"></script></body></html>
+<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.10.6"></script></body></html>

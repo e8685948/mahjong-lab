@@ -5,7 +5,7 @@ import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.8.0';
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.7.0';
-import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi } from './play-options.js?v=0.10.3';
+import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints } from './play-options.js?v=0.10.6';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { displayProbability } from './recommendation.js';
@@ -234,13 +234,16 @@ function advice(el,list,snapshot){
   }
 }
 function liveRender(s){
-  const locked=afterRiichi(pending?.snapshot);
+  const locked=afterRiichi(pending?.snapshot||s);
+  const analysis=document.documentElement.dataset.screen==='analysis';
+  const tableOnly=document.documentElement.dataset.screen==='table';
+  const showHints=showDiscardHints(s,{enabled:$('live-hints').checked,friends:playingFriends,pending:Boolean(pending),tableOnly});
   const opts=humanOptions(pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
-  const graph=s&&active.length&&!playingFriends&&$('live-hints').checked
+  const graph=s&&active.length&&showHints
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
-  board($('board'),s,active,{...liveRackOptions(),graph,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
+  board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
@@ -255,14 +258,20 @@ function liveRender(s){
     ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
     :active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
-  $('live-advice').hidden=playingFriends||!pending||!$('live-hints').checked;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s);
+  $('live-advice').hidden=!showHints;
+  if(showHints)advice($('live-advice'),candidates,s);
+  else $('live-advice').replaceChildren();
+  const note=$('live-advice-note');
+  note.hidden=!analysis||review||showHints;
+  if(!note.hidden)note.textContent=playingFriends?'友人卓では打牌ヒントはオフだよ。':
+    locked?'立直後は候補・グラフを表示しないよ。':
+    !$('live-hints').checked?'チェックを入れると候補・グラフが表示されるよ。':'自分の手番になったら候補を表示するよ。';
 }
 function choose(a){
   if(!pending)return;
   clearTimeout(autoTimer);
   const p=pending;pending=null;riichi=false;
-  current.moments.push({snapshot:p.snapshot,advice:p.advice,chosen:a.label,key:a.key});
+  current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
   p.reply(a.reply,a.key);
@@ -279,22 +288,27 @@ function study(){
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   const frame=m[ptr];$('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';$('chosen').textContent=frame.chosen;
-  if(frame.advice?.[0]?.key===frame.key)$('chosen').textContent+=' · Miai第1候補と一致';
+  const locked=afterRiichi(frame.snapshot);
+  $('review-candidates').hidden=locked;
+  if(!locked&&frame.advice?.[0]?.key===frame.key)$('chosen').textContent+=' · Miai第1候補と一致';
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends));
   $('review-hand-view').disabled=!show;
-  const graph=!entry.friends&&frame.snapshot&&discardPolicy(frame.advice).size?chartForHand(frame.snapshot,frame.advice):null;
+  const graph=!locked&&!entry.friends&&frame.snapshot&&discardPolicy(frame.advice).size?chartForHand(frame.snapshot,frame.advice):null;
   board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,graph});
-  if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓ではMiaiのアドバイスは記録しないよ。'));
+  if(locked)$('review-advice').replaceChildren();
+  else if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓ではMiaiのアドバイスは記録しないよ。'));
   else advice($('review-advice'),frame.advice,frame.snapshot);
 }
 function refreshTopOptions(replayVisible=false){
-  const showLive=!review&&!playingFriends&&!$('live').hidden;
+  syncScreen();
+  const showLive=!review&&!playingFriends&&!$('live').hidden&&document.documentElement.dataset.screen!=='table';
   const showReview=review&&replayVisible;
   $('live-view-options').hidden=!showLive;$('review-opponent-panel').hidden=!showReview;
   $('view-options').hidden=!showLive&&!showReview;
 }
 function tab(toStudy){
+  analysisOpen=toStudy||analysisOpen;
   review=toStudy;$('play-page').hidden=review;$('study-page').hidden=!review;
   $('play-tab').setAttribute('aria-pressed',String(!review));$('study-tab').setAttribute('aria-pressed',String(review));if(review)study();else refreshTopOptions();
 }
@@ -356,20 +370,82 @@ $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt()
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
 const compactLandscape=window.matchMedia('(orientation: landscape) and (max-height: 600px)');
+let analysisOpen=false, openedFullscreen=false, orientationRequest=0;
+const surface=$('app-surface');
+function syncScreen(){
+  const html=document.documentElement;
+  const inMatch=!$('live').hidden;
+  const split=html.dataset.layout==='wide'&&(inMatch||review);
+  const mode=split?(review||analysisOpen?'analysis':'table'):'regular';
+  html.dataset.screen=mode;
+  $('compact-home').hidden=mode!=='table';
+  const b=$('screen-switch');
+  b.hidden=!split;
+  b.textContent=mode==='table'?'分析・設定':'対局画面へ';
+  if(!inMatch&&mode==='analysis')b.textContent='タイトルへ';
+}
+function scrollSurface(){surface.scrollTop=0;window.scrollTo(0,0);}
+function refreshLayoutContent(){
+  if(review)study();else{
+    refreshTopOptions();
+    if(!$('live').hidden&&latestSnapshot&&(game||guestMatch))liveRender(pending?.snapshot||latestSnapshot);
+    else if(!$('live').hidden)$('live-advice-note').hidden=document.documentElement.dataset.screen!=='analysis';
+  }
+}
+$('screen-switch').onclick=()=>{
+  if(document.documentElement.dataset.screen==='table'){
+    analysisOpen=true;refreshLayoutContent();
+  }else{
+    analysisOpen=false;tab(false);refreshLayoutContent();
+  }
+  scrollSurface();$('screen-switch').focus({preventScroll:true});
+};
+$('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
   try{localStorage.setItem(PREF,JSON.stringify({joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=layoutPreference?layoutPreference==='wide':compactLandscape.matches;
-  document.documentElement.dataset.layout=useWide?'wide':'stacked';
+  const html=document.documentElement;
+  html.dataset.layout=useWide?'wide':'stacked';
+  html.dataset.rotated=String(useWide&&!landscape.matches);
   $('layout-toggle').setAttribute('aria-pressed',String(useWide));
   $('layout-toggle').textContent=useWide?'縦画面':'横画面';
   $('layout-toggle').setAttribute('aria-label',useWide?'縦画面レイアウトに切り替え':'横画面レイアウトに切り替え');
-  $('rotate-note').hidden=!(useWide&&!landscape.matches);
+  syncScreen();
 }
-$('layout-toggle').onclick=()=>{layoutPreference=document.documentElement.dataset.layout==='wide'?'stacked':'wide';savePrefs();updateLayout();};
-for(const mq of [landscape,compactLandscape]) {
-  if(mq.addEventListener)mq.addEventListener('change',updateLayout);else mq.addListener(updateLayout);
+async function lockLandscape(n){
+  const orientation=screen.orientation;
+  if(!orientation?.lock||!window.matchMedia('(pointer: coarse)').matches||landscape.matches)return;
+  if(!document.fullscreenElement&&!navigator.standalone&&!window.matchMedia('(display-mode: standalone)').matches){
+    if(!document.documentElement.requestFullscreen)return;
+    try{await document.documentElement.requestFullscreen({navigationUI:'hide'});openedFullscreen=true;}catch{return;}
+  }
+  if(n!==orientationRequest){if(openedFullscreen&&document.fullscreenElement)void document.exitFullscreen().catch(()=>{});return;}
+  try{
+    await orientation.lock('landscape');
+    if(n!==orientationRequest)orientation.unlock?.();
+  }catch{
+    if(openedFullscreen&&document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
+  }
+}
+$('layout-toggle').onclick=()=>{
+  const enable=document.documentElement.dataset.layout!=='wide', n=++orientationRequest;
+  layoutPreference=enable?'wide':'stacked';analysisOpen=false;
+  if(enable)void lockLandscape(n);
+  else{
+    try{screen.orientation?.unlock?.();}catch{}
+    if(openedFullscreen&&document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
+    openedFullscreen=false;
+  }
+  savePrefs();updateLayout();refreshLayoutContent();scrollSurface();
+};
+let layoutFrame;
+for(const mq of [landscape,compactLandscape]){
+  const onChange=()=>{cancelAnimationFrame(layoutFrame);layoutFrame=requestAnimationFrame(()=>{
+    updateLayout();refreshLayoutContent();
+  });};
+  if(mq.addEventListener)mq.addEventListener('change',onChange);else mq.addListener(onChange);
 }
 updateLayout();
 function formatLabel(f){
@@ -383,7 +459,7 @@ $('match-rule').onchange=()=>{formatLabel(matchFormat($('match-format').value));
 $('live-reveal').onchange=()=>{$('setup-reveal').checked=$('live-reveal').checked;savePrefs();paintLiveOpponents();};
 $('live-hand-view').onchange=paintLiveOpponents;
 $('review-reveal').onchange=study;$('review-hand-view').onchange=study;
-$('live-hints').onchange=()=>{savePrefs();if(game&&latestSnapshot)liveRender(pending?.snapshot||latestSnapshot);};
+$('live-hints').onchange=()=>{savePrefs();if((game||guestMatch)&&latestSnapshot)liveRender(pending?.snapshot||latestSnapshot);};
 $('export').onclick=()=>{
   const item=library.find(x=>x.id===selected);if(!item)return;
   const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,...item},null,2)],{type:'application/json'}));
@@ -510,7 +586,7 @@ function handleGuestMessage(m){
     $('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(rule);
     current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:'友人卓 '+friendRound+'戦目 · '+f.label+' · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),format:f.id,rule,friends:true,moments:[]};
     $('friend-join').hidden=true;$('live').hidden=false;$('turn-text').textContent='対局を準備中…';$('match-message').textContent='';
-    status('友人卓 · 対局中');tab(false);return;
+    status('友人卓 · 対局中');analysisOpen=false;tab(false);return;
   }
   if(!guestMatch)return;
   if(m.type==='state'&&m.view?.hand&&Array.isArray(m.view.seats)&&m.view.seats.length===4){
@@ -592,7 +668,7 @@ async function startMatch(config,host=null){
   }
   out.textContent='';$('start-pane').hidden=true;$('friend-lobby').hidden=true;$('live').hidden=false;$('match-message').textContent='';
   delete $('room-start').dataset.busy;
-  setPrivateMode(Boolean(host));status(host?'友人卓 · 対局中':'対局中');selected='';ptr=0;
+  analysisOpen=false;tab(false);setPrivateMode(Boolean(host));status(host?'友人卓 · 対局中':'対局中');selected='';ptr=0;
   startHands=[];handOrder=[];latestSnapshot=null;pending=null;riichi=false;auto.tsumogiri=false;paintAuto();formatLabel(f);
   if(host)$('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(preset);
   $('live-hand-view').value='current';paintLiveOpponents();
@@ -645,6 +721,7 @@ async function startMatch(config,host=null){
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;game.kaiju();
 }
 function endScreen(rank,score){
+  analysisOpen=false;if(!review)refreshTopOptions();
   $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点）';
   const reviewButton=create('button',lobby?'':'primary','この対局を検討');
   reviewButton.type='button';reviewButton.onclick=()=>{selected=current.id;ptr=0;tab(true);};
@@ -656,7 +733,7 @@ function endScreen(rank,score){
     const invite=create('button','','招待リンク');invite.type='button';invite.onclick=()=>{
       if(!lobby)return;
       $('live').hidden=true;$('friend-lobby').hidden=false;$('room-start').textContent='次の対局を始める';
-      $('lobby-status').textContent='同じ招待リンクを使えるよ。';lobbyStatus(lobby.roster());
+      $('lobby-status').textContent='同じ招待リンクを使えるよ。';lobbyStatus(lobby.roster());refreshTopOptions();
     };
     const note=create('span','micro');note.id='series-wait';
     if(playingFriends)$('match-message').textContent='';
@@ -666,6 +743,7 @@ function endScreen(rank,score){
     if(guest&&playingFriends)$('match-message').textContent='この部屋のまま、ホストが次の対局を始められるよ。';
     $('actions').replaceChildren(...choices);
   }
+  $('live-advice-note').textContent='対局が終わったよ。「牌譜検討」で振り返れる。';
   if(review)study();
 }
 function goHome(){
@@ -679,7 +757,7 @@ function goHome(){
   $('board').replaceChildren();$('actions').replaceChildren();$('start-status').textContent='';delete $('room-start').dataset.busy;
   disableSetup(false);setPrivateMode(false);formatLabel(matchFormat($('match-format').value));
   if(roomFromURL()){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}
-  status('');tab(false);$('home').focus();
+  status('');analysisOpen=false;tab(false);scrollSurface();$('home').focus();
 }
 const quit=$('quit-dialog');
 $('home').onclick=()=>{

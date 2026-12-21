@@ -1,0 +1,114 @@
+/* Native landscape when the browser grants it; otherwise rotate only this app. */
+[data-layout=wide] {
+  --wide-w:100dvw;
+  --wide-h:100dvh;
+  --safe-top:env(safe-area-inset-top,0px);
+  --safe-right:env(safe-area-inset-right,0px);
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+  --safe-left:env(safe-area-inset-left,0px);
+}
+[data-rotated=true] {
+  --wide-w:100dvh;
+  --wide-h:100dvw;
+  --safe-top:env(safe-area-inset-right,0px);
+  --safe-right:env(safe-area-inset-bottom,0px);
+  --safe-bottom:env(safe-area-inset-left,0px);
+  --safe-left:env(safe-area-inset-top,0px);
+  overflow:hidden;
+}
+[data-rotated=true] #app-surface {
+  position:fixed;left:0;top:0;
+  width:var(--wide-w);height:var(--wide-h);
+  overflow:auto;overscroll-behavior:contain;
+  transform-origin:top left;
+  transform:translateX(var(--wide-h)) rotate(90deg);
+}
+[data-rotated=true] #quit-dialog {
+  width:min(calc(var(--wide-w) - 28px),380px);
+  max-height:calc(var(--wide-h) - 24px);
+  transform:rotate(90deg);
+}
+[data-layout=wide] .shell {
+  width:100%;max-width:1150px;
+  padding-left:max(9px,var(--safe-left));padding-right:max(9px,var(--safe-right));
+}
+[data-layout=wide] .mast{min-height:37px;padding-top:var(--safe-top)}
+[data-layout=wide] .mast .mon{width:26px;height:27px;font-size:1rem}
+[data-layout=wide] .mast .brand{padding:.16rem .45rem}
+[data-layout=wide] .mast small{display:none}
+[data-layout=wide] .tabs{margin:3px 0 5px;gap:5px}
+[data-layout=wide] .tabs button{min-height:36px;padding:.25rem .53rem}
+[data-layout=wide] footer{margin-bottom:max(12px,var(--safe-bottom))}
+[data-layout=wide] .board {max-width:none}
+[data-layout=wide] .study-head{margin-bottom:.3rem}
+[data-layout=wide] .study-head h1{font-size:1.2rem}
+[data-layout=wide] .study-head .eyebrow{display:none}
+[data-layout=wide] #analysis-page {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,34%);gap:8px;
+}
+[data-layout=wide] .review-main{min-width:0}
+[data-layout=wide] .comparison{grid-template-columns:minmax(0,1fr);gap:0}
+[data-layout=wide] .review-side {
+  max-height:max(145px,calc(var(--wide-h) - 120px - var(--safe-top) - var(--safe-bottom)));
+  overflow:auto;overscroll-behavior:contain;
+}
+[data-layout=wide] #review-board .table {
+  width:min(100%,410px,max(135px,calc(var(--wide-h) - 223px - var(--safe-top) - var(--safe-bottom))));
+}
+[data-layout=wide] #review-board .hand .tile:not(.hand-chart-slot .tile),
+[data-layout=wide] #review-board .hand-chart-slot {
+  width:clamp(17px,calc(var(--wide-w) * .033),30px);
+}
+[data-layout=wide] .hand .drawn{margin-left:4px}
+
+[data-screen=table] .mast,
+[data-screen=table] #status,
+[data-screen=table] #play-tab,
+[data-screen=table] #study-tab,
+[data-screen=table] #tilt-toggle,
+[data-screen=table] #view-options,
+[data-screen=table] footer,
+[data-screen=table] #live-advice,
+[data-screen=table] #live-advice-note {display:none}
+[data-screen=table] main {padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)}
+[data-screen=table] .tabs{flex-wrap:nowrap}
+[data-screen=table] #compact-home{min-width:36px;color:var(--gold);font-weight:800}
+[data-layout=wide] #screen-switch{border-color:#6c8d8a;color:var(--mint);white-space:nowrap}
+[data-layout=wide][data-screen=table] #live{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(138px,25%);
+  gap:7px;align-items:start;
+}
+[data-layout=wide][data-screen=table] #live .board{
+  width:100%;padding:3px 5px 6px;
+}
+[data-layout=wide][data-screen=table] #live .table{
+  width:min(100%,475px,max(124px,calc(var(--wide-h) - 155px - var(--safe-top) - var(--safe-bottom))));
+}
+[data-layout=wide][data-screen=table] #board .own .hand {
+  min-height:0;padding-top:1px;margin-top:1px;
+}
+[data-layout=wide][data-screen=table] #board .own .hand .tile{
+  width:clamp(17px,min(calc(var(--wide-w) * .040),calc(var(--wide-h) * .086)),33px);
+}
+[data-layout=wide][data-screen=table] .own .auto-controls button{min-height:33px}
+[data-layout=wide][data-screen=table] .controls{
+  margin:0;padding:.45rem .55rem;font-size:.83rem;max-height:none;overflow:visible;
+}
+[data-layout=wide][data-screen=table] .controls #actions button{min-height:36px}
+[data-layout=wide][data-screen=table] .round-info{min-height:22px;padding:2px 5px;margin:1px 0 3px}
+[data-layout=wide][data-screen=table] .round-info .tile{width:14px}
+
+[data-layout=wide][data-screen=analysis] #live{
+  display:flex;flex-direction:column;gap:8px;
+}
+[data-layout=wide][data-screen=analysis] #live .stage,
+[data-layout=wide][data-screen=analysis] #live .round-info,
+[data-layout=wide][data-screen=analysis] #live .auto-controls,
+[data-layout=wide][data-screen=analysis] #live :is(#turn-text,#actions,#match-message),
+[data-layout=wide][data-screen=analysis] #live .board:not(.has-hand-charts) {display:none}
+[data-layout=wide][data-screen=analysis] #live .controls{
+  margin:0;max-height:none;overflow:visible;
+}
+[data-layout=wide][data-screen=analysis] #live .hand-chart-slot{
+  width:clamp(17px,calc(var(--wide-w) * .047),38px);
+}
