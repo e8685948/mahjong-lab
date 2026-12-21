@@ -4,7 +4,7 @@ import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-r
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings } from './friend-room.js?v=0.14.1';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.14.2';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.13.0';
@@ -842,16 +842,22 @@ async function showHost(config){
   roomConfig=config;friendRound=0;disableSetup(true);
   $('start-pane').hidden=true;$('friend-lobby').hidden=false;
   $('invite-link').value='';$('invite-copy').disabled=true;$('invite-line').hidden=true;$('invite-line').removeAttribute('href');$('lobby-status').textContent='部屋を作成中…';
-  $('room-start').textContent='対局開始';
+  $('room-start').textContent='対局開始';$('room-connection').textContent='';
   lobbyStatus(seats.map(seat=>({seat,name:null})));
   try {
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.14.1'});
-        $('invite-link').value=link;$('invite-copy').disabled=false;
-        $('invite-line').href=lineShareURL(link);$('invite-line').hidden=false;
+        const link=friendInviteURL(location.href,id,{revision:'0.14.2'});
+        $('invite-link').value=link;
+        $('invite-line').href=lineShareURL(link);
+        $('room-connection').dataset.badge=roomBadge(id);
         $('lobby-status').textContent='友人の参加を待っているよ。';},
+      onAvailability(online){if(attempt!==session)return;
+        $('invite-copy').disabled=!online;
+        $('invite-line').hidden=!online;
+        $('room-connection').textContent=(online?'招待を受け付け中':'招待サービスに接続し直しているよ')+
+          ' · 部屋番号 '+$('room-connection').dataset.badge;},
       onChange(list){if(attempt===session)lobbyStatus(list);},
       onEnd(reason){if(lobby?.id&&lobby.id===room.id)failRoom(reason);}
     });
@@ -868,7 +874,7 @@ $('room-start').onclick=()=>{if(lobby&&roomConfig)void startMatch(roomConfig,lob
 function showJoin(prefill=''){
   tab(false);$('start-pane').hidden=true;$('friend-join').hidden=false;
   $('join-code').value=prefill;$('join-name').value=prefs.joinName??'';
-  $('join-status').textContent='';$('join-start').disabled=false;
+  $('join-status').textContent='';$('join-diagnostic').hidden=true;$('join-start').disabled=false;
 }
 $('join-open').onclick=()=>showJoin();
 $('join-exit').onclick=()=>goHome();
@@ -877,11 +883,15 @@ $('join-start').onclick=async()=>{
   if(!id){$('join-status').textContent='友人から届いた招待リンクを入れてね。';return;}
   const attempt=++session,name=cleanName($('join-name').value);
   prefs.joinName=name;savePrefs();
-  $('join-start').disabled=true;$('join-status').textContent='接続を準備中…';
+  $('join-start').disabled=true;$('join-diagnostic').hidden=true;$('join-status').textContent='接続を準備中…';
   try{
     const connection=await joinRoom(id,name,{
       relay:relaySettings,
       onStatus(value){if(attempt===session)$('join-status').textContent=value;},
+      onDiagnostic(value){if(attempt===session&&!guestMatch){
+        $('join-diagnostic').textContent='接続コード：'+value;
+        $('join-diagnostic').hidden=false;
+      }},
       onMessage(m){if(attempt===session)handleGuestMessage(m);},
       onEnd(reason){if(attempt!==session)return;
         if(guestMatch){failRoom(reason);return;}

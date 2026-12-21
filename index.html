@@ -27,7 +27,7 @@
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓</h1>
       <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。ホストはこの画面を開いたまま待っていてね。</p>
       <label for="invite-link">招待リンク</label><div class="friend-inline"><input id="invite-link" readonly placeholder="部屋を作成中…"><button type="button" id="invite-copy" disabled>リンクをコピー</button><a id="invite-line" class="friend-share-link" target="_blank" rel="noopener noreferrer" hidden>LINEで送る</a></div>
-      <ul id="room-seats"></ul><p id="lobby-status" role="status"></p>
+      <p id="room-connection" class="micro" role="status"></p><ul id="room-seats"></ul><p id="lobby-status" role="status"></p>
       <div class="friend-inline"><button type="button" id="room-start" class="primary" disabled>対局開始</button><button type="button" id="lobby-exit">戻る</button></div>
       <p class="micro">対局中はみんな画面を開いたまま。友人卓では他家の手牌公開と打牌ヒントはオフ。</p>
     </section>
@@ -36,7 +36,7 @@
       <label for="join-code">招待リンク</label><input id="join-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
       <label for="join-name">卓での表示名</label><input id="join-name" maxlength="16" placeholder="友人" autocomplete="off">
       <div class="friend-inline"><button type="button" class="primary" id="join-start">参加する</button><button type="button" id="join-exit">戻る</button></div>
-      <p id="join-status" role="status"></p><button type="button" data-relay-open>別回線でつながらないときの中継設定</button>
+      <p id="join-status" role="status"></p><p class="micro" id="join-diagnostic" hidden></p><button type="button" data-relay-open>別回線でつながらないときの中継設定</button>
     </section>
     <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p>
     <div id="auto-controls" class="auto-controls" role="group" aria-label="対局中の操作設定" hidden>
@@ -110,4 +110,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.14.1"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.14.2"></script></body></html>

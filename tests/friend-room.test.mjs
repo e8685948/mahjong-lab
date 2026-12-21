@@ -64,3 +64,12 @@ test('manual relay settings accept TURN URIs only; no credential is added to an 
   }
   assert.throws(()=>parseRelaySettings('turn:relay.example:3478','user',''),/ユーザー名/);
 });
+
+test('short comparison code and connection diagnostic expose no addresses or library payloads',async()=>{
+  const {roomBadge,friendDiagnostic}=await import('../friend-room.js');
+  assert.equal(roomBadge('ml-'+'0'.repeat(26)+'abcdef'),'ABCDEF');
+  assert.equal(roomBadge('invalid'),'');
+  const conn={peerConnection:{iceConnectionState:'failed',connectionState:'failed'},dataChannel:{readyState:'closed'}};
+  assert.equal(friendDiagnostic('channel-error',conn,{type:'negotiation-failed',message:'192.168.0.4 secret'}),'channel-error/negotiation-failed/failed/failed/closed');
+  assert.equal(friendDiagnostic('room-missing',null,{type:'192.168.0.4 user'}),'room-missing/unknown/unknown/unknown/unknown');
+});

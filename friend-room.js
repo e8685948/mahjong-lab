@@ -87,11 +87,44 @@ async function peerInstance(id,relay){
   return id?new Peer(id,opts):new Peer(opts);
 }
 const connectionHelp='ホストは部屋の画面を開いたまま、2人ともSafariやChromeで試してね。';
+export const roomBadge=id=>isRoomId(id)?id.slice(-6).toUpperCase():'';
+const safeState=(value,max=24)=>typeof value==='string'&&value.length<=max&&/^[a-z][a-z-]*$/i.test(value)?value:'unknown';
+export function friendDiagnostic(stage,conn,error){
+  const rtc=conn?.peerConnection;
+  // Do not include candidate/IP data, room keys, credentials or library messages.
+  return [safeState(stage),safeState(error?.type||error?.errorDetail||error?.error?.errorDetail||error?.name),
+    safeState(rtc?.iceConnectionState),safeState(rtc?.connectionState),safeState(conn?.dataChannel?.readyState)].join('/');
+}
+const missingDelays=[600,1100,1800,2500,3800,4800];
 
-export async function hostRoom(seats,{onReady,onChange,onEnd,relay}={}){
+export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,relay}={}){
   const id=freshRoom(), peer=await peerInstance(id,relay), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
   let closed=false, phase='lobby', count=0, series=0, resultGate=null;
+  let registered=false, lastOnline=false, reconnectTimer=null, retries=0;
+  const emitAvailability=online=>{
+    if(lastOnline===online)return;
+    lastOnline=online;onAvailability?.(online);
+  };
+  const scheduleReconnect=(immediate=false)=>{
+    if(closed||peer.destroyed||peer.open||!peer.disconnected)return;
+    if(reconnectTimer){if(!immediate)return;clearTimeout(reconnectTimer);}
+    reconnectTimer=setTimeout(()=>{
+      reconnectTimer=null;
+      if(closed||peer.destroyed||peer.open||!peer.disconnected)return;
+      retries++;
+      try{peer.reconnect();}catch{}
+      // reconnect() usually flips disconnected before the next socket opens.
+      if(peer.disconnected)scheduleReconnect();
+    },immediate?0:Math.min(550*2**Math.min(retries,4),7000));
+  };
+  const inForeground=()=>{
+    if(document.visibilityState==='visible'){
+      // A socket close may arrive while LINE puts the browser in the background.
+      if(registered&&!peer.open)emitAvailability(false);
+      scheduleReconnect(true);
+    }
+  };
   const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
   const announce=()=>{
     const list=roster();
@@ -100,7 +133,9 @@ export async function hostRoom(seats,{onReady,onChange,onEnd,relay}={}){
   };
   function close(reason='ホストが友人卓を閉じたよ。'){
     if(closed)return;
-    closed=true;clearTimeout(timer);
+    closed=true;clearTimeout(timer);clearTimeout(reconnectTimer);
+    document.removeEventListener('visibilitychange',inForeground);
+    window.removeEventListener('online',inForeground);
     for(const m of members.values())send(m.conn,'end',{reason});
     for(const c of waiting)c.close();
     for(const p of pending.values())p.reply({});
@@ -109,11 +144,26 @@ export async function hostRoom(seats,{onReady,onChange,onEnd,relay}={}){
   }
   const fail=reason=>{if(closed)return;close(reason);onEnd?.(reason);};
   const timer=setTimeout(()=>fail('部屋を作れなかったよ。通信を確認して、もう一度試してね。'),16000);
-  peer.on('open',()=>{if(closed)return;clearTimeout(timer);onReady?.(id);announce();});
+  document.addEventListener('visibilitychange',inForeground);
+  window.addEventListener('online',inForeground);
+  peer.on('open',()=>{
+    if(closed)return;
+    clearTimeout(timer);clearTimeout(reconnectTimer);reconnectTimer=null;retries=0;
+    if(!registered){registered=true;onReady?.(id);}
+    emitAvailability(true);announce();
+  });
+  peer.on('disconnected',()=>{
+    if(closed)return;
+    if(registered)emitAvailability(false);
+    scheduleReconnect();
+  });
   peer.on('error',e=>{
     if(closed)return;
-    if(!peer.open&&phase==='lobby'&&members.size===0)fail('友人卓に接続できなかったよ。通信を確認してね。');
-    else if(e?.type==='disconnected'&&phase!=='match'&&!peer.destroyed)peer.reconnect();
+    if(!registered&&['browser-incompatible','invalid-id','invalid-key','unavailable-id','ssl-unavailable','server-error'].includes(e?.type)){
+      fail('部屋を作れなかったよ。SafariやChromeで、新しい部屋を作り直してね。');return;
+    }
+    if(registered&&!peer.open)emitAvailability(false);
+    scheduleReconnect();
   });
   peer.on('connection',conn=>{
     if(closed){conn.close();return;}
@@ -209,39 +259,77 @@ export async function hostRoom(seats,{onReady,onChange,onEnd,relay}={}){
   };
 }
 
-export async function joinRoom(id,name,{onStatus,onMessage,onEnd,relay}={}){
+export async function joinRoom(id,name,{onStatus,onMessage,onEnd,onDiagnostic,relay}={}){
   if(!isRoomId(id))throw Error('招待リンクを確認してね。');
   const peer=await peerInstance(null,relay);
-  let conn,closed=false,accepted=false;
+  const badge='（部屋番号 '+roomBadge(id)+'）';
+  let conn,closed=false,accepted=false,missing=0,retryTimer=null;
+  const discardConnection=()=>{
+    const old=conn;
+    conn=null;
+    if(old)old.close();
+  };
   const close=(notify=true)=>{
     if(closed)return;
-    closed=true;clearTimeout(timer);
+    closed=true;clearTimeout(timer);clearTimeout(retryTimer);
     if(notify)send(conn,'leave');
-    setTimeout(()=>peer.destroy(),100);
+    const old=conn;conn=null;
+    setTimeout(()=>{old?.close();peer.destroy();},100);
   };
-  const fail=reason=>{if(closed)return;close(false);onEnd?.(reason);};
-  // ICE's direct-path checks and relay allocation can take longer than
-  // signaling. Allow them to finish before declaring the invite failed.
-  const networkHelp=relay?' 中継設定と招待リンクを確認してね。':' 別の回線なら、同じWi‑Fiか中継設定で試してね。';
-  const timer=setTimeout(()=>fail('ホストにつながらなかったよ。'+connectionHelp+networkHelp),36000);
-  peer.on('open',()=>{
+  const fail=(reason,stage='signal',error)=>{
     if(closed)return;
-    onStatus?.('ホストに接続中…');
-    conn=peer.connect(id,{reliable:true,serialization:'json',label:'mahjong-lab-v1'});
-    conn.on('open',()=>{if(!closed)send(conn,'hello',{name:cleanName(name),winCard:true});});
-    conn.on('data',m=>{
-      if(closed||!message(m))return;
-      if(m.type==='welcome'){accepted=true;clearTimeout(timer);}
-      if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。');return;}
+    onDiagnostic?.(friendDiagnostic(stage,conn,error));
+    close(false);onEnd?.(reason);
+  };
+  const networkHelp=relay?' 中継設定と招待リンクを確認してね。':' 別の回線なら、同じWi‑Fiか中継設定で試してね。';
+  const timer=setTimeout(()=>fail('ホストとの通信が始まらなかったよ。'+connectionHelp+networkHelp,'timeout'),36000);
+  const retryMissing=()=>{
+    if(closed||accepted||retryTimer)return;
+    const delay=missingDelays[missing++];
+    if(delay==null){
+      fail('部屋を見つけられなかったよ。'+badge+' ホストの画面が「招待を受け付け中」で部屋番号が同じか確認してから、もう一度「参加する」を押してね。','room-missing');
+      return;
+    }
+    discardConnection();
+    onStatus?.('ホストがSafariに戻るのを待ちながら、部屋を探し直しているよ… '+badge);
+    retryTimer=setTimeout(()=>{retryTimer=null;dial();},delay);
+  };
+  function dial(){
+    if(closed||accepted||conn||retryTimer)return;
+    if(peer.disconnected&&!peer.destroyed){try{peer.reconnect();}catch{}return;}
+    if(!peer.open)return;
+    if(!missing)onStatus?.('ホストに接続中… '+badge);
+    const attempt=peer.connect(id,{reliable:true,serialization:'json',label:'mahjong-lab-v1'});
+    if(!attempt){retryMissing();return;}
+    conn=attempt;
+    const current=()=>!closed&&conn===attempt;
+    attempt.on('open',()=>{if(current())send(attempt,'hello',{name:cleanName(name),winCard:true});});
+    attempt.on('data',m=>{
+      if(!current()||!message(m))return;
+      if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
+      if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。',m.type);return;}
       if(accepted)onMessage?.(m);
     });
-    conn.on('close',()=>fail(accepted?'ホストとの接続が切れたよ。'+connectionHelp:'入室前に接続が切れたよ。'+connectionHelp));
-    conn.on('error',()=>fail(accepted?'友人卓との接続を続けられなかったよ。'+connectionHelp:
-      '友人卓に入る途中で接続できなかったよ。'+connectionHelp+networkHelp));
-  });
+    attempt.on('close',()=>{if(current())fail(accepted?'ホストとの接続が切れたよ。'+connectionHelp:
+      '入室前に接続が切れたよ。'+connectionHelp+networkHelp,'channel-close');});
+    attempt.on('error',e=>{if(current())fail(accepted?'友人卓との接続を続けられなかったよ。'+connectionHelp:
+      '端末同士の通信を確立できなかったよ。'+connectionHelp+networkHelp,'channel-error',e);});
+  }
+  peer.on('open',dial);
   peer.on('error',e=>{
-    if(e?.type==='peer-unavailable')fail('部屋が見つからなかったよ。ホストに部屋を開いてもらい、そこから新しい招待リンクを受け取ってね。');
-    else if(!accepted)fail('友人卓に接続できなかったよ。同じWi‑Fiで試してね。');
+    if(closed||accepted)return;
+    if(e?.type==='peer-unavailable')retryMissing();
+    else if(e?.type==='network'||e?.type==='disconnected'||e?.type==='socket-error'||e?.type==='socket-closed'){
+      discardConnection();
+      onStatus?.('招待の接続サービスが切れたため、つなぎ直しているよ。'+badge);
+      if(!retryTimer)retryTimer=setTimeout(()=>{retryTimer=null;dial();},1000);
+    }else fail('招待の接続サービスを開始できなかったよ。SafariやChromeで、通信を確認してから試してね。','signal-error',e);
+  });
+  peer.on('disconnected',()=>{
+    if(!closed&&!accepted){
+      discardConnection();
+      if(!retryTimer)retryTimer=setTimeout(()=>{retryTimer=null;dial();},700);
+    }
   });
   return {close,choose:(turn,key)=>send(conn,'choose',{turn,key}),readyForNext:token=>send(conn,'win-ready',{token})};
 }
