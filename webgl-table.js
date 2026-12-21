@@ -158,6 +158,13 @@ function setup(){
     }else{
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,options);
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art});
+      if(p.latest&&!p.called){
+        const edge=.085,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
+        for(const [cx,cy,w,h] of [[0,-y,TILE_WIDTH,edge],[0,y,TILE_WIDTH,edge],
+          [-x,0,edge,TILE_LENGTH-edge*2],[x,0,edge,TILE_LENGTH-edge*2]]){
+          quad(deck(cx,cy,TILE_THICKNESS+.002,w,h).map(coords=>transform(...coords)),[1,.77,.016]);
+        }
+      }
     }
   }
   function frame(board,stage,data){

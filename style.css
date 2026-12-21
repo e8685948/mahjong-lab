@@ -427,7 +427,7 @@ button.brand:hover b{color:var(--gold)}
 }
 .seat-declaration[data-kind=riichi]{color:#ffe8b2;border-color:#ffc169}
 @media(prefers-reduced-motion:no-preference){
-  .seat-declaration{animation:seat-declaration-in 1.25s ease-out var(--declaration-delay,0ms) both}
+  .seat-declaration{animation:seat-declaration-in var(--declaration-duration,500ms) ease-out var(--declaration-delay,0ms) both}
   @keyframes seat-declaration-in {0%{opacity:.6} 14%,82%{opacity:1} 100%{opacity:0}}
 }
 
@@ -436,3 +436,10 @@ button.brand:hover b{color:var(--gold)}
 #board[data-hand-reflow] > .board .own .hand{visibility:hidden}
 .board .hand-reflow{position:absolute;inset:0;z-index:4;pointer-events:none}
 .board .hand-reflow .tile{position:absolute;margin:0;padding:0;aspect-ratio:auto}
+
+/* Highlight the actual last discard (including a sideways riichi tile)
+   without changing the river grid or spilling over into the next cell. */
+.table .river .tile.latest-discard{
+  outline:clamp(1.5px,.52cqw,3px) solid #ffda22;
+  outline-offset:calc(-1 * clamp(1.5px,.52cqw,3px));
+}
