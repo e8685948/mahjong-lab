@@ -23,7 +23,12 @@ void main(){
   else if(kind==2){c=mix(c,vec3(.93,.69,.23),1.0-smoothstep(.19,.205,v.y));}
   else if(kind==3){
     vec2 d=v-.5;
-    c*=1.32-.84*length(d);
+    c*=1.38-1.03*length(d);
+    // Repeating scalloped arcs woven into the felt.
+    vec2 wave=v*13.;
+    vec2 cell=vec2(fract(wave.x+.5*mod(floor(wave.y),2.))-.5,fract(wave.y)-.87);
+    float arc=abs(fract(length(cell)*6.)-.5);
+    c+=vec3(.014,.024,.028)*(1.-smoothstep(.03,.21,arc))*smoothstep(.22,.45,length(d));
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
     c+=.019*(grain-.5);
     float guide=min(min(v.x,1.-v.x),min(v.y,1.-v.y));
@@ -182,11 +187,11 @@ function setup(){
     }else{
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,{...options,drawBase:p.standing});
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art});
-      if(p.latest&&!p.called){
+      if((p.latest||p.match)&&!p.called){
         const edge=.11,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
         for(const [cx,cy,w,h] of [[0,-y,TILE_WIDTH,edge],[0,y,TILE_WIDTH,edge],
           [-x,0,edge,TILE_LENGTH-edge*2],[x,0,edge,TILE_LENGTH-edge*2]]){
-          quad(deck(cx,cy,TILE_THICKNESS+.002,w,h).map(coords=>transform(...coords)),[1,.77,.016]);
+          quad(deck(cx,cy,TILE_THICKNESS+.002,w,h).map(coords=>transform(...coords)),p.match?[.12,1,.87]:[1,.77,.016]);
         }
       }
     }
@@ -199,8 +204,8 @@ function setup(){
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);
     g.uniform1f(u.focal,view.focal);g.uniform1f(u.distance,view.distance);g.uniform1f(u.rise,view.rise);g.uniform2f(u.pitch,view.cos,view.sin);
-    g.clearColor(.023,.091,.095,1);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
-    quad(deck(0,0,-.045,RIM_HALF*2,RIM_HALF*2),[.095,.435,.365],3);
+    g.clearColor(.033,.073,.123,1);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+    quad(deck(0,0,-.045,RIM_HALF*2,RIM_HALF*2),[.064,.318,.385],3);
     for(let n=0;n<4;n++){
       const yaw=n*Math.PI/2;
       const rail=(x,y,z)=>[...rotate(x,y-RIM_HALF,yaw),z];
@@ -211,6 +216,10 @@ function setup(){
     quad(deck(0,1.05,HUB_TOP+.001,5.06,1.51),[.076,.10,.087]);
     g.depthMask(false);
     for(const p of world.pieces){
+      if(p.type==='river'&&p.family&&p.family===board.dataset.selectedFamily){
+        p.match=true;
+        quad(deck(p.x,p.y,.016,2.4,2.4),[.04,.95,.86],4,blank,.96);
+      }
       if(p.type!=='stick'){
         const s=p.scale??1;
         // p.angle already includes the seat rotation and any sideways call.
@@ -259,6 +268,6 @@ function draw(){
 }
 function queue(){if(!scheduled&&!denied){scheduled=true;requestAnimationFrame(draw);}}
 new MutationObserver(queue).observe(document.documentElement,{subtree:true,childList:true,attributes:true,
-  attributeFilter:['hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
+  attributeFilter:['data-selected-family','hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
 addEventListener('resize',queue);
 queue();

@@ -316,7 +316,7 @@ function cacheSpatialFrame(root,s,show,view){
       return parts.map((piece,j)=>({...(closed&&(j===0||j===3)?face(null):face(piece.p)),side:Boolean(piece.from)}));
     });
     return {riichi:seat.riichi,melds,
-      river:seat.river.map((p,j)=>({...face(p),side:p.includes('*'),called:/[-+=]/.test(p),latest:latestRiverTile(s,i,j,p)})),
+      river:seat.river.map((p,j)=>({...face(p),family:tileFamily(p),side:p.includes('*'),called:/[-+=]/.test(p),latest:latestRiverTile(s,i,j,p)})),
       rack:rack?[...rackSlots(rack.tiles,gap).map(p=>p===RACK_GAP?{gap:true,expiresAt:gapEnd(gap,rackMotion.matches),slidesAt:rackMotion.matches?gap.slidesAt:undefined}:face(p)),...(rack.draw?[face(rack.draw.face)]:[])]:[],
       drawn:Boolean(rack?.draw)};
   })});
@@ -424,6 +424,26 @@ function setBoardRoot(el,root=null){
   if(root)el.insertBefore(root,roundCue);else stopOwnReflow();
 }
 let armedDiscard=null;
+const quickDiscardAllowed=legal=>$('quick-discard').checked&&!riichi&&!legal.some(x=>x.kind==='hora');
+const tileFamily=p=>safeP(p)?p[0]+classOf(p):'';
+function markDiscards(){
+  const root=$('board').querySelector('.board');
+  if(!root)return;
+  const family=root.querySelector('.hand .discard-armed')?.dataset.family||'';
+  root.dataset.selectedFamily=family;
+  for(const tile of root.querySelectorAll('.river .tile')){
+    tile.classList.toggle('same-discard',!!family&&tile.dataset.family===family);
+  }
+  if(!family)$('selected-tile').textContent='';
+}
+$('board').addEventListener('click',e=>{
+  if(!e.target.closest('.stage')||e.target.closest('button')||previewTouch)return;
+  armedDiscard=null;previewKey=null;
+  for(const el of $('board').querySelectorAll('.hand .discard-armed')){
+    el.classList.remove('discard-armed');el.setAttribute('aria-pressed','false');
+  }
+  markDiscards();
+});
 function discardButton(el,a,slot,turn){
   const key=JSON.stringify([slot,a.key]);
   const valid=()=>el.isConnected&&turn&&pending===turn&&turn.legal.some(x=>x.key===a.key);
@@ -447,9 +467,10 @@ function discardButton(el,a,slot,turn){
   el.onclick=()=>{
     if(suppressClick){suppressClick=false;return;}
     if(!valid())return;
-    if(selected()){confirm();return;}
+    if(selected()||quickDiscardAllowed(turn.legal)){confirm();return;}
     armedDiscard={turn,key};
     for(const button of el.closest('.hand').querySelectorAll('.discard-gesture'))paint(button,button===el);
+    markDiscards();
   };
   el.addEventListener('keydown',e=>{
     if(e.key!=='Enter'&&e.key!==' ')return;
@@ -508,6 +529,7 @@ function previewButton(el,key){
     if(!el.isConnected||(!game&&!guestMatch)||roundCueWait||$('win-dialog').open)return;
     previewKey=previewKey===key?null:key;
     for(const b of el.closest('.hand').querySelectorAll('[data-preview-key]'))paintPreviewButton(b,b.dataset.previewKey);
+    markDiscards();
   };
   el.addEventListener('pointerdown',e=>{
     if(!e.isPrimary||e.button!==0||roundCueWait||$('win-dialog').open)return;
@@ -594,6 +616,7 @@ function board(el,s,opts=[],display={}){
         face.classList.add('latest-discard');
         const img=face.querySelector('img');if(img)img.alt+='（直前の捨て牌）';
       }
+      face.dataset.family=tileFamily(d);
       cell.append(face);
       river.append(cell);
     }
@@ -647,6 +670,8 @@ function board(el,s,opts=[],display={}){
       sparkle.style.setProperty('--twinkle-phase',-(performance.now()%3200)+'ms');
       face.append(sparkle);
     }
+    face.dataset.family=tileFamily(p);
+    if(riichi&&opts.length&&!a&&el===$('board'))face.classList.add('reach-blocked');
     if(a)discardButton(face,a,hand.childElementCount,pending);
     else if(previewable)previewButton(face,JSON.stringify([hand.childElementCount,p]));
     hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
@@ -673,6 +698,7 @@ function board(el,s,opts=[],display={}){
   if(el===$('board')){
     handActionsObserver?.disconnect();
     if(display.controls){alignHandActions();handActionsObserver?.observe(own);}
+    markDiscards();
     updateOwnReflow(root,s,opts);renderSeatDeclarations();scheduleRackGapExpiry(s);
   }
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
@@ -815,10 +841,23 @@ function liveRender(s){
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
   board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
+  $('board').toggleAttribute('data-my-turn',Boolean(active.length));
   $('actions').replaceChildren();turnChoices.replaceChildren();
   const meldOdds=tableOnly&&showHints&&reportsProbabilities(assistant)?meldProbabilities(opts,candidates):null;
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':isCall(a.kind)?'call-choice':'',a.label);
+    b.dataset.action=a.kind;
+    if(isCall(a.kind)){
+      const parts=meldParts(a.key.slice(a.kind.length));
+      const consumed=a.consumed??(a.kind==='kakan'?parts.slice(0,-1):parts.filter(x=>!x.from)).map(x=>x.p);
+      const group=create('span','call-tiles');
+      group.setAttribute('aria-hidden','true');
+      for(const p of consumed){
+        const img=create('img');img.alt='';img.src=tileArt(p);group.append(img);
+      }
+      b.replaceChildren(create('b','',a.label.split(' · ')[0]),group);
+      b.setAttribute('aria-label',a.label);
+    }
     if(meldOdds?.has(a.key)){
       const label=displayProbability(meldOdds.get(a.key));
       b.classList.add('has-call-prob');
@@ -837,7 +876,7 @@ function liveRender(s){
     pending?(!riichi&&active.length&&!opts.some(a=>a.kind==='hora')):game||guestMatch));
   if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':locked&&active.length
     ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
-    :active.length?'あなたの手番 · 2回タップか、卓へスライドで打牌':'どうする？';
+    :active.length?(quickDiscardAllowed(opts)?'あなたの手番 · 1タップで打牌':'あなたの手番 · 2回タップか、卓へスライドで打牌'):'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
   if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot);
@@ -1155,6 +1194,7 @@ function refreshTopOptions(replayVisible=false){
   syncScreen();
   const showLive=!statsOpen&&!review&&(!playingFriends||trainingEngine(current?.assistant)!=='off')&&!$('live').hidden&&document.documentElement.dataset.screen!=='table';
   const showReview=review&&replayVisible;
+  $('live-view-options').toggleAttribute('data-solo',!playingFriends);
   $('live-view-options').hidden=!showLive;$('review-opponent-panel').hidden=!showReview;
   $('view-options').hidden=!showLive&&!showReview;
 }
@@ -1175,6 +1215,12 @@ $('matches').onchange=()=>{selected=$('matches').value;ptr=0;study();};
 let prefs={};
 try{prefs=JSON.parse(localStorage.getItem(PREF)||'{}')||{};}catch{}
 $('match-format').value=matchFormat(prefs.format).id;
+$('quick-discard').checked=prefs.quickDiscard===true;
+$('quick-discard').onchange=savePrefs;
+$('table-options').onclick=()=>{
+  const button=$('table-options');
+  button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
+};
 $('setup-reveal').checked=prefs.reveal!==false;
 $('live-hints').checked=prefs.hints??true;
 $('match-rule').value=prefs.rule==null?'soul':rulePreset(prefs.rule);
@@ -1248,7 +1294,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.19.2').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.23.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1289,7 +1335,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=Boolean(game||guestMatch)&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);

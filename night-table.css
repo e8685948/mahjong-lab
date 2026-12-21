@@ -1,0 +1,59 @@
+/* Midnight cloth, brass trim and sea-glass turn cues */
+:root{
+  --cloth:radial-gradient(ellipse at 50% 42%,#1d6473 0%,#125161df 46%,#092b41a8 100%),
+    repeating-radial-gradient(circle at 50% 100%,#367181 0 1px,#124555 1.6px 6px) 0 0/48px 24px,
+    #0a3549;
+  --brass-edge:inset 0 0 0 3px #0a2031,inset 0 0 0 4px #dcb57288,inset 0 0 26px #031a2e;
+}
+#app-surface:has(#play-page:not([hidden]) #live:not([hidden])){background:linear-gradient(155deg,#162f44,#091926 78%);min-height:100dvh}
+#board .board,#review-board .board{background:#0a2131;border-color:#476479}
+.board:not([data-webgl=on]) .table.table{background:var(--cloth);border-color:#977950;box-shadow:var(--brass-edge)}
+[data-layout=wide][data-screen=table] #live #board .board:not([data-webgl=on]){background:var(--cloth);box-shadow:var(--brass-edge)}
+[data-layout=wide][data-screen=table] #live #board .board .table{background:none;box-shadow:none;border-color:transparent}
+[data-layout=wide][data-screen=table] #live #board .board[data-webgl=on]{background:#081727}
+#board .round-info,#board .center-hub .seathead:not(.seat-active){background:linear-gradient(#19354b,#0b1d30);border-color:#456177}
+#board .center-hub .seathead.seat-active{box-shadow:0 0 0 1px #ffda84,0 0 9px #f6bf5366}
+#board[data-my-turn] .own .hand{background:radial-gradient(ellipse at 50% 100%,#45ecd74a,transparent 72%)}
+#board .river .tile.same-discard{outline:2px solid #56fff0;outline-offset:-1px;filter:drop-shadow(0 0 4px #11f4ef);background-color:#96ffe8}
+#board .own .hand .reach-blocked{filter:brightness(.53) saturate(.5)}
+#board .own .discard-gesture:not(.discard-drag){transition:translate .11s ease-out}
+#board .own .discard-armed:not(.discard-drag){translate:0 -9px;outline:2px solid #ffde80;box-shadow:0 3px 0 #cca447,0 0 13px #ffe78caa}
+#board .own .auto-controls button{border-radius:7px 13px 7px 13px;background:linear-gradient(#1b374ede,#0b1b31ed);color:#cadce8;border-color:#68839a;box-shadow:0 2px 4px #06182466}
+#board .own .auto-controls button[aria-pressed=true]{background:linear-gradient(#307775,#164951);border-color:#8cf4db;color:#edfffa}
+#board .own .auto-controls button[data-auto=noCalls][aria-pressed=true]{background:#793849;color:#fff2df;border-color:#ffaf93}
+#board .own #hand-actions button{min-height:44px;border-radius:17px 6px;padding:5px 13px;color:#eff9ff;background:linear-gradient(#365674,#152a42);border:1px solid #8aa8c1;font-weight:800;box-shadow:0 3px 5px #030f1a88}
+#board .own #hand-actions .call-choice{display:inline-flex;align-items:center;gap:5px;background:linear-gradient(#336ba2,#174373);border-color:#9cdfff}
+#board .own #hand-actions [data-action=pon]{background:linear-gradient(#4a669c,#313870);border-color:#c3b8ff}
+#board .own #hand-actions [data-action=hora],#board .own #hand-actions #reach-action[aria-pressed=false]{background:linear-gradient(140deg,#bb4536,#872749);color:#fff5db;border-color:#ffcf75;font-size:17px}
+#board .own #hand-actions #reach-action{width:auto;min-width:64px}
+#board .own #hand-actions button:active,#board .auto-controls button:active{filter:brightness(1.25);scale:.97}
+.call-tiles{display:flex;gap:1px}
+.call-tiles img{width:16px;height:23px;border-radius:2px;background:ivory;box-shadow:0 2px #cb9330}
+#table-options{display:none}
+#setup-options #quick-label{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;gap:7px}
+[data-layout=wide][data-screen=table] #live{--hand-face:min(calc(var(--usable-w)*.057),calc(var(--tile-unit)*38),66px);--hand-height:calc(var(--hand-face)*1.42)}
+[data-layout=wide][data-screen=table] #board .own #hand-actions{left:69px;right:8px}
+[data-layout=wide][data-screen=table] #board .own .decision-clock{right:8px;bottom:calc(100% + 10px);font-size:clamp(21px,6.3vmin,32px);border-bottom:2px solid #edc584;padding-bottom:3px}
+[data-layout=wide][data-screen=table] #board .own:has(.decision-clock:not([hidden])) #hand-actions{bottom:calc(100% + 9px);right:clamp(85px,calc(var(--usable-w)*.15),185px)}
+@media(max-width:700px){
+  [data-layout=stacked] #live-view-options[data-solo] #table-options{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;font-size:13px;min-height:38px;padding:3px 6px;color:#b6d4df}
+  #table-options::after{content:'AI・手牌  ▾';color:#97ebdb}
+  #table-options[aria-expanded=true]::after{content:'閉じる  ▴'}
+  [data-layout=stacked] #live-view-options[data-solo]:has(#table-options[aria-expanded=false])>:not(#table-options){display:none}
+  [data-layout=stacked] #live-view-options[data-solo]{display:flex;flex-wrap:wrap}
+  #board .own #hand-actions button{padding:4px 8px;gap:3px}
+}
+@media(prefers-reduced-motion:reduce){#board .own .discard-gesture:not(.discard-drag){transition:none}}
+/* Keep reactions inside the two side racks, clear of switches and timer. */
+[data-layout=wide][data-screen=table] #live:has(#hand-actions:not([hidden])) #turn-text{display:none}
+[data-layout=wide][data-screen=table] #board .own #hand-actions:not([hidden]){right:clamp(85px,calc(var(--usable-w)*.15),185px)}
+@media(max-width:660px) and (orientation:landscape),(max-height:660px) and (orientation:portrait){
+  [data-layout=wide][data-screen=table] #board .own .auto-controls{left:1px;bottom:max(54px,calc(var(--play-h)*.5 - 78px))}
+  [data-layout=wide][data-screen=table] #board .own .auto-controls button{width:53px}
+  [data-layout=wide][data-screen=table] #board .own .auto-controls button::before{font-size:11px}
+}
+@media(max-width:360px){
+  [data-layout=stacked] #board .own #hand-actions{margin-inline:0;gap:3px}
+  [data-layout=stacked] #board .own #hand-actions button{padding-inline:5px;font-size:13px}
+  [data-layout=stacked] .call-tiles img{width:14px;height:20px}
+}
