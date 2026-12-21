@@ -1384,7 +1384,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.23.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.24.1').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');

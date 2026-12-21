@@ -15,11 +15,16 @@ void main(){
   gl_Position=vec4(2.0*position.x*focal/viewport.x,-2.0*y*focal/viewport.y,clipZ,depth);
 }`;
 const fragment=`
-precision mediump float; varying vec2 v;
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 v;
 uniform vec3 tint; uniform int kind; uniform sampler2D art; uniform float opacity;
 void main(){
   vec3 c=tint;
-  if(kind==1){vec4 t=texture2D(art,v);c=mix(c,t.rgb,t.a);}
+  if(kind==1){vec4 t=texture2D(art,v,-0.35);c=mix(c,t.rgb,t.a);}
   else if(kind==2){c=mix(c,vec3(.93,.69,.23),1.0-smoothstep(.19,.205,v.y));}
   else if(kind==3){
     vec2 d=v-.5;
@@ -103,7 +108,12 @@ function setup(){
   g.uniform1i(u.art,0);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
   g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
   const values=new Float32Array(30);
-  const raster=document.createElement('canvas');raster.width=150;raster.height=Math.round(raster.width*TILE_LENGTH/TILE_WIDTH);
+  // WebGL 1 requires power-of-two sides for a complete mip pyramid.
+  // The physical tile's aspect ratio is restored by the projected face.
+  const raster=document.createElement('canvas');raster.width=raster.height=256;
+  const af=g.getExtension('EXT_texture_filter_anisotropic')||g.getExtension('WEBKIT_EXT_texture_filter_anisotropic');
+  const samples=af?Math.min(4,g.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1;
+  const maxSide=Math.min(4096,g.getParameter(g.MAX_RENDERBUFFER_SIZE),...g.getParameter(g.MAX_VIEWPORT_DIMS));
   const ctx=raster.getContext('2d'), textures=new Map();
   const blank=texture();
   function texture(source){
@@ -112,6 +122,11 @@ function setup(){
     else g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4));
     for(const [name,value] of [[g.TEXTURE_MIN_FILTER,g.LINEAR],[g.TEXTURE_MAG_FILTER,g.LINEAR],
       [g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE],[g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE]])g.texParameteri(g.TEXTURE_2D,name,value);
+    if(source){
+      g.generateMipmap(g.TEXTURE_2D);
+      g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);
+      if(af)g.texParameterf(g.TEXTURE_2D,af.TEXTURE_MAX_ANISOTROPY_EXT,samples);
+    }
     return t;
   }
   function glyph(path){
@@ -124,9 +139,12 @@ function setup(){
       try{
         const iw=img.naturalWidth,ih=img.naturalHeight;
         if(!iw||!ih)return;
-        const aw=raster.width,ah=raster.height;
+        const aw=raster.width,ah=aw*TILE_LENGTH/TILE_WIDTH;
         const scale=Math.min(aw*.97/iw,ah*.97/ih),w=iw*scale,h=ih*scale;
-        ctx.clearRect(0,0,aw,ah);ctx.drawImage(img,(aw-w)/2,(ah-h)/2,w,h);
+        // Composite before filtering so transparent pixels never bleed black.
+        ctx.setTransform(1,0,0,raster.height/ah,0,0);
+        ctx.fillStyle='#fcf7ea';ctx.fillRect(0,0,aw,ah);
+        ctx.drawImage(img,(aw-w)/2,(ah-h)/2,w,h);
         textures.set(path,texture(raster));queue();
       }catch{}
     };
@@ -200,7 +218,10 @@ function setup(){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const now=performance.now(),world=worldTable(data,now),view=worldCamera(w,h);
     if(data.seats.some(s=>s.rack.some(t=>t.gap&&Number.isFinite(t.slidesAt)&&now>=t.slidesAt&&now<t.expiresAt)))queue();
-    const dpr=Math.min(devicePixelRatio||1,2),wp=Math.round(w*dpr),hp=Math.round(h*dpr);
+    // Native phone resolution, with a cap on color/depth/MSAA memory.
+    const wide=document.documentElement.dataset.layout==='wide';
+    const dpr=Math.min(devicePixelRatio||1,wide?3:2,Math.sqrt(2700000/(w*h)),maxSide/w,maxSide/h);
+    const wp=Math.max(1,Math.round(w*dpr)),hp=Math.max(1,Math.round(h*dpr));
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);
     g.uniform1f(u.focal,view.focal);g.uniform1f(u.distance,view.distance);g.uniform1f(u.rise,view.rise);g.uniform2f(u.pitch,view.cos,view.sin);
