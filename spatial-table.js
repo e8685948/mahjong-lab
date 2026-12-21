@@ -1,3 +1,4 @@
+import {gapFraction} from './opponent-hand-gap.js?v=0.17.8';
 // World coordinates: X is left/right, Y along the felt, Z above the cloth.
 // Positions are in tile-width units, not CSS pixels.
 export const spatialFrames=new WeakMap();
@@ -10,7 +11,7 @@ const GAP=.045, RACK_LINE=13.1, MELD_CORNER=RIM_HALF-1.65;
 export const backingFacesTop=({art,standing})=>!art&&!standing;
 const angles=[0,-Math.PI/2,Math.PI,Math.PI/2];
 const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
-export function worldTable(frame){
+export function worldTable(frame,now=performance.now()){
   const pieces=[],racks=[];
   frame.seats.forEach((seat,n)=>{
     const angle=angles[n];
@@ -33,7 +34,8 @@ export function worldTable(frame){
     if(seat.riichi)place({},0,3.69,{type:'stick'});
     const y=RACK_LINE, rack=seat.rack;
     if(n!==0){ // The viewer's clickable hand stays HTML; all four corners are 3D.
-      const rackWidth=Math.max(0,rack.length*(TILE_WIDTH+GAP)-GAP)+(seat.drawn ? .58 : 0);
+      const widths=rack.map(tile=>(TILE_WIDTH+GAP)*(tile.gap?gapFraction(tile,now):1));
+      const rackWidth=Math.max(0,widths.reduce((a,b)=>a+b,0)-GAP)+(seat.drawn ? .58 : 0);
       // Two quads can span much of a row. A small left bias preserves
       // clearance from both groups at the camera's oblique angle.
       const rackCenter=seat.melds.length===2?-1.05:0;
@@ -41,7 +43,7 @@ export function worldTable(frame){
       rack.forEach((tile,i)=>{
         if(seat.drawn&&i===rack.length-1)x+=.58;
         if(!tile.gap)place(tile,x+.5,y,{type:'rack',standing:!tile.art});
-        x+=TILE_WIDTH+GAP;
+        x+=widths[i];
       });
       const [cx,cy]=turn(rackCenter,y,angle);
       racks[n]={x:cx,y:cy,z:.9};

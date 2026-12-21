@@ -87,3 +87,13 @@ test('a fixed camera reserves room for any seat to add four quads without a chan
   assert.deepEqual(worldCamera(w,h),camera);
  }
 });
+
+test('the 3D gap closes gradually while preserving tile width',()=>{
+ const rack=[{},{gap:true,slidesAt:500,expiresAt:1040},{},{}];
+ const frame={seats:[seat(0),seat(0),{...seat(0),rack,drawn:false},seat(0)]};
+ const points=t=>worldTable(frame,t).pieces.filter(p=>p.seat===2&&p.type==='rack').map(p=>p.x);
+ const early=points(0),middle=points(770),late=points(1040);
+ assert(early[0]>middle[0]&&middle[0]>late[0]);
+ assert(early[1]<middle[1]&&middle[1]<late[1]);
+ assert(Math.abs((early[2]-early[1])-(late[2]-late[1]))<1e-8);
+});

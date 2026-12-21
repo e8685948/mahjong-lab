@@ -1,5 +1,5 @@
-import { spatialFrames } from './spatial-table.js?v=0.17.6';
-import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps } from './opponent-hand-gap.js?v=0.17.0';
+import { spatialFrames } from './spatial-table.js?v=0.17.8';
+import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd, OPPONENT_SLIDE_MS } from './opponent-hand-gap.js?v=0.17.8';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
 import { clockLimit, isCall, timeoutChoice, remainingSeconds } from './decision-clock.js?v=0.16.0';
@@ -272,16 +272,18 @@ function renderSeatDeclarations(){
 }
 const RACK_GAP=Symbol('discard slot');
 let rackGapTimer=null;
+const rackMotion=matchMedia('(prefers-reduced-motion: no-preference)');
+rackMotion.addEventListener?.('change',()=>paintLiveOpponents());
 function rackSlots(tiles,gap,now=performance.now()){
   if(!Number.isSafeInteger(gap?.index)||!Number.isSafeInteger(gap?.size)||
-    gap.index<0||gap.index>=gap.size||gap.size>14||!Number.isFinite(gap.expiresAt)||gap.expiresAt<=now)return tiles;
+    gap.index<0||gap.index>=gap.size||gap.size>14||!Number.isFinite(gap.expiresAt)||gapEnd(gap,rackMotion.matches)<=now)return tiles;
   const slots=[...tiles];slots.splice(Math.min(gap.index,slots.length),0,RACK_GAP);
   return slots;
 }
 function scheduleRackGapExpiry(s){
   clearTimeout(rackGapTimer);rackGapTimer=null;
   const now=performance.now();
-  const expiry=Math.min(...(s?.opponents??[]).map(op=>op.discardGap?.expiresAt)
+  const expiry=Math.min(...(s?.opponents??[]).flatMap(op=>[op?.discardGap?.slidesAt,gapEnd(op?.discardGap,rackMotion.matches)])
     .filter(t=>Number.isFinite(t)&&t>now));
   if(Number.isFinite(expiry))rackGapTimer=setTimeout(()=>paintLiveOpponents(),Math.ceil(expiry-now)+2);
 }
@@ -300,14 +302,16 @@ function cacheSpatialFrame(root,s,show,view){
   const doras=doraIndicators(s.dora);
   const face=p=>({art:tileArt(p),glow:Boolean(doraForTile(p,doras))});
   spatialFrames.set(root,{seats:s.seats.map((seat,i)=>{
-    const rack=i?opponentRack(s.opponents?.[i-1],{show,view,publicMelds:seat.melds}):null;
+    const op=s.opponents?.[i-1];
+    const rack=i?opponentRack(op,{show,view,publicMelds:seat.melds}):null;
+    const gap=show&&view==='opening'?null:op?.discardGap;
     const melds=(seat.melds??[]).map(m=>{
       const parts=layoutMeld(meldParts(m)), closed=parts.length===4&&parts.every(p=>!p.from);
       return parts.map((piece,j)=>({...(closed&&(j===0||j===3)?face(null):face(piece.p)),side:Boolean(piece.from)}));
     });
     return {riichi:seat.riichi,melds,
       river:seat.river.map((p,j)=>({...face(p),side:p.includes('*'),called:/[-+=]/.test(p),latest:latestRiverTile(s,i,j,p)})),
-      rack:rack?[...rackSlots(rack.tiles,show&&view==='opening'?null:s.opponents?.[i-1]?.discardGap).map(p=>p===RACK_GAP?{gap:true}:face(p)),...(rack.draw?[face(rack.draw.face)]:[])]:[],
+      rack:rack?[...rackSlots(rack.tiles,gap).map(p=>p===RACK_GAP?{gap:true,expiresAt:gapEnd(gap,rackMotion.matches),slidesAt:rackMotion.matches?gap.slidesAt:undefined}:face(p)),...(rack.draw?[face(rack.draw.face)]:[])]:[],
       drawn:Boolean(rack?.draw)};
   })});
 }
@@ -318,9 +322,17 @@ function paintRacks(root,s,show,view){
     rack.replaceChildren();
     rack.setAttribute('aria-label',p.wind+'家の手牌');
     const tiles=create('div','rack-concealed');
-    for(const x of rackSlots(choices.tiles,show&&view==='opening'?null:op?.discardGap)){
+    const gap=show&&view==='opening'?null:op?.discardGap, now=performance.now();
+    for(const x of rackSlots(choices.tiles,gap,now)){
       const el=x===RACK_GAP?create('span','tile rack-gap'):x===null?tileBack():tile(x,{dora:doraForTile(x,doras)});
-      if(x===RACK_GAP)el.setAttribute('aria-hidden','true');
+      if(x===RACK_GAP){
+        el.setAttribute('aria-hidden','true');
+        if(rackMotion.matches&&Number.isFinite(gap.slidesAt)){
+          el.classList.add('rack-gap-slide');
+          el.style.setProperty('--rack-slide-delay',(gap.slidesAt-now)+'ms');
+          el.style.setProperty('--rack-slide-duration',OPPONENT_SLIDE_MS+'ms');
+        }
+      }
       tiles.append(el);
     }
     if(choices.draw)tiles.append(choices.draw.face===null?tileBack('drawn'):tile(choices.draw.face,{cls:'drawn',dora:doraForTile(choices.draw.face,doras)}));
@@ -1079,7 +1091,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.6').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.8').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1268,7 +1280,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.7'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.8'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

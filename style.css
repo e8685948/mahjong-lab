@@ -493,3 +493,19 @@ button.brand:hover b{color:var(--gold)}
 .board .own .hand .tile.recommended{--hand-rim:0 0 0 1px #a2f5d6}
 .board .own .hand .tile.recommended-riichi{--hand-rim:0 0 0 1px #f2cf82}
 .board .own .hand .opponent-tracks{padding-block-start:3px}
+
+/* Shrink only the empty slot and its excess flex gap. The tile faces don't
+   resize, and a refresh midway through uses the same absolute start time. */
+.opponent-rack{--rack-slot-width:min(3.66cqw,23px);--rack-interstice:clamp(1px,.25cqw,2px)}
+[data-layout=wide][data-screen=table] #board .opponent-rack{--rack-slot-width:var(--rack-width)}
+.opponent-rack .rack-gap-slide{
+  border-width:0;
+  animation:rack-gap-close var(--rack-slide-duration,540ms) ease-in-out var(--rack-slide-delay,0ms) forwards;
+}
+@keyframes rack-gap-close{
+  from{width:var(--rack-slot-width);margin-inline-end:0}
+  to{width:0;margin-inline-end:calc(-1 * var(--rack-interstice))}
+}
+@media(prefers-reduced-motion:reduce){
+  .opponent-rack .rack-gap-slide{animation:none}
+}

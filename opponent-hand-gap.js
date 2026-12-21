@@ -1,5 +1,19 @@
 // Transient display geometry only. Do not store or send the concealed hand.
 export const OPPONENT_GAP_MS=500;
+export const OPPONENT_SLIDE_MS=540;
+const SETTLE_MS=OPPONENT_GAP_MS+OPPONENT_SLIDE_MS;
+// Keep the old 500ms wire field for older guests; the second field is only
+// timing geometry, never a tile code or an opponent's concealed hand.
+export function gapEnd(gap,motion=true){
+  return motion||!Number.isFinite(gap?.slidesAt)?gap?.expiresAt:gap.slidesAt;
+}
+export function gapFraction(gap,now){
+  if(!Number.isFinite(gap?.expiresAt))return 1;
+  if(now>=gap.expiresAt)return 0;
+  if(!Number.isFinite(gap.slidesAt)||now<=gap.slidesAt)return 1;
+  const t=(now-gap.slidesAt)/(gap.expiresAt-gap.slidesAt);
+  return 1-t*t*(3-2*t);
+}
 const validTile=/^(?:[mps][0-9]|z[1-7])\*?$/;
 const int=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 export function gapFromDiscard(before,p){
@@ -12,7 +26,9 @@ export function gapFromDiscard(before,p){
 }
 export function validWireGap(g){
   return Boolean(g&&int(g.size,1,14)&&int(g.index,0,g.size-1)&&
-    Number.isSafeInteger(g.id)&&g.id>0&&int(g.remainingMs,1,OPPONENT_GAP_MS));
+    Number.isSafeInteger(g.id)&&g.id>0&&int(g.remainingMs,1,OPPONENT_GAP_MS)&&
+    (g.settleMs===undefined||(int(g.settleMs,1,SETTLE_MS)&&
+      g.remainingMs===Math.max(1,g.settleMs-OPPONENT_SLIDE_MS))));
 }
 export function captureOpponentGaps(game,readHand,now=()=>performance.now()){
   const active=new Map();
@@ -34,7 +50,7 @@ export function captureOpponentGaps(game,readHand,now=()=>performance.now()){
         const player=m.player_id[wind];
         active.delete(player);
         const before=readHand(m.shoupai[wind]), slot=gapFromDiscard(before,args[0]);
-        if(slot)active.set(player,{...slot,id:++seq,expiresAt:now()+OPPONENT_GAP_MS});
+        if(slot)active.set(player,{...slot,id:++seq,expiresAt:now()+SETTLE_MS});
       }
       return old[method].apply(this,args);
     };
@@ -46,7 +62,9 @@ export function captureOpponentGaps(game,readHand,now=()=>performance.now()){
       const remaining=cue.expiresAt-now();
       if(remaining<=0){active.delete(player);return null;}
       const {index,size,expiresAt,id}=cue;
-      return wire?{index,size,id,remainingMs:Math.ceil(remaining)}:{index,size,expiresAt};
+      const settleMs=Math.ceil(remaining);
+      return wire?{index,size,id,remainingMs:Math.max(1,settleMs-OPPONENT_SLIDE_MS),settleMs}:
+        {index,size,expiresAt,slidesAt:expiresAt-OPPONENT_SLIDE_MS};
     }
   };
 }
@@ -71,12 +89,14 @@ export function opponentGapReceiver(now=()=>performance.now()){
         }
         if(cue&&wire.id<cue.id)return safe;
         if(cue?.id!==wire.id){
-          cue={index:wire.index,size:wire.size,id:wire.id,expiresAt:time+wire.remainingMs};
+          const expire=time+(wire.settleMs??wire.remainingMs);
+          cue={index:wire.index,size:wire.size,id:wire.id,expiresAt:expire};
+          if(wire.settleMs!==undefined)cue.slidesAt=expire-OPPONENT_SLIDE_MS;
           seen.set(seat,cue);
         }
         if(cue.expiresAt<=time)return safe;
-        const {index,size,expiresAt}=cue;
-        return {...safe,discardGap:{index,size,expiresAt}};
+        const {id,...geometry}=cue;
+        return {...safe,discardGap:geometry};
       });
       return {...snapshot,opponents};
     }

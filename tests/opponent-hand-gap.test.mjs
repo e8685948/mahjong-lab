@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {OPPONENT_GAP_MS,captureOpponentGaps,gapFromDiscard,opponentGapReceiver,validWireGap,withoutOpponentGaps} from '../opponent-hand-gap.js';
+import {OPPONENT_GAP_MS,OPPONENT_SLIDE_MS,gapFraction,gapEnd,captureOpponentGaps,gapFromDiscard,opponentGapReceiver,validWireGap,withoutOpponentGaps} from '../opponent-hand-gap.js';
 import {paceCpuDiscards} from '../cpu-pace.js';
 import '../vendor/core.js';
 const {handParts}=await import('../game-adapter.js');
@@ -31,8 +31,8 @@ test('slot capture starts only when the paced discard executes and clears on own
  game.dapai('p2*');
  assert.equal(tracker.get(3),null);
  now+=1100;queued();
- assert.deepEqual(local,{index:1,size:3,expiresAt:now+OPPONENT_GAP_MS});
- assert.deepEqual(wire,{index:1,size:3,id:1,remainingMs:OPPONENT_GAP_MS});
+ assert.deepEqual(local,{index:1,size:3,expiresAt:now+OPPONENT_GAP_MS+OPPONENT_SLIDE_MS,slidesAt:now+OPPONENT_GAP_MS});
+ assert.deepEqual(wire,{index:1,size:3,id:1,remainingMs:OPPONENT_GAP_MS,settleMs:OPPONENT_GAP_MS+OPPONENT_SLIDE_MS});
  assert.equal(validWireGap(wire),true);
  assert.equal(tracker.get(0),null);
  // Current wind 1 draws next in clockwise order; original wind 2 no longer holds a gap.
@@ -58,4 +58,22 @@ test('receiver rejects malformed wire geometry and repeated packets cannot refre
  assert.equal(withoutOpponentGaps(rx.apply(view(2))).opponents[0].discardGap,undefined);
  const empty=view(2);delete empty.opponents[0].discardGap;assert.equal(read(empty),undefined);
  assert.equal(read(view(2)),undefined);
+});
+
+test('holds the gap, then glides closed without extending the time on repeated packets',()=>{
+ let now=100;
+ const rx=opponentGapReceiver(()=>now);
+ const packet=(remainingMs,settleMs)=>({seats:[{playerId:0},{playerId:1}],
+   opponents:[{discardGap:{size:4,index:2,id:1,remainingMs,settleMs}}]});
+ const cue=rx.apply(packet(500,1040)).opponents[0].discardGap;
+ assert.deepEqual(cue,{size:4,index:2,slidesAt:600,expiresAt:1140});
+ assert.equal(gapEnd(cue,false),600);
+ assert.equal(gapFraction(cue,599),1);
+ assert.equal(gapFraction(cue,870),.5);
+ assert.equal(gapFraction(cue,1140),0);
+ now=800;
+ assert.deepEqual(rx.apply(packet(1,400)).opponents[0].discardGap,cue);
+ assert.equal(validWireGap(packet(1,1040).opponents[0].discardGap),false);
+ now=1140;
+ assert.equal(rx.apply(packet(1,400)).opponents[0].discardGap,undefined);
 });

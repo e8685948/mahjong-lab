@@ -1,4 +1,4 @@
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.6';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.8';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -169,7 +169,8 @@ function setup(){
   }
   function frame(board,stage,data){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-    const world=worldTable(data),view=worldCamera(w,h);
+    const now=performance.now(),world=worldTable(data,now),view=worldCamera(w,h);
+    if(data.seats.some(s=>s.rack.some(t=>t.gap&&Number.isFinite(t.slidesAt)&&now>=t.slidesAt&&now<t.expiresAt)))queue();
     const dpr=Math.min(devicePixelRatio||1,1.65),wp=Math.round(w*dpr),hp=Math.round(h*dpr);
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);
