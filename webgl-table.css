@@ -18,3 +18,7 @@
 }
 .board[data-webgl=on] .center-hub-info>b{font-size:clamp(.49rem,2.75cqw,.99rem)}
 .board[data-webgl=on] .center-hub .seathead{font-size:clamp(.37rem,2.25cqw,.76rem)}
+/* Match the projected center panel on the full-width layout as well. */
+[data-layout=wide][data-screen=table] #board .board[data-webgl=on] .table .center.center-hub{
+  top:var(--hub-y,50%);left:var(--hub-x,50%);width:var(--hub-width,33.5cqw);height:var(--hub-height,33.5cqw);
+}
