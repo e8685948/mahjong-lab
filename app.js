@@ -1,4 +1,4 @@
-import { cpuSpeed, paceCpu } from './cpu-pace.js';
+import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.5.1';
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.5.0';
 import { automaticAction, humanOptions, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js';
@@ -289,10 +289,7 @@ $('start').onclick=async ()=>{
     fallback(){if(!warned){warned=true;status('一部の手は代替CPUで続行');}}
   };
   const api={feed:(seat,events)=>worker&&(seat===0||cpus[seat-1]==='miai')&&s===session?rpc({op:'feed',seat,events}):Promise.resolve(null)};
-  gameSeats=[0,1,2,3].map(i=>{
-    const player=i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai');
-    return i?paceCpu(player,speed,{cancelled:ui.cancelled}):player;
-  });
+  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai'));
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;handOrder=[];startHands=openingHands(game?.model);hostRender();},update(ev){
@@ -314,6 +311,7 @@ $('start').onclick=async ()=>{
     const replay=create('button','','もう一度打つ'); replay.type='button';replay.onclick=goHome;
     $('actions').replaceChildren(b,replay);if(review)study();
   },rules,'Mahjong Lab · '+f.label);
+  paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
   game.model.player=['あなた',...cpus.map(cpuLabel)];game.dwell=0;game.wait=0;game.kaiju();
 };
 
