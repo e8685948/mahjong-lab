@@ -106,8 +106,15 @@ button.brand:hover b{color:var(--gold)}
 .table .river{top:60.75%;gap:clamp(1px,.35cqw,2px)}
 .table .seathead .seat-name{max-width:11.8cqw;overflow:hidden;text-overflow:ellipsis}
 .table .corner-melds{position:absolute;right:2.6%;bottom:3.1%;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:.45cqw;max-width:19cqw}
-.table .corner-melds .tile{width:3.6cqw;max-width:23px;margin:0}
-.corner-melds .claimed{transform:rotate(90deg) scale(.8)}
+/* Sizes and orientation are in the caller’s local seat plane. */
+.table .corner-melds{--meld-w:min(3.6cqw,23px)}
+.table .corner-melds .rack-meld{align-items:flex-end}
+.table .corner-melds .tile{width:var(--meld-w);margin:0}
+.table .corner-melds .meld-called{position:relative;display:block;flex:none;width:calc(var(--meld-w) * 4 / 3);height:calc(var(--meld-w) * 4 / 3)}
+.table .corner-melds .meld-called .tile{
+  position:absolute;left:50%;top:calc(100% - var(--meld-w) / 2);
+  transform:translate(-50%,-50%) rotate(90deg);
+}
 .stage{position:relative}
 [data-tilt=on] .table{transform:perspective(800px) rotateX(27deg);transform-origin:50% 54%;background:radial-gradient(ellipse at 45% 25%,#486987,#2d506c 52%,#203854);box-shadow:inset 0 0 0 4px #202c3f,inset 0 0 0 6px #7891a655,0 6px 0 #25344a,0 12px 0 #101d31,0 17px 12px #040910b0}
 [data-tilt=on] .table .tile:not(.tile-back),[data-tilt=on] .own .tile:not(.recommended){box-shadow:0 2px 0 #a58b61,0 4px 0 #69583d,0 5px 4px #101a2d99}

@@ -1,3 +1,4 @@
+import { layoutMeld } from './meld-layout.js';
 import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName } from './friend-room.js';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
@@ -65,9 +66,16 @@ function tileBack(cls=''){
 }
 function addMelds(target,melds){
   for(const m of melds){
-    const group=create('span','rack-meld'), pieces=meldParts(m), closed=pieces.length===4&&pieces.every(x=>!x.from);
+    const group=create('span','rack-meld'), pieces=layoutMeld(meldParts(m));
+    const closed=pieces.length===4&&pieces.every(x=>!x.from);
     for(const [i,p] of pieces.entries()){
-      group.append(closed&&(i===0||i===3)?tileBack():tile(p.p,{cls:p.from?'claimed':''}));
+      const face=closed&&(i===0||i===3)?tileBack():tile(p.p,{cls:p.from?'claimed':''});
+      if(p.from){
+        const slot=create('span','meld-called');slot.dataset.from=p.from;
+        const source=({'-':'上家','=':'対面','+':'下家'})[p.from];
+        const img=face.querySelector('img');if(img&&source)img.alt+= '（'+source+'から鳴いた牌）';
+        slot.append(face);group.append(slot);
+      }else group.append(face);
     }
     target.append(group);
   }
