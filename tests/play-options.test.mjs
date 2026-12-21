@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import '../vendor/core.js';
 import '../vendor/ai.js';
-import { automaticAction, humanOptions, keepTileOrder } from '../play-options.js';
+import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder } from '../play-options.js';
 import { cpuAction } from '../cpu.js';
 const { matchFormat, matchRules }=await import('../match-settings.js');
 
@@ -114,4 +114,12 @@ test('every seating permutation preserves participants, and friend results follo
   }
   assert.equal(seen.size,6);
   assert.deepEqual(types,['friend','miai','friend']);
+});
+
+test('a new hand turns auto-sort and open calls back on without changing win or discard automation',()=>{
+ const auto={sort:false,noCalls:true,win:true,tsumogiri:true};
+ Object.assign(auto,ROUND_AUTO_DEFAULTS);
+ assert.deepEqual(auto,{sort:true,noCalls:false,win:true,tsumogiri:true});
+ const calls=['pon','chi','daiminkan','pass'].map(kind=>({kind}));
+ assert.equal(humanOptions(calls,auto),calls);
 });

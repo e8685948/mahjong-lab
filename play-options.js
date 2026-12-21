@@ -6,6 +6,8 @@ export function cpuSeatLabel(cpu,seat){
   const id=cpuType(cpu);
   return id==='miai'&&Number.isInteger(seat)&&seat>=1&&seat<=3?'Miai '+seat:cpuLabel(id);
 }
+// These two switches apply only to the current hand, not to saved preferences.
+export const ROUND_AUTO_DEFAULTS=Object.freeze({sort:true,noCalls:false});
 export const afterRiichi=snapshot=>Boolean(snapshot?.seats?.[0]?.riichi);
 export function showDiscardHints(snapshot,{enabled=true,friends=false,pending=true}={}){
   return Boolean(snapshot&&enabled&&!friends&&pending&&!afterRiichi(snapshot));

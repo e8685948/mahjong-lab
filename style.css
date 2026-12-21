@@ -481,3 +481,15 @@ button.brand:hover b{color:var(--gold)}
 }
 [data-layout=wide][data-screen=analysis] #live #hand-actions{display:none}
 .stage>.table-riichi-cue{z-index:6;max-width:calc(100% - 12px)}
+
+/* The hand stays flat and clickable in either table mode. A thin yellow foot
+   and a soft shadow suggest depth without cropping or scaling the face. */
+.board :is(.own .hand, .hand-reflow) .tile{
+  --hand-foot:2px;
+  --hand-rim:0 0 0 0 transparent;
+  box-shadow:0 var(--hand-foot) 0 #e4b745,0 3px 0 #936923,
+    0 5px 4px -2px #09160dd9,var(--hand-rim);
+}
+.board .own .hand .tile.recommended{--hand-rim:0 0 0 1px #a2f5d6}
+.board .own .hand .tile.recommended-riichi{--hand-rim:0 0 0 1px #f2cf82}
+.board .own .hand .opponent-tracks{padding-block-start:3px}
