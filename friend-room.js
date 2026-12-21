@@ -11,10 +11,11 @@ export const roomFromURL=(value=location.href)=>{
     return isRoomId(id)?id:null;
   }catch{return null;}
 };
-export function friendInviteURL(page,id) {
+export function friendInviteURL(page,id,{revision}={}) {
   if(!isRoomId(id))throw Error('招待番号を確認してね。');
   const url=new URL(page);
   url.search='';url.searchParams.set('openExternalBrowser','1');
+  if(typeof revision==='string'&&/^\d+\.\d+\.\d+$/.test(revision))url.searchParams.set('v',revision);
   url.hash='room='+id;
   return url.href;
 }
@@ -62,17 +63,33 @@ function getPeer(){
     document.head.append(s);
   }).catch(e=>{library=null;throw e;});
 }
-async function peerInstance(id){
+const directIce=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
+export function parseRelaySettings(input,user,password){
+  const urls=[...new Set(String(input||'').trim().split(/[\s,]+/).filter(Boolean))];
+  if(!urls.length&&!user&&!password)return null;
+  const pattern=/^turns?:(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?|\[[a-f0-9:]+\])(?::([0-9]{1,5}))?(?:\?transport=(?:udp|tcp))?$/i;
+  if(!urls.length||urls.length>6||urls.some(s=>{
+    const m=s.match(pattern);
+    return !m||s.length>240||(m[1]!=null&&(Number(m[1])<1||Number(m[1])>65535));
+  }))throw Error('中継URLには turn: または turns: から始まるアドレスを入れてね。');
+  const username=String(user||'').trim(),credential=String(password||'');
+  if(!username||!credential||username.length>512||credential.length>512)
+    throw Error('中継用のユーザー名とパスワードを入れてね。');
+  return {urls,username,credential};
+}
+async function peerInstance(id,relay){
   const Peer=await getPeer();
   const local=location.hostname==='localhost'||location.hostname==='127.0.0.1';
-  const opts=local&&window.MAHJONG_TEST_PEER?window.MAHJONG_TEST_PEER:{
-    config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}
-  };
+  // The bundled PeerJS TURN endpoints were discontinued; let this browser
+  // try a direct path first and use a user-specified relay when configured.
+  const opts=local&&window.MAHJONG_TEST_PEER?window.MAHJONG_TEST_PEER:
+    {config:{iceServers:relay?[...directIce,relay]:directIce}};
   return id?new Peer(id,opts):new Peer(opts);
 }
+const connectionHelp='ホストは部屋の画面を開いたまま、2人ともSafariやChromeで試してね。';
 
-export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
-  const id=freshRoom(), peer=await peerInstance(id), members=new Map(), pending=new Map();
+export async function hostRoom(seats,{onReady,onChange,onEnd,relay}={}){
+  const id=freshRoom(), peer=await peerInstance(id,relay), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
   let closed=false, phase='lobby', count=0, series=0, resultGate=null;
   const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
@@ -102,7 +119,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
     if(closed){conn.close();return;}
     waiting.add(conn);
     let seat;
-    const expires=setTimeout(()=>{if(seat==null)conn.close();},14000);
+    const expires=setTimeout(()=>{if(seat==null)conn.close();},40000);
     conn.on('data',m=>{
       if(closed||!message(m))return;
       if(seat!=null){
@@ -192,9 +209,9 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
   };
 }
 
-export async function joinRoom(id,name,{onStatus,onMessage,onEnd}={}){
+export async function joinRoom(id,name,{onStatus,onMessage,onEnd,relay}={}){
   if(!isRoomId(id))throw Error('招待リンクを確認してね。');
-  const peer=await peerInstance();
+  const peer=await peerInstance(null,relay);
   let conn,closed=false,accepted=false;
   const close=(notify=true)=>{
     if(closed)return;
@@ -203,7 +220,10 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd}={}){
     setTimeout(()=>peer.destroy(),100);
   };
   const fail=reason=>{if(closed)return;close(false);onEnd?.(reason);};
-  const timer=setTimeout(()=>fail('ホストにつながらなかったよ。同じWi‑Fiで試すか、新しい招待リンクを確認してね。'),24000);
+  // ICE's direct-path checks and relay allocation can take longer than
+  // signaling. Allow them to finish before declaring the invite failed.
+  const networkHelp=relay?' 中継設定と招待リンクを確認してね。':' 別の回線なら、同じWi‑Fiか中継設定で試してね。';
+  const timer=setTimeout(()=>fail('ホストにつながらなかったよ。'+connectionHelp+networkHelp),36000);
   peer.on('open',()=>{
     if(closed)return;
     onStatus?.('ホストに接続中…');
@@ -215,11 +235,12 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd}={}){
       if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。');return;}
       if(accepted)onMessage?.(m);
     });
-    conn.on('close',()=>fail('ホストとの接続が切れたよ。'));
-    conn.on('error',()=>fail('友人卓との接続を続けられなかったよ。'));
+    conn.on('close',()=>fail(accepted?'ホストとの接続が切れたよ。'+connectionHelp:'入室前に接続が切れたよ。'+connectionHelp));
+    conn.on('error',()=>fail(accepted?'友人卓との接続を続けられなかったよ。'+connectionHelp:
+      '友人卓に入る途中で接続できなかったよ。'+connectionHelp+networkHelp));
   });
   peer.on('error',e=>{
-    if(e?.type==='peer-unavailable')fail('部屋が見つからなかったよ。ホストに招待リンクを確認してね。');
+    if(e?.type==='peer-unavailable')fail('部屋が見つからなかったよ。ホストに部屋を開いてもらい、そこから新しい招待リンクを受け取ってね。');
     else if(!accepted)fail('友人卓に接続できなかったよ。同じWi‑Fiで試してね。');
   });
   return {close,choose:(turn,key)=>send(conn,'choose',{turn,key}),readyForNext:token=>send(conn,'win-ready',{token})};

@@ -4,7 +4,7 @@ import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-r
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.13.1';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings } from './friend-room.js?v=0.14.1';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.13.0';
@@ -811,6 +811,31 @@ function lobbyStatus(list){
 function failRoom(message){
   goHome();status(message);
 }
+let relaySettings=null;
+const relayDialog=$('relay-dialog'), relayFields=['relay-url','relay-user','relay-password'].map($);
+for(const button of document.querySelectorAll('[data-relay-open]'))button.onclick=()=>{
+  if(relayDialog.open)return;
+  [relayFields[0].value,relayFields[1].value,relayFields[2].value]=relaySettings?
+    [relaySettings.urls.join('\n'),relaySettings.username,relaySettings.credential]:['','',''];
+  $('relay-status').textContent='';
+  relayDialog.showModal();
+};
+function setRelaySettings(value){
+  relaySettings=value;
+  for(const button of document.querySelectorAll('[data-relay-open]')){
+    button.textContent=value?'友人卓の中継設定（設定済み）':'友人卓の中継設定';
+  }
+  for(const input of relayFields)input.value='';
+  relayDialog.close();
+}
+$('relay-clear').onclick=()=>setRelaySettings(null);
+$('relay-form').onsubmit=e=>{
+  if(e.submitter?.value==='close'){for(const input of relayFields)input.value='';return;}
+  e.preventDefault();
+  try{setRelaySettings(parseRelaySettings(...relayFields.map(x=>x.value)));}
+  catch(err){$('relay-status').textContent=err.message;}
+};
+relayDialog.addEventListener('close',()=>{for(const input of relayFields)input.value='';});
 async function showHost(config){
   const attempt=++session;
   const seats=config.cpus.flatMap((x,i)=>x==='friend'?[i+1]:[]);
@@ -821,8 +846,9 @@ async function showHost(config){
   lobbyStatus(seats.map(seat=>({seat,name:null})));
   try {
     const room=await hostRoom(seats,{
+      relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id);
+        const link=friendInviteURL(location.href,id,{revision:'0.14.1'});
         $('invite-link').value=link;$('invite-copy').disabled=false;
         $('invite-line').href=lineShareURL(link);$('invite-line').hidden=false;
         $('lobby-status').textContent='友人の参加を待っているよ。';},
@@ -854,6 +880,7 @@ $('join-start').onclick=async()=>{
   $('join-start').disabled=true;$('join-status').textContent='接続を準備中…';
   try{
     const connection=await joinRoom(id,name,{
+      relay:relaySettings,
       onStatus(value){if(attempt===session)$('join-status').textContent=value;},
       onMessage(m){if(attempt===session)handleGuestMessage(m);},
       onEnd(reason){if(attempt!==session)return;

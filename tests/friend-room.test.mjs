@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {consumeChoice,freshRoom,isRoomId,narrowAction,cleanName} from '../friend-room.js';
+import {friendInviteURL,parseRelaySettings,consumeChoice,freshRoom,isRoomId,narrowAction,cleanName} from '../friend-room.js';
 
 test('invite ids are opaque and display names are bounded',()=>{
   assert.ok(isRoomId(freshRoom()));
@@ -44,4 +44,23 @@ test('a full room can begin its first match or a rematch, but not one in progres
   assert.equal(canStartFriendMatch('finished',3,3),true);
   assert.equal(canStartFriendMatch('finished',3,2),false);
   assert.equal(canStartFriendMatch('match',3,3),false);
+});
+
+test('newly copied invites carry the current build without changing the room identifier',()=>{
+  const id='ml-'+'7'.repeat(32);
+  const url=new URL(friendInviteURL('https://example.com/mahjong/?old=1',id,{revision:'0.14.1'}));
+  assert.equal(url.searchParams.get('openExternalBrowser'),'1');
+  assert.equal(url.searchParams.get('v'),'0.14.1');
+  assert.equal(url.searchParams.has('old'),false);
+  assert.equal(new URLSearchParams(url.hash.slice(1)).get('room'),id);
+});
+
+test('manual relay settings accept TURN URIs only; no credential is added to an invite',()=>{
+  assert.equal(parseRelaySettings('','',''),null);
+  assert.deepEqual(parseRelaySettings('turn:relay.example:3478\nturns:[2001:db8::1]:443?transport=tcp',' guest ','pass123'),
+    {urls:['turn:relay.example:3478','turns:[2001:db8::1]:443?transport=tcp'],username:'guest',credential:'pass123'});
+  for(const input of ['https://example.com/','turn:example.com:65536','turn:bad@example.com','turn:example.com?x=http','turn://example.com:3478']) {
+    assert.throws(()=>parseRelaySettings(input,'user','pass'),/中継URL/);
+  }
+  assert.throws(()=>parseRelaySettings('turn:relay.example:3478','user',''),/ユーザー名/);
 });

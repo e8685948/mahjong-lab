@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.13.4"><link rel="stylesheet" href="./tile-depth.css?v=0.9.0"><link rel="stylesheet" href="./dora-glow.css?v=0.10.5"><link rel="stylesheet" href="./landscape.css?v=0.13.4"><link rel="stylesheet" href="./stats.css?v=0.11.0"><link rel="stylesheet" href="./win-result.css?v=0.12.0"><link rel="stylesheet" href="./review-analysis.css?v=0.14.0"></head>
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.14.1"><link rel="stylesheet" href="./tile-depth.css?v=0.9.0"><link rel="stylesheet" href="./dora-glow.css?v=0.10.5"><link rel="stylesheet" href="./landscape.css?v=0.13.4"><link rel="stylesheet" href="./stats.css?v=0.11.0"><link rel="stylesheet" href="./win-result.css?v=0.12.0"><link rel="stylesheet" href="./review-analysis.css?v=0.14.0"></head>
 <body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
@@ -22,10 +22,10 @@
       <label>CPUの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
       <fieldset id="cpu-setup"><legend>対戦相手（席順は毎回ランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
       <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
-    </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回約50 MB、pxrは約60 MB。選んだAIだけ読み込むよ。ログイン・APIキー不要。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button></section>
+    </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回約50 MB、pxrは約60 MB。選んだAIだけ読み込むよ。ログイン・APIキー不要。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button> <button type="button" data-relay-open>友人卓の中継設定</button></section>
     <section class="welcome friend-panel" id="friend-lobby" hidden>
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓</h1>
-      <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。</p>
+      <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。ホストはこの画面を開いたまま待っていてね。</p>
       <label for="invite-link">招待リンク</label><div class="friend-inline"><input id="invite-link" readonly placeholder="部屋を作成中…"><button type="button" id="invite-copy" disabled>リンクをコピー</button><a id="invite-line" class="friend-share-link" target="_blank" rel="noopener noreferrer" hidden>LINEで送る</a></div>
       <ul id="room-seats"></ul><p id="lobby-status" role="status"></p>
       <div class="friend-inline"><button type="button" id="room-start" class="primary" disabled>対局開始</button><button type="button" id="lobby-exit">戻る</button></div>
@@ -36,7 +36,7 @@
       <label for="join-code">招待リンク</label><input id="join-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
       <label for="join-name">卓での表示名</label><input id="join-name" maxlength="16" placeholder="友人" autocomplete="off">
       <div class="friend-inline"><button type="button" class="primary" id="join-start">参加する</button><button type="button" id="join-exit">戻る</button></div>
-      <p id="join-status" role="status"></p>
+      <p id="join-status" role="status"></p><button type="button" data-relay-open>別回線でつながらないときの中継設定</button>
     </section>
     <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p>
     <div id="auto-controls" class="auto-controls" role="group" aria-label="対局中の操作設定" hidden>
@@ -86,6 +86,17 @@
   <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a> · <a href="https://github.com/kobalab/majiang-ai">電脳麻将 AI</a>（<a href="./licenses/majiang-ai.MIT.txt">MIT</a>） · <a href="./licenses/pxr-notice.html">pxr by Shintaro Minami（非商用）</a> · <a href="./licenses/peerjs.MIT.txt">PeerJS（友人卓）</a></div></footer>
 </main></div>
 <dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p id="quit-desc">ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
+<dialog id="relay-dialog" aria-labelledby="relay-title"><form method="dialog" id="relay-form">
+  <h2 id="relay-title">友人卓の中継設定</h2>
+  <p class="micro">別の回線で直接つながらないとき、利用中のTURN中継サービスの接続情報を入れてね。このページにだけ保持し、招待リンクや対局記録には入れないよ。</p>
+  <div class="relay-fields">
+    <label>中継URL<textarea id="relay-url" rows="2" placeholder="turns:サーバー名:443?transport=tcp" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
+    <label>ユーザー名<input id="relay-user" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>パスワード<input id="relay-password" type="password" autocomplete="off"></label>
+  </div>
+  <p id="relay-status" class="micro" role="status"></p>
+  <div class="quit-actions"><button type="submit" value="close">閉じる</button><button type="button" id="relay-clear">設定を解除</button><button type="submit" value="use" class="primary">このページで使う</button></div>
+</form></dialog>
 <dialog id="win-dialog" aria-labelledby="win-title">
   <div class="win-card">
     <header class="win-header"><p class="eyebrow" id="win-round"></p><h2 id="win-title"></h2></header>
@@ -99,4 +110,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.14.0"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.14.1"></script></body></html>

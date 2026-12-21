@@ -357,3 +357,14 @@ button.brand:hover b{color:var(--gold)}
 [data-layout=stacked] .table .river-cell .reach {
   transform:translate(-50%,-50%) rotate(90deg) scale(.76);
 }
+
+#relay-dialog {
+  width:min(calc(100dvw - 26px),420px);max-height:calc(100dvh - 26px);
+  overflow:auto;padding:16px;border:1px solid #587278;border-radius:13px;background:#16292d;color:var(--text);
+}
+#relay-dialog::backdrop{background:#07131bb8}
+#relay-dialog p{margin:.45rem 0}
+.relay-fields{display:grid;gap:7px;margin:.65rem 0}
+.relay-fields label{display:grid;gap:2px;font-size:.77rem;color:var(--muted)}
+.relay-fields :is(input,textarea){width:100%;font:inherit;font-size:1rem;background:#0e2026;color:var(--text);border:1px solid #4b6268;border-radius:6px;padding:6px;resize:vertical}
+#relay-status{color:var(--gold)}
