@@ -1,4 +1,4 @@
-import { openMikiri } from './mikiri-runtime.js';
+import { openMikiri } from './mikiri-runtime.js?v=0.21.0';
 const modelFile='riichi-4p-2612.safetensors';
 const remote='https://raw.githubusercontent.com/ryubosteri-art/mahjong-practice/7fcb2f2d94f250d86bed83b4c7c9544f732c8877/models/'+modelFile;
 const mirror='https://ryubosteri-art.github.io/mahjong-practice/models/'+modelFile;
@@ -42,7 +42,8 @@ self.onmessage=async ({data:m})=>{
         engine=await openMikiri(wasm,model);
       }
       sessions.forEach(s=>s.close());
-      sessions=[0,1,2,3].map(seat=>engine.session(seat,m.eastOnly));
+      sessions=[];
+      for(let seat=0;seat<4;seat++)sessions.push(engine.session(seat,m.eastOnly,m.bots?.[seat]));
     }
     if(m.op==='feed') data=sessions[m.seat].feed(m.events);
     self.postMessage({id:m.id,data});

@@ -114,7 +114,7 @@ export function friendDiagnostic(stage,conn,error){
 }
 const missingDelays=[600,1100,1800,2500,3800,4800];
 
-export async function hostRoom(seats,{trainingAI='off',onReady,onAvailability,onChange,onEnd,relay}={}){
+export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,onAvailability,onChange,onEnd,relay}={}){
   const id=freshRoom(), peer=await peerInstance(id,relay), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
   let closed=false, phase='lobby', count=0, series=0, resultGate=null,limit=null;
@@ -145,7 +145,7 @@ export async function hostRoom(seats,{trainingAI='off',onReady,onAvailability,on
   const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
   const announce=()=>{
     const list=roster();
-    for(const m of members.values())send(m.conn,'roster',{list,trainingAI});
+    for(const m of members.values())send(m.conn,'roster',{list,trainingAI,assistantBot});
     onChange?.(list);
   };
   function close(reason='ホストが友人卓を閉じたよ。'){

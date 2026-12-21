@@ -127,3 +127,6 @@
   }
   #setup-options:has(#friend-assist-options:not([hidden])) #decision-limit{width:100%}
 }
+#miai-guide{grid-column:1/-1;width:100%;color:#c2dbd3;font-size:13px}
+#miai-guide summary{cursor:pointer;color:#98e4c6;padding:7px 0}
+#miai-guide p,#review-type-note{line-height:1.7;margin:2px 0 6px}

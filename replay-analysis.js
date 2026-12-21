@@ -103,7 +103,7 @@ export function projectReplay(entry){
 }
 
 function miaiReplay(){
-  const worker=new Worker(new URL('./miai-worker.js',import.meta.url),{type:'module'});
+  const worker=new Worker(new URL('./miai-worker.js?v=0.21.0',import.meta.url),{type:'module'});
   let current, count=0, closed;
   const close=(reason=Error('Miaiの再分析を終了したよ。'))=>{
     if(closed)return;
@@ -121,11 +121,11 @@ function miaiReplay(){
     const id=++count,timer=setTimeout(()=>close(Error('Miaiの応答が時間内になかったよ。')),ms);
     current={id,resolve,reject,timer};worker.postMessage({id,...q});
   });
-  return {init:eastOnly=>request({op:'init',eastOnly},140000),feed:events=>request({op:'feed',seat:0,events},25000),close};
+  return {init:(eastOnly,bot)=>request({op:'init',eastOnly,bots:[bot]},140000),feed:events=>request({op:'feed',seat:0,events},25000),close};
 }
 const breathe=()=>new Promise(resolve=>setTimeout(resolve,0));
 
-export async function analyzeReplay(entry,engine,{signal,onProgress}={}){
+export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B'}={}){
   const id=assistantId(engine), out=new Map();
   if(id==='off')return out;
   const {plan,matched,total,eastOnly}=projectReplay(entry);
@@ -137,7 +137,7 @@ export async function analyzeReplay(entry,engine,{signal,onProgress}={}){
   signal?.addEventListener('abort',abort,{once:true});
   try{
     progress('loading');
-    if(id==='miai'){model=miaiReplay();await model.init(eastOnly);}
+    if(id==='miai'){model=miaiReplay();await model.init(eastOnly,bot);}
     else if(id==='pxr'){model=openPxr();await model.init();}
     else if(id==='denno')denno=new DennoPlayer();
     check();progress('analysis');

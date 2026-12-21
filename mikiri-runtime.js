@@ -1,3 +1,4 @@
+import { miaiType } from './miai-types.js?v=0.21.0';
 // Browser adapter for the MIT-licensed Mikiri WASI build. No browser globals required.
 export async function openMikiri(wasm, weights) {
   let api;
@@ -26,8 +27,8 @@ export async function openMikiri(wasm, weights) {
   const str=(s,fn)=>withBytes(encoder.encode(s+'\x00'),fn);
   const model=withBytes(new Uint8Array(weights),p=>api.mikiri_model_load_bytes(p,weights.byteLength));
   if(!model) throw Error('モデルを読めません: '+error());
-  return { session(seat, eastOnly=true) {
-    const id=str('B',p=>api.mikiri_session_create_v2(model,seat,eastOnly?1:0,p,8));
+  return { session(seat, eastOnly=true, bot='B') {
+    const id=str(miaiType(bot),p=>api.mikiri_session_create_v2(model,seat,eastOnly?1:0,p,8));
     if(!id) throw Error('Miai session: '+error());
     return {
       feed(events) { return str(JSON.stringify(events),p=>{
