@@ -81,11 +81,17 @@
 [data-layout=wide][data-screen=table] #live {
   --usable-w:calc(var(--wide-w) - var(--safe-left) - var(--safe-right));
   --play-h:max(250px,calc(var(--wide-h) - 44px - var(--safe-top) - var(--safe-bottom)));
-  --hand-face:clamp(18px,min(calc(var(--usable-w) * .050),calc(var(--wide-h) * .121)),72px);
-  --hand-base:calc(var(--hand-face) * 4 / 3 + 7px);
+  --hand-face:clamp(18px,min(calc(var(--usable-w) * .045),calc(var(--wide-h) * .108)),65px);
+  --chart-rise:clamp(15px,calc(var(--wide-h) * .05),24px);
+  --chart-fall:clamp(8px,calc(var(--wide-h) * .027),15px);
+  --chart-reserve:0px;
+  --hand-base:calc(var(--hand-face) * 4 / 3 + 7px + var(--chart-reserve));
   --plane-size:min(max(162px,calc(var(--play-h) - var(--hand-base) + 4px)),calc(var(--usable-w) - 76px),635px);
   --seat-outset:max(0px,calc((var(--usable-w) - var(--plane-size)) * .36 - 10px));
   position:relative;display:block;
+}
+[data-layout=wide][data-screen=table] #live[data-hints-enabled] {
+  --chart-reserve:calc(var(--chart-fall) + 5px);
 }
 [data-layout=wide][data-screen=table] #live .board {
   position:relative;width:100%;height:var(--play-h);padding:0;overflow:hidden;
@@ -101,7 +107,7 @@
   content:"";position:absolute;inset:8% 10% 5%;border:1px solid #16294180;
   border-radius:12px;box-shadow:0 0 0 1px #7291b125;pointer-events:none;
 }
-[data-layout=wide][data-screen=table] #live .table {
+[data-layout=wide][data-screen=table] #live #board .table {
   width:var(--plane-size);overflow:visible;margin:0;background:none;border-color:transparent;box-shadow:none;
 }
 [data-layout=wide][data-screen=table] #live .table::before {display:none}
@@ -111,11 +117,11 @@
 [data-layout=wide][data-tilt=on][data-screen=table] #live .stage::before {
   transform:perspective(800px) rotateX(24deg) scaleX(.99);
 }
-[data-layout=wide][data-tilt=on][data-screen=table] #live .table {
+[data-layout=wide][data-tilt=on][data-screen=table] #live #board .table {
   transform:perspective(1450px) rotateX(22deg);
 }
 [data-layout=wide][data-screen=table] #board .opponent-rack .tile {
-  width:4.7cqw;max-width:29px;
+  width:5.55cqw;max-width:32px;
 }
 [data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .opponent-rack {
   top:calc(93.5% + var(--seat-outset));
@@ -143,6 +149,12 @@
 [data-layout=wide][data-screen=table] #board .own .hand .tile {
   flex:0 0 auto;width:var(--hand-face);border-radius:4px;
 }
+[data-layout=wide][data-screen=table] #board .own .hand.hand-with-charts {
+  --lift:var(--chart-rise);--drop:var(--chart-fall);
+}
+[data-layout=wide][data-screen=table] #board .hand-chart-slot {width:var(--hand-face);flex:0 0 auto}
+[data-layout=wide][data-screen=table] #board .own .hand-chart-slot .tile {width:100%;margin:0}
+[data-layout=wide][data-screen=table] #board .graph-legend {display:none}
 [data-layout=wide][data-screen=table] #board .own .hand .drawn {margin-left:clamp(4px,1vw,12px)}
 [data-layout=wide][data-screen=table] .own .auto-controls {
   position:absolute;right:7px;bottom:100%;margin:0 0 4px;gap:3px;
@@ -154,6 +166,9 @@
 [data-layout=wide][data-screen=table] #live .controls {
   position:absolute;z-index:4;left:9px;right:194px;bottom:calc(var(--hand-base) + 4px);
   margin:0;padding:0;background:none;border:0;max-height:none;overflow:visible;pointer-events:none;font-size:.8rem;
+}
+[data-layout=wide][data-screen=table] #live:has(.has-hand-charts) .controls {
+  bottom:calc(var(--hand-base) + var(--chart-rise));
 }
 [data-layout=wide][data-screen=table] #live .controls #turn-text[data-quiet] {display:none}
 [data-layout=wide][data-screen=table] #live .controls #actions {margin:2px 0;gap:4px}
@@ -167,6 +182,7 @@
 }
 [data-layout=wide][data-screen=table] #live .round-info {
   position:absolute;z-index:3;top:7px;left:8px;min-height:22px;padding:3px 6px;margin:0;
+  display:grid;grid-template-columns:max-content;gap:2px;line-height:1.2;
 }
 [data-layout=wide][data-screen=table] .round-info .tile {width:16px}
 

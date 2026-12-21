@@ -7,8 +7,22 @@ export function cpuSeatLabel(cpu,seat){
   return id==='miai'&&Number.isInteger(seat)&&seat>=1&&seat<=3?'Miai '+seat:cpuLabel(id);
 }
 export const afterRiichi=snapshot=>Boolean(snapshot?.seats?.[0]?.riichi);
-export function showDiscardHints(snapshot,{enabled=true,friends=false,pending=true,tableOnly=false}={}){
-  return Boolean(snapshot&&enabled&&!friends&&pending&&!tableOnly&&!afterRiichi(snapshot));
+export function showDiscardHints(snapshot,{enabled=true,friends=false,pending=true}={}){
+  return Boolean(snapshot&&enabled&&!friends&&pending&&!afterRiichi(snapshot));
+}
+// Room slots stay attached to their connections; player IDs are redrawn per game.
+export function seatOpponents(types,random=Math.random){
+  const order=types.map((type,i)=>({type,slot:i+1}));
+  for(let i=order.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [order[i],order[j]]=[order[j],order[i]];
+  }
+  return order;
+}
+export function resultsByRoomSlot(seating,{defen,rank}){
+  const scores=[defen[0]],ranks=[rank[0]];
+  seating.forEach(({slot},i)=>{scores[slot]=defen[i+1];ranks[slot]=rank[i+1];});
+  return {defen:scores,rank:ranks};
 }
 const isTsumogiri=a=>a.kind==='dahai'&&a.p?.endsWith('_');
 

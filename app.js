@@ -5,7 +5,7 @@ import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.8.0';
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.7.0';
-import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints } from './play-options.js?v=0.10.6';
+import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.10.8';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { displayProbability } from './recommendation.js';
@@ -237,7 +237,9 @@ function liveRender(s){
   const locked=afterRiichi(pending?.snapshot||s);
   const analysis=document.documentElement.dataset.screen==='analysis';
   const tableOnly=document.documentElement.dataset.screen==='table';
-  const showHints=showDiscardHints(s,{enabled:$('live-hints').checked,friends:playingFriends,pending:Boolean(pending),tableOnly});
+  const hintsEnabled=$('live-hints').checked&&!playingFriends;
+  const showHints=showDiscardHints(s,{enabled:hintsEnabled,pending:Boolean(pending)});
+  $('live').toggleAttribute('data-hints-enabled',hintsEnabled);
   const opts=humanOptions(pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
@@ -260,8 +262,8 @@ function liveRender(s){
     ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
     :active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
-  $('live-advice').hidden=!showHints;
-  if(showHints)advice($('live-advice'),candidates,s);
+  $('live-advice').hidden=!showHints||tableOnly;
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -484,7 +486,6 @@ function rpc(data){
     requests.set(id,{resolve,reject,timer});worker.postMessage({id,...data});
   });
 }
-const positions={1:'下家',2:'対面',3:'上家'};
 function setupChoice(){
   return {format:$('match-format').value,rule:$('match-rule').value,
     cpus:cpuInputs.map(x=>cpuType(x.value)),speed:cpuSpeed($('cpu-speed').value)};
@@ -499,7 +500,7 @@ function setPrivateMode(active){
   $('live-reveal').checked=!active&&$('setup-reveal').checked;refreshTopOptions();
 }
 function lobbyStatus(list){
-  $('room-seats').replaceChildren(...list.map(({seat,name})=>create('li','',positions[seat]+'：'+(name||'参加待ち'))));
+  $('room-seats').replaceChildren(...list.map(({name},i)=>create('li','','友人 '+(i+1)+'：'+(name||'参加待ち'))));
   const missing=!list.length||list.some(x=>!x.name),busy=$('room-start').dataset.busy==='1';
   $('room-start').disabled=busy||missing;
   const next=$('next-room-match');
@@ -612,15 +613,15 @@ $('start').onclick=()=>{
   if(config.cpus.includes('friend'))void showHost(config);else void startMatch(config);
 };
 class FriendSeat extends Seat {
-  constructor(i,room){
-    super(i,{feed:()=>null},{},'friend');this.room=room;
+  constructor(i,room,slot){
+    super(i,{feed:()=>null},{},'friend');this.room=room;this.slot=slot;
     const show=event=>{
       const view=snapshot(this);
       if(view&&event?.hule){
         const h=event.hule, id=this.model.player_id[h.l];
         view.resultMessage=(id===i?'あなた':id===0?'ホスト':friendNames[id]||cpuSeatLabel(current?.cpus?.[id-1],id))+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
       }else if(view&&event?.pingju)view.resultMessage=event.pingju.name||'流局';
-      this.room.state(i,view);
+      this.room.state(this.slot,view);
     };
     this.view={kaiju(){},redraw:()=>show(),update:show,summary(){}};
   }
@@ -628,11 +629,11 @@ class FriendSeat extends Seat {
     if(!legal.length){this._callback({});return;}
     const view=snapshot(this),options=humanOptions(legal,{},afterRiichi(view));
     if(!options.length){this._callback({});return;}
-    this.room.ask(this.seat,view,options,this._callback);
+    this.room.ask(this.slot,view,options,this._callback);
   }
 }
 async function startMatch(config,host=null){
-  const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),cpus=config.cpus.slice(),speed=cpuSpeed(config.speed);
+  const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed);
   if(host&&$('room-start').dataset.busy==='1')return;
   const out=host?($('live').hidden?$('lobby-status'):$('match-message')):$('start-status');
   if(host){
@@ -640,6 +641,7 @@ async function startMatch(config,host=null){
     $('room-start').dataset.busy='1';lobbyStatus(host.roster());out.textContent='友人卓を準備中…';
   }
   disableSetup(true);
+  const seating=seatOpponents(config.cpus), cpus=seating.map(x=>x.type);
   let loading='Miai';
   try {
     if(!host||cpus.includes('miai')){
@@ -657,7 +659,8 @@ async function startMatch(config,host=null){
       loading='友人卓';
       const series=host.begin({format:f.id,rule:preset});
       if(!series)throw Error('まだ友人席がそろっていないよ。');
-      friendNames=series.names;friendRound=series.number;
+      friendNames=Object.fromEntries(seating.flatMap(({slot},i)=>series.names[slot]?[[i+1,series.names[slot]]]:[]));
+      friendRound=series.number;
     }
   }catch(e){
     if(s!==session)return;
@@ -697,7 +700,7 @@ async function startMatch(config,host=null){
     if(worker&&((seat===0&&!host)||cpus[seat-1]==='miai'))return rpc({op:'feed',seat,events});
     return Promise.resolve(null);
   }};
-  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai'));
+  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai'));
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;handOrder=[];if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
@@ -716,7 +719,7 @@ async function startMatch(config,host=null){
     current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
     // A network table never persists the host's omniscient log.
     if(!host)current.paipu=paipu;
-    host?.finish(paipu);
+    host?.finish(resultsByRoomSlot(seating,paipu));
     closePxr();persist();game=null;endScreen(paipu.rank[0],paipu.defen[0]);
   },rules,'Mahjong Lab · '+f.label);
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});

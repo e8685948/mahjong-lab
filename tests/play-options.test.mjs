@@ -85,14 +85,33 @@ test('only Miai gets its stable numbered seat label',async()=>{
   assert.equal(cpuSeatLabel('pxr',2),'pxr');
 });
 
-test('discard tips disappear after your own riichi or in the landscape table view',async()=>{
+test('discard tips are available before riichi and disabled after it, between turns, or in friend rooms',async()=>{
   const {showDiscardHints}=await import('../play-options.js');
   const pre={seats:[{riichi:false},{riichi:true}]};
   const post={seats:[{riichi:true},{riichi:false}]};
   assert.equal(showDiscardHints(pre),true);
   assert.equal(showDiscardHints(post),false);
-  assert.equal(showDiscardHints(pre,{tableOnly:true}),false);
   assert.equal(showDiscardHints(pre,{friends:true}),false);
   assert.equal(showDiscardHints(pre,{pending:false}),false);
   assert.equal(showDiscardHints(pre,{enabled:false}),false);
+});
+
+
+test('every seating permutation preserves participants, and friend results follow stable room slots',async()=>{
+  const {seatOpponents,resultsByRoomSlot}=await import('../play-options.js');
+  const types=['friend','miai','friend'], seen=new Set();
+  for(const first of [.1,.5,.9])for(const second of [.1,.9]){
+    const values=[first,second];
+    const order=seatOpponents(types,()=>values.shift());
+    seen.add(order.map(x=>x.slot).join(''));
+    assert.deepEqual(order.map(x=>x.slot).sort(),[1,2,3]);
+    const finish=resultsByRoomSlot(order,{defen:[34000,27000,24000,15000],rank:[1,2,3,4]});
+    order.forEach(({type,slot},i)=>{
+      assert.equal(type,types[slot-1]);
+      assert.equal(finish.defen[slot],[27000,24000,15000][i]);
+      assert.equal(finish.rank[slot],i+2);
+    });
+  }
+  assert.equal(seen.size,6);
+  assert.deepEqual(types,['friend','miai','friend']);
 });
