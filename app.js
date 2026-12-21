@@ -6,7 +6,8 @@ import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleL
 import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js?v=0.9.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
-import { recommendedDiscard, displayProbability } from './recommendation.js';
+import { displayProbability } from './recommendation.js';
+import { chartForHand, discardPolicy } from './hand-charts.js';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
@@ -17,22 +18,46 @@ let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames=
 try{const a=JSON.parse(localStorage.getItem(LS)||'[]');if(Array.isArray(a))library=a.filter(x=>x?.id&&Array.isArray(x.moments));}catch{}
 const status=s=>{$('status').textContent=s;};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
-function tile(p, {cls='',click=null,hint=null}={}){
+function tile(p, {cls='',click=null,mark=null,annotation=''}={}){
   const el=create(click?'button':'span','tile '+cls);if(!safeP(p)){el.textContent='?';return el;}
   const src=p[0]==='z'?honors[+p[1]-1]:({m:'Man',p:'Pin',s:'Sou'}[p[0]]+classOf(p)+(p[1]==='0'?'-Dora':''));
   const img=create('img');img.src='assets/tiles/'+src+'.svg';img.alt=tileName(p);img.draggable=false;el.append(img);
   const label=tileName(p)+(p.includes('_')?' ツモ切り':'');
   if(click){el.type='button';el.setAttribute('aria-label',label);el.onclick=click;}
-  if(hint){
-    const name=hint.riichi?'Miai 推奨立直打牌':'Miai 推奨打牌';
-    const description=name+' '+displayProbability(hint.prob);
-    const arrow=create('span','hint-arrow');arrow.setAttribute('aria-hidden','true');el.append(arrow);
-    el.classList.add('recommended');if(hint.riichi)el.classList.add('recommended-riichi');
-    el.title=description;
-    if(click)el.setAttribute('aria-label',label+'、'+description);
-    else img.alt=label+'、'+description;
+  if(mark){
+    el.classList.add('recommended');
+    if(mark.riichi)el.classList.add('recommended-riichi');
+  }
+  if(annotation){
+    if(click)el.setAttribute('aria-label',label+'、'+annotation);
+    else img.alt=label+'、'+annotation;
   }
   return el;
+}
+function chartTile(p,el,analysis,drawn){
+  const slot=create('span','hand-chart-slot'+(drawn?' chart-drawn':''));
+  slot.dataset.tile=p;
+  const top=create('span','policy-track');top.setAttribute('aria-hidden','true');
+  if(analysis?.policy?.prob>0){
+    const bar=create('i','policy-bar');
+    bar.style.setProperty('--score',(analysis.policy.prob*100)+'%');top.append(bar);
+  }
+  const bottom=create('span','opponent-tracks');bottom.setAttribute('aria-hidden','true');
+  for(const d of analysis?.danger??[]){
+    const channel=create('i','risk-track risk-'+d.color);
+    channel.dataset.opponent=d.label;
+    const bar=create('i','risk-bar');
+    bar.style.setProperty('--score',(d.score*100)+'%');channel.append(bar);bottom.append(channel);
+  }
+  slot.append(top,el,bottom);return slot;
+}
+function graphLegend(){
+  const info=create('div','graph-legend');
+  const top=create('span','graph-key policy-key','上：Miai推奨度');
+  const order=create('span','graph-order');
+  order.append(create('span','','下：放銃危険度（目安）'),create('span','graph-key risk-left','上家'),
+    create('span','graph-key risk-middle','対面'),create('span','graph-key risk-right','下家'));
+  info.append(top,order);return info;
 }
 function tileBack(cls=''){
   const back=create('span','tile tile-back '+cls);
@@ -98,18 +123,23 @@ function board(el,s,opts=[],display={}){
   info.append(create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
   paintRacks(table,s,display.show,display.view);
   const own=create('div','own');
-  const hand=create('div','hand');hand.setAttribute('aria-label','自分の手牌');
-  let placed=false;
+  const graph=display.graph,hand=create('div','hand'+(graph?' hand-with-charts':''));
+  hand.setAttribute('aria-label','自分の手牌');
+  if(graph)root.classList.add('has-hand-charts');
   function addOwnTile(p,cls=''){
-    const a=opts.find(x=>x.p===p), marked=!placed&&display.hint?.tile===p;
-    hand.append(tile(p,{cls,click:a?()=>choose(a):null,hint:marked?display.hint:null}));
-    if(marked)placed=true;
+    const a=opts.find(x=>x.p===p), analysis=graph?.tiles.get(p);
+    const mark=graph?.best?.tile===p?graph.best:null;
+    const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):'',
+      ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
+    const face=tile(p,{cls:graph?'':cls,click:a?()=>choose(a):null,mark,annotation});
+    hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
   }
   for(const p of s.hand.tiles)addOwnTile(p);
   if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn');
   const hadAutoFocus=display.controls?.contains(document.activeElement)?document.activeElement:null;
   if(display.controls){display.controls.hidden=false;own.append(display.controls);}
   own.append(hand);
+  if(graph)own.append(graphLegend());
   const stage=create('div','stage');stage.append(table);
   root.append(info,stage,own);el.replaceChildren(root);
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
@@ -160,8 +190,10 @@ function advice(el,list,snapshot){
   }
   for(const a of visible){
     const row=create('div','candidate'),bar=create('div','prob'),fill=create('i');
-    const pct=Math.min(100,Math.max(0,a.prob*100));fill.style.width=pct+'%';bar.append(fill);
-    row.append(create('span','',a.label),create('strong','',pct<.1?'＜0.1%':pct.toFixed(1)+'%'),bar);el.append(row);
+    const prob=Math.min(1,Math.max(0,a.prob));
+    fill.style.width=(prob*100)+'%';bar.append(fill);
+    bar.setAttribute('role','img');bar.setAttribute('aria-label','Miai推奨度 '+displayProbability(prob));
+    row.append(create('span','',a.label),bar);el.append(row);
   }
   if(breakdown.length){
     const efficiency=create('section','discard-efficiency');
@@ -185,8 +217,9 @@ function liveRender(s){
   const opts=humanOptions(pending?.legal||[],auto), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
-  const hint=!playingFriends&&$('live-hints').checked?recommendedDiscard(candidates,{riichiOnly:riichi}):null;
-  board($('board'),s,active,{...liveRackOptions(),hint,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
+  const graph=s&&active.length&&!playingFriends&&$('live-hints').checked
+    ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
+  board($('board'),s,active,{...liveRackOptions(),graph,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
@@ -223,7 +256,8 @@ function study(){
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends));
   $('review-hand-view').disabled=!show;
-  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,hint:recommendedDiscard(frame.advice)});
+  const graph=!entry.friends&&frame.snapshot&&discardPolicy(frame.advice).size?chartForHand(frame.snapshot,frame.advice):null;
+  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,graph});
   if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓ではMiaiのアドバイスは記録しないよ。'));
   else advice($('review-advice'),frame.advice,frame.snapshot);
 }

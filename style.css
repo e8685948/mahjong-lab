@@ -218,3 +218,36 @@ button.brand:hover b{color:var(--gold)}
   [data-layout=wide] #view-options:not([hidden])~#study-page #review-board .table{width:min(100%,410px,max(117px,calc(100dvh - 258px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}
   [data-layout=wide] .top-view-options{padding:2px 6px;margin-bottom:3px}
 }
+
+/* The bands never overlap the hit target: each chart sits in its own grid row. */
+.own .hand.hand-with-charts{--lift:clamp(20px,5.8vw,34px);--drop:clamp(12px,3vw,21px);padding-top:1px;align-items:stretch;isolation:isolate}
+.hand-chart-slot{display:grid;grid-template-rows:var(--lift) auto var(--drop);justify-items:stretch;
+  min-width:0;width:clamp(22px,6.25vw,43px);flex:0 1 auto;gap:0;position:relative}
+.own .hand .hand-chart-slot .tile{width:100%;padding:0;margin:0;justify-self:center}
+.hand-chart-slot.chart-drawn{margin-left:clamp(3px,1.2vw,8px)}
+.own .hand .hand-chart-slot button:not(:disabled):hover{transform:none;border-color:#cbab66}
+.policy-track{position:relative;width:100%;height:100%;pointer-events:none}
+.policy-bar{display:block;position:absolute;bottom:0;left:30%;width:40%;height:var(--score);
+  border-radius:2px 2px 0 0;background:linear-gradient(#e5a1ff,#9b57e2)}
+.opponent-tracks{height:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;padding:1px 1px 0;pointer-events:none}
+.risk-left{--danger-color:#58ccff}.risk-middle{--danger-color:#f681ad}.risk-right{--danger-color:#ffbc66}
+.risk-track{display:block;position:relative;height:100%;border-radius:0 0 1px 1px;background:color-mix(in srgb,var(--danger-color) 11%,transparent)}
+.risk-bar{display:block;position:absolute;inset:0 0 auto;height:var(--score);border-radius:0 0 1px 1px;background:var(--danger-color)}
+.graph-legend{display:flex;justify-content:center;flex-wrap:wrap;align-items:center;gap:2px 11px;color:#deebf7;font-size:clamp(.60rem,2.1vw,.72rem);line-height:1.2;padding:4px 1px 1px}
+.graph-order{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.graph-key{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.graph-key::before{content:"";display:inline-block;width:7px;height:6px;background:var(--danger-color,#bf83f4);border-radius:1px}
+.candidate{grid-template-columns:minmax(0,1fr) minmax(30px,35%) auto;align-items:center}
+.candidate .prob{grid-column:2/-1}
+@media(orientation:landscape) and (max-height:600px){
+  [data-layout=wide] .own .hand.hand-with-charts{--lift:clamp(18px,6dvh,27px);--drop:clamp(10px,3.5dvh,14px);padding-top:1px}
+  [data-layout=wide] .hand-chart-slot{width:clamp(18px,3.55vw,30px)}
+  [data-layout=wide] #live .board.has-hand-charts .table,
+  [data-layout=wide] #view-options:not([hidden])~#play-page #live .board.has-hand-charts .table{
+    width:min(100%,440px,max(104px,calc(100dvh - 270px - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+  }
+  [data-layout=wide] #review-board .board.has-hand-charts .table,
+  [data-layout=wide] #view-options:not([hidden])~#study-page #review-board .board.has-hand-charts .table{
+    width:min(100%,410px,max(101px,calc(100dvh - 288px - env(safe-area-inset-top) - env(safe-area-inset-bottom))));
+  }
+}
