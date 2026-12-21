@@ -222,3 +222,13 @@
 [data-layout=wide][data-screen=analysis] #live .hand-chart-slot{
   width:clamp(17px,calc(var(--wide-w) * .047),38px);
 }
+"
+[data-layout=wide][data-screen=table] #actions .has-call-prob{
+  display:inline-flex;align-items:center;justify-content:center;gap:3px 5px;flex-wrap:wrap;
+  text-align:center;
+}
+[data-layout=wide][data-screen=table] #actions .call-prob{
+  color:#e0b5ff;background:#332248;border:1px solid #7963a0;border-radius:4px;
+  padding:0 .28em;font-size:.77em;font-weight:750;line-height:1.4;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}

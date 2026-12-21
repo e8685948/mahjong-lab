@@ -342,3 +342,18 @@ button.brand:hover b{color:var(--gold)}
   clip-path:polygon(0 0,100% 0,50% 100%);background:#9affdb}
 .pick-key{--danger-color:#9affdb}
 .candidate.deterministic{grid-template-columns:minmax(0,1fr) auto}
+
+/* The stacked board keeps its six columns and a fixed size all hand long. */
+[data-layout=stacked] .table .river {
+  --river-tile-width:3.6cqw;--river-tile-height:3.4cqw;--river-gap:.30cqw;
+  top:69.2%;
+}
+[data-layout=stacked] .table .river-cell {position:relative}
+[data-layout=stacked] .table .river-cell .tile {
+  position:absolute;left:50%;top:50%;margin:0;
+  width:var(--river-tile-width);height:var(--river-tile-height);
+  transform:translate(-50%,-50%);
+}
+[data-layout=stacked] .table .river-cell .reach {
+  transform:translate(-50%,-50%) rotate(90deg) scale(.76);
+}

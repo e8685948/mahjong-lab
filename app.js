@@ -11,7 +11,7 @@ import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands
 import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.13.1';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
-import { displayProbability } from './recommendation.js';
+import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.13.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
@@ -359,8 +359,15 @@ function liveRender(s){
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
   board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
+  const meldOdds=tableOnly&&showHints&&reportsProbabilities(assistant)?meldProbabilities(opts,candidates):null;
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
+    if(meldOdds?.has(a.key)){
+      const label=displayProbability(meldOdds.get(a.key));
+      b.classList.add('has-call-prob');
+      b.append(create('span','call-prob',label));
+      b.setAttribute('aria-label',a.label+'、'+assistantLabel(assistant)+'推奨度 '+label);
+    }
     b.type='button';b.onclick=()=>choose(a);actions.append(b);
   }
   reachControl.hidden=!r.length;
