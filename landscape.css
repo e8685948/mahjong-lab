@@ -135,7 +135,7 @@
   right:calc(3% - var(--seat-outset));
 }
 [data-layout=wide][data-screen=table] #board .table-seat-0 .seathead {top:93%}
-[data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {top:93%}
+[data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {top:95%}
 [data-layout=wide][data-screen=table] #board .table-seat-2 .seathead {top:81%}
 [data-layout=wide][data-screen=table] #board .own {
   position:absolute;z-index:2;bottom:3px;inset-inline:3px;width:auto;padding:0;margin:0;

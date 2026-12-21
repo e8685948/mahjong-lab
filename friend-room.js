@@ -1,3 +1,4 @@
+import { reactionsAfterRon } from './play-options.js?v=0.13.1';
 import { publicWinResult } from './win-result.js?v=0.12.0';
 const VERSION=1;
 const ROOM=/^ml-[a-f0-9]{32}$/;
@@ -143,8 +144,24 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
     ask(seat,view,legal,reply){
       if(closed||phase!=='match'){reply({});return;}
       const token=++count;
-      pending.set(seat,{token,legal,reply});
+      pending.set(seat,{token,legal,reply,view});
       if(!send(members.get(seat)?.conn,'state',{view,turn:token,legal:legal.map(narrowAction)}))
+        fail('友人に手番を送れなかったため、対局を終了したよ。');
+    },
+    prioritizeRon(seat,priority){
+      const p=pending.get(seat);
+      if(!p||closed||phase!=='match')return;
+      const legal=reactionsAfterRon(p.legal,priority);
+      if(legal===p.legal||legal.length===p.legal.length)return;
+      if(!legal.some(a=>a.kind==='hora')){
+        pending.delete(seat);
+        send(members.get(seat)?.conn,'state',{view:p.view});
+        p.reply({});return;
+      }
+      // Use a new token; a call sent from the superseded menu cannot take effect.
+      const token=++count;
+      pending.set(seat,{...p,legal,token});
+      if(!send(members.get(seat)?.conn,'state',{view:p.view,turn:token,legal:legal.map(narrowAction)}))
         fail('友人に手番を送れなかったため、対局を終了したよ。');
     },
     showWin(raw,viewers){

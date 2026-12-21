@@ -36,6 +36,11 @@ export function humanOptions(legal, options, locked=false) {
   if(locked)return legal.filter(a=>a.kind==='hora'||a.kind==='pass'||isTsumogiri(a));
   return normalizeCallSwitch(options)?legal.filter(a=>!['chi','pon','daiminkan'].includes(a.kind)):legal;
 }
+export function reactionsAfterRon(legal,priority){
+  if(priority==null||!legal.some(a=>['chi','pon','daiminkan','hora'].includes(a.kind))||
+    legal.some(a=>!['chi','pon','daiminkan','hora','pass'].includes(a.kind)))return legal;
+  return legal.filter(a=>a.kind==='pass'||priority&&a.kind==='hora');
+}
 export function automaticAction(legal,{win=false,tsumogiri=false,locked=false}={}) {
   const winAction=legal.find(a=>a.kind==='hora');
   if(winAction)return win?winAction:null;

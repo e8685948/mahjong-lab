@@ -130,9 +130,36 @@ module.exports = class Game {
     reply(id, reply) {
         this._reply[id] = reply || {};
         if (this._sync) return;
+        if (reply?.hule && this.onRonClaim && this._reactionWindow()
+            && this._model.player_id.indexOf(id) !== this._model.lunban
+            && this.allow_hule(this._model.player_id.indexOf(id))) this.onRonClaim();
         if (this._reply.filter(x=>x).length < 4) return;
         if (! this._timeout_id)
                 this._timeout_id = setTimeout(()=>this.next(), 0);
+    }
+
+    _reactionWindow() {
+        return this._status === 'dapai'
+            || (this._status === 'gang' && this._gang && ! /^[mpsz]\d{4}$/.test(this._gang));
+    }
+
+    // null: no verified competing Ron; false: pass; true: keep own Ron/pass.
+    // This cannot settle a hand or create a claim. reply_dapai/reply_gang still
+    // adjudicate the actual replies, including head-bump and triple Ron.
+    ronPriority(id) {
+        if (! this._reactionWindow()) return null;
+        const model = this._model, seat = model.player_id.indexOf(id);
+        if (seat < 0 || seat === model.lunban) return null;
+        const distance = (seat - model.lunban + 4) % 4;
+        let competitor = 0;
+        for (let n=1; n<4; n++) {
+            const l = (model.lunban+n)%4, other = model.player_id[l];
+            if (other !== id && this._reply[other]?.hule && this.allow_hule(l)) {
+                competitor = n; break;
+            }
+        }
+        if (! competitor) return null;
+        return (this._rule['最大同時和了数'] !== 1 || distance < competitor) && this.allow_hule(seat);
     }
 
     next() {

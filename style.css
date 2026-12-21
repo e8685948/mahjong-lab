@@ -324,9 +324,20 @@ button.brand:hover b{color:var(--gold)}
 .table .hub-bearing .seat-wind{position:relative;flex:none;padding:.12em .24em;color:#f8f9ed;font-size:inherit}
 .table .hub-bearing .seat-wind[data-starter]{background:#876125;color:#fff4c9}
 .table .hub-bearing .seat-wind[data-riichi]{outline:1px solid #ff9b91}
-.table .river{top:70.7%}
-.table .river:not(.river-dense) .river-cell{height:3.95cqw}
-.table .river-dense .river-cell{height:calc(17.3cqw / var(--river-rows) - .35cqw)}
+/* Give short rivers larger tiles on both orientations; reserve enough
+   space for six-tile rows to grow without masking adjacent rivers or the hub. */
+.table .river {
+  --river-rows-used:var(--river-rows,4);
+  --river-gap:.35cqw;
+  --river-tile-height:calc((15.95cqw + var(--river-gap)) / var(--river-rows-used) - var(--river-gap));
+  --river-tile-width:clamp(3.72cqw,calc(var(--river-tile-height) * .98),7cqw);
+  top:73.35%;gap:var(--river-gap);
+  grid-template-columns:repeat(6,var(--river-tile-width));
+}
+.table .river:not(:has(> .river-cell:nth-child(13))){--river-rows-used:2}
+.table .river:has(> .river-cell:nth-child(13)):not(:has(> .river-cell:nth-child(19))){--river-rows-used:3}
+.table .river:not(.river-dense) .river-cell,
+.table .river-dense .river-cell{height:var(--river-tile-height)}
 
 /* A recommendation, not a percentage, for engines that only return a move. */
 .policy-pick{position:absolute;bottom:0;left:50%;width:10px;height:7px;transform:translateX(-50%);

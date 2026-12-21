@@ -3,12 +3,12 @@ import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-r
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.12.1';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.13.1';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.13.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
-import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.10.8';
+import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.13.1';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { displayProbability } from './recommendation.js';
@@ -824,8 +824,9 @@ class FriendSeat extends Seat {
   }
   answer(legal=[]){
     if(!legal.length){this._callback({});return;}
-    const view=snapshot(this),options=humanOptions(legal,{},afterRiichi(view));
-    if(!options.length){this._callback({});return;}
+    const view=snapshot(this),priority=game?.ronPriority(this.seat);
+    const options=reactionsAfterRon(humanOptions(legal,{},afterRiichi(view)),priority);
+    if(!options.length||priority!=null&&options.every(a=>a.kind==='pass')){this._callback({});return;}
     this.room.ask(this.slot,view,options,this._callback);
   }
 }
@@ -878,8 +879,26 @@ async function startMatch(config,host=null){
   current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,assistant,speed,friends:Boolean(host),moments:[]};
   const warned=new Set();
   const roomViewers=Object.fromEntries(seating.map(({slot},i)=>[slot,i+1]));
+  const resolveLocalReaction=()=>{
+    if(!pending||s!==session||!game)return false;
+    const priority=game.ronPriority(0);
+    const legal=reactionsAfterRon(pending.legal,priority);
+    if(priority==null||legal===pending.legal)return false;
+    pending.legal=legal;
+    const skip=legal.find(a=>a.kind==='pass');
+    if(!legal.some(a=>a.kind==='hora')&&!$('quit-dialog').open){
+      if(skip)choose(skip);
+      else{const p=pending;pending=null;liveRender(p.snapshot);p.reply({});}
+      return true;
+    }
+    return false;
+  };
   const ui={
-    resultPause:1200,snapshot,cancelled:()=>s!==session,ask(p){if(s!==session)return;pending=p;liveRender(p.snapshot);scheduleAuto();},
+    resultPause:1200,snapshot,cancelled:()=>s!==session,ask(p){
+      if(s!==session)return;
+      pending=p;
+      if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
+    },
     async showWin(h){
       if(s!==session||!game)return;
       const model=game.model;
@@ -941,6 +960,11 @@ async function startMatch(config,host=null){
     }
     closePxr();recordFinished(current);game=null;endScreen(paipu.rank[0],paipu.defen[0],current.result.point);
   },rules,'Mahjong Lab · '+f.label);
+  game.onRonClaim=()=>queueMicrotask(()=>{
+    if(s!==session||!game)return;
+    if(pending&&!resolveLocalReaction()){liveRender(pending.snapshot);scheduleAuto();}
+    if(host)for(const [slot,id] of Object.entries(roomViewers))host.prioritizeRon(Number(slot),game.ronPriority(id));
+  });
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;updateLayout();game.kaiju();
 }
