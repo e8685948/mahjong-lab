@@ -286,3 +286,36 @@
 [data-layout=wide][data-screen=table] #board .own .decision-clock{
   top:auto;bottom:calc(100% + 4px);right:max(7px,calc((100% - var(--hand-row-width)) / 2));
 }
+
+/* The viewer's called sets are docked at the lower right, not in the square
+   center plane with the neighbouring player's rack. */
+[data-layout=wide][data-screen=table] #board .own[data-meld-row]{
+  --meld-inline-pad:clamp(8px,calc(var(--usable-w) * .089),120px);
+  padding-inline:var(--meld-inline-pad);
+}
+[data-layout=wide][data-screen=table] #board .own-tile-row{
+  display:flex;align-items:end;justify-content:space-between;gap:10px;
+}
+[data-layout=wide][data-screen=table] #board .own-tile-row .hand{
+  width:auto;flex:none;justify-content:flex-start;
+}
+[data-layout=wide][data-screen=table] #board .own-meld-row{
+  --meld-face:calc(var(--hand-face) * .76);
+  --meld-height:calc(var(--meld-face) * 4 / 3);
+  display:flex;flex:none;align-items:end;justify-content:end;gap:clamp(3px,calc(var(--tile-unit) * 5),10px);
+  margin:0 0 2px;
+}
+[data-layout=wide][data-screen=table] #board .has-hand-charts .own-meld-row{margin-bottom:var(--chart-fall)}
+[data-layout=wide][data-screen=table] #board .own-meld-row .rack-meld{align-items:end;gap:1px}
+[data-layout=wide][data-screen=table] #board .own-meld-row .tile{
+  width:var(--meld-face);height:var(--meld-height);padding:0;flex:none;margin:0;
+}
+[data-layout=wide][data-screen=table] #board .own-meld-row .meld-called{
+  position:relative;display:block;flex:none;width:var(--meld-height);height:var(--meld-face);
+}
+[data-layout=wide][data-screen=table] #board .own-meld-row .meld-called .tile{
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg);
+}
+[data-layout=wide][data-screen=table] #board .own[data-meld-row] .decision-clock{
+  right:auto;left:calc(var(--meld-inline-pad) + var(--hand-row-width));transform:translateX(-100%);
+}

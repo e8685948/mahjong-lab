@@ -413,3 +413,20 @@ button.brand:hover b{color:var(--gold)}
 #actions .call-choice:hover,#actions .call-choice:focus-visible{
   border-color:#fff0a9;background:#635020;color:#fff8d9;
 }
+
+/* A short spoken-call cue above the center of the declaring player's rack. */
+.own .hand{position:relative}
+.seat-declaration{
+  position:absolute;z-index:4;left:50%;top:50%;pointer-events:none;white-space:nowrap;
+  transform:translate(-50%,-50%) rotate(var(--declaration-upright,0deg));
+  padding:.08em .35em;border:1px solid #f4cd80;border-radius:.25em;
+  background:#142033e8;color:#ffdc87;font-size:clamp(1.3rem,5.4dvmin,2.55rem);
+  font-weight:950;line-height:1.15;letter-spacing:.08em;
+  text-shadow:0 2px 2px #54351e,0 0 10px #deac5255;
+  box-shadow:0 3px 15px #060c17aa;
+}
+.seat-declaration[data-kind=riichi]{color:#ffe8b2;border-color:#ffc169}
+@media(prefers-reduced-motion:no-preference){
+  .seat-declaration{animation:seat-declaration-in 1.25s ease-out var(--declaration-delay,0ms) both}
+  @keyframes seat-declaration-in {0%{opacity:.6} 14%,82%{opacity:1} 100%{opacity:0}}
+}
