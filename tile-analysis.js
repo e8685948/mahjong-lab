@@ -42,7 +42,7 @@ export function analyzeDiscards(s,list) {
     const i=drawOnly?(p===draws?copy.length-1:-1):base.indexOf(p);
     if(i<0)continue;
     copy.splice(i,1);
-    const cacheKey=copy.slice().sort().join(' ');
+    const cacheKey=copy.slice().sort().join(' ')+'|'+kind(p);
     let result=cache.get(cacheKey);
     if(!result){
       try{
@@ -50,7 +50,7 @@ export function analyzeDiscards(s,list) {
         const shanten=Majiang.Util.xiangting(h);
         const improvements=Majiang.Util.tingpai(h)??[];
         const tiles=improvements.map(p=>({p,count:Math.max(0,4-(seen.get(p)||0))})).filter(p=>p.count>0);
-        result={shanten,tiles,total:tiles.reduce((a,x)=>a+x.count,0),furiten:shanten===0&&improvements.some(x=>ownRiver.includes(x))};
+        result={shanten,tiles,total:tiles.reduce((a,x)=>a+x.count,0),furiten:shanten===0&&improvements.some(x=>ownRiver.includes(x)||x===kind(p))};
         cache.set(cacheKey,result);
       }catch{continue;}
     }

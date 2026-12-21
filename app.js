@@ -1,3 +1,5 @@
+import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
+import { sound, enableSound } from './table-sound.js?v=0.24.0';
 import {comparisonAt,cachedTypes,splitIndices} from './miai-compare.js?v=0.22.0';
 import { miaiTypes, miaiType, engineOf, botOf, miaiOption, sessionBots, analysisKey } from './miai-types.js?v=0.21.0';
 import { spatialFrames } from './spatial-table.js?v=0.19.1';
@@ -20,7 +22,7 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.17.7';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.17.3';
+import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.24.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.13.0';
 const $=id=>document.getElementById(id);
@@ -130,6 +132,68 @@ function addMelds(target,melds,doras){
     target.append(group);
   }
 }
+const points=$('points-dialog');
+const numberText=n=>n.toLocaleString('ja-JP');
+function paintPoints(s){
+  const fmt=n=>n==null?'役満超':numberText(n);
+  $('points-round').textContent=s.round+'　'+s.honba+'本場　供託 '+s.sticks+'本';
+  const rows=pointTargets(s,current?.rule);
+  $('points-list').replaceChildren(...rows.map(({seat,i,gap,ahead,direct,other,draw},rank)=>{
+    const row=create('section',i?'':'points-me'),top=create('div','points-row');
+    const name=i?(seat.name||cpuSeatLabel(seat.cpu,seat.playerId??i)):'あなた';
+    top.append(create('b','',rank+1+'位　'+seat.wind+' '+name),create('strong','',numberText(seat.score)),
+      create('span','',!i?'基準':gap===0?'同点':(gap>0?'+':'−')+numberText(Math.abs(gap))));
+    row.append(top);
+    if(i&&!ahead){
+      const line=create('div','points-need');
+      const tsumo=!draw?'役満超':s.seats[0].wind==='東'?fmt(draw.child)+'オール':fmt(draw.child)+' / '+fmt(draw.parent);
+      for(const [label,value] of [['直撃',fmt(direct)],['他家ロン',fmt(other)],['ツモ',tsumo]]){
+        const item=create('span','');item.append(create('small','',label),create('b','',value));line.append(item);
+      }
+      row.append(line);
+    }
+    return row;
+  }));
+  $('points-clock').textContent=clockView.hidden?'対局は進行中':'残り '+clockValue.textContent+'秒';
+}
+$('points-close').onclick=()=>points.close();
+points.onclick=e=>{if(e.target===points)points.close();};
+function showWaits(root){
+  const bar=root.querySelector('.wait-strip');
+  if(!bar)return;
+  const discard=root.querySelector('.discard-armed[data-discard]')?.dataset.discard;
+  let data;
+  try{data=waitingHand(latestSnapshot,discard);}catch{data=null;}
+  bar.hidden=!data;
+  if(!data)return;
+  const title=create('strong','',discard?'打'+tileName(discard)+' 待ち':'待ち');
+  bar.replaceChildren(title);
+  if(data.warning)bar.append(create('b','wait-warning',data.warning));
+  const list=create('span','wait-list');
+  for(const {p,count} of data.waits){
+    const item=create('span',count?'':'wait-empty'),img=create('img');
+    img.src=tileArt(p);img.alt=tileName(p);
+    item.append(img,document.createTextNode('×'+count));list.append(item);
+  }
+  bar.append(list,create('b','wait-count','計'+data.total+'枚'));
+  bar.title='手牌、河、副露、ドラ表示牌から見えていない枚数。役の有無は別判定。';
+}
+function playEvent(ev){
+  if(ev?.dapai)sound('discard');
+  if(ev?.zimo||ev?.gangzimo)sound('draw');
+}
+function animateScores(rows){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const cells=[...$('win-scores').rows].map(tr=>tr.lastElementChild);
+  const start=performance.now();
+  function step(now){
+    if(!$('win-dialog').open||!cells[0]?.isConnected)return;
+    const t=Math.min(1,Math.max(0,(now-start-400)/650));
+    cells.forEach((cell,i)=>{const r=rows[i];cell.textContent=numberText(r.before+(t===1?r.change:Math.round(r.change*(1-(1-t)**3)/100)*100));});
+    if(t<1)requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
 const roundCue=$('round-announcement');
 const ROUND_CUE_MS=1000, DECLARATION_MS=500;
 let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
@@ -141,6 +205,7 @@ function clearRoundCue(showResult){
 }
 function announceRound(title,kind){
   resetRoundOptions();stopOwnReflow();clearSeatDeclarations();analysisOpen=false;tab(false);scrollSurface();
+  points.close();sound(kind);
   roundCue.dataset.result=kind;roundCue.hidden=false;
   roundCue.replaceChildren(create('span','',title));
   if(document.documentElement.dataset.layout!=='wide')
@@ -185,8 +250,8 @@ async function showWinCard(r,viewer,{waiting=false}={}){
       const melds=create('span','win-melds');addMelds(melds,h.melds,d);hand.append(melds);
     }
   }
-  $('win-yaku').replaceChildren(...(r.yaku??[]).map(y=>{
-    const li=create('li','');li.append(create('span','',y.name),create('small','',typeof y.han==='string'?
+  $('win-yaku').replaceChildren(...(r.yaku??[]).map((y,i)=>{
+    const li=create('li','');li.style.setProperty('--reveal',Math.min(i,5)*60+'ms');li.append(create('span','',y.name),create('small','',typeof y.han==='string'?
       (y.han.length===1?'役満':y.han.length+'倍役満'):y.han+'翻'));return li;
   }));
   $('win-total').replaceChildren();
@@ -209,7 +274,7 @@ async function showWinCard(r,viewer,{waiting=false}={}){
     return tr;
   }));
   next.disabled=false;$('win-wait').hidden=true;
-  dialog.showModal();$('win-content').scrollTop=0;next.focus({preventScroll:true});
+  dialog.showModal();animateScores(r.rows);$('win-content').scrollTop=0;next.focus({preventScroll:true});
   return new Promise(resolve=>{
     winDecision=resolve;
     next.onclick=()=>{
@@ -234,14 +299,15 @@ function clearSeatDeclarations(){
 function showSeatDeclaration(input){
   const cue=publicDeclaration(input);
   if(!cue)return;
-  const entry={...cue,shownAt:performance.now()};
+  sound(cue.kind);
+  const entry={...cue,shownAt:performance.now(),duration:cue.kind==='riichi'?850:DECLARATION_MS};
   seatDeclarations.set(cue.seat,entry);
   renderSeatDeclarations();
   setTimeout(()=>{
     if(seatDeclarations.get(cue.seat)===entry){
       seatDeclarations.delete(cue.seat);renderSeatDeclarations();
     }
-  },DECLARATION_MS);
+  },entry.duration);
 }
 function renderSeatDeclarations(){
   const live=$('board');
@@ -250,15 +316,15 @@ function renderSeatDeclarations(){
   if(roundCueWait||$('win-dialog').open||$('live').hidden)return;
   for(const cue of seatDeclarations.values()){
     const elapsed=Math.max(0,performance.now()-cue.shownAt);
-    if(elapsed>=DECLARATION_MS)continue;
-    const center=cue.seat===0&&cue.kind==='riichi';
+    if(elapsed>=cue.duration)continue;
+    const center=cue.kind==='riichi';
     const at=live.querySelector(center?'.stage':cue.seat===0?'.own .hand':'.table-seat-'+cue.seat+' .opponent-rack');
     if(!at)continue;
-    const mark=create('span','seat-declaration'+(center?' table-riichi-cue':''),center?'リーチ':declarationLabel(cue.kind));
+    const mark=create('span','seat-declaration'+(center?' table-riichi-cue':''),center?['あなた','下家','対面','上家'][cue.seat]+'　立直':declarationLabel(cue.kind));
     mark.dataset.kind=cue.kind;
-    mark.style.setProperty('--declaration-duration',DECLARATION_MS+'ms');
+    mark.style.setProperty('--declaration-duration',cue.duration+'ms');
     mark.style.setProperty('--declaration-delay',(-elapsed)+'ms');
-    mark.style.setProperty('--declaration-upright',(-SEAT_ROTATIONS[cue.seat])+'deg');
+    mark.style.setProperty('--declaration-upright',(center?0:-SEAT_ROTATIONS[cue.seat])+'deg');
     at.append(mark);
     if(center)continue;
     // A large label at either side stays centered unless it would clip the edge.
@@ -431,6 +497,7 @@ function markDiscards(){
   if(!root)return;
   const family=root.querySelector('.hand .discard-armed')?.dataset.family||'';
   root.dataset.selectedFamily=family;
+  showWaits(root);
   for(const tile of root.querySelectorAll('.river .tile')){
     tile.classList.toggle('same-discard',!!family&&tile.dataset.family===family);
   }
@@ -456,6 +523,7 @@ function discardButton(el,a,slot,turn){
   const confirm=()=>{
     if(valid())choose(a,slot);
   };
+  el.dataset.discard=a.p;
   el.dataset.tileName=tileName(a.p);
   el.classList.add('discard-gesture');paint(el,selected());
   let gesture=null,suppressClick=false;
@@ -641,6 +709,11 @@ function board(el,s,opts=[],display={}){
   zoom.type='button';zoom.setAttribute('aria-label','選手名と点数を拡大・縮小');
   zoom.setAttribute('aria-expanded','false');
   zoom.onclick=()=>zoom.setAttribute('aria-expanded',String(center.classList.toggle('scores-open')));
+  if(el===$('board')){
+    zoom.setAttribute('aria-label','点差と逆転条件・効果音を開く');
+    zoom.setAttribute('aria-haspopup','dialog');zoom.removeAttribute('aria-expanded');
+    zoom.onclick=()=>{paintPoints(s);points.showModal();};
+  }
   center.append(zoom);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
   const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));
@@ -694,6 +767,10 @@ function board(el,s,opts=[],display={}){
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');
   stage.append(table);
+  if(display.controls){
+    const waits=create('div','wait-strip');waits.hidden=true;waits.setAttribute('role','status');
+    own.append(waits);
+  }
   root.append(info,stage,own);setBoardRoot(el,root);
   if(el===$('board')){
     handActionsObserver?.disconnect();
@@ -738,7 +815,7 @@ function snapshot(seat){
     return discardGap?{...op,discardGap}:op;
   });
   const last=lastDiscards.get(b);
-  return {lastDiscard:last?{seat:maps.indexOf(last.wind),index:last.index}:null,round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,
+  return {ronBlocked:seat._neng_rong===false,lastDiscard:last?{seat:maps.indexOf(last.wind),index:last.index}:null,round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,
     dora:[...b.shan.baopai],hand,
     opponents,
     seats:maps.map(l=>{const id=b.player_id[l];return {wind:W[l],playerId:id,starter:id===b.qijia,cpu:current?.cpus?.[id-1],
@@ -807,6 +884,7 @@ const clockView=$('decision-clock'),clockValue=$('decision-seconds');
 let clockTick=null;
 function paintDecisionClock(){
   const p=pending;
+  if(points.open)$('points-clock').textContent=p?.deadline&&!p.sent?'残り '+remainingSeconds(p.deadline)+'秒':'対局は進行中';
   if(!p?.deadline||p.sent){
     clockView.hidden=true;clearInterval(clockTick);clockTick=null;return;
   }
@@ -836,6 +914,10 @@ function liveRender(s){
   const showHints=showDiscardHints(s,{enabled:hintsEnabled,pending:Boolean(pending)});
   $('live').toggleAttribute('data-hints-enabled',hintsEnabled);
   const opts=humanOptions(pending?.sent?[]:pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
+  if(points.open){
+    if(!s||pending&&s!==latestSnapshot)points.close();
+    else paintPoints(s);
+  }
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
@@ -1215,6 +1297,14 @@ $('matches').onchange=()=>{selected=$('matches').value;ptr=0;study();};
 let prefs={};
 try{prefs=JSON.parse(localStorage.getItem(PREF)||'{}')||{};}catch{}
 $('match-format').value=matchFormat(prefs.format).id;
+const soundSetting=$('sound-setting'),soundLive=$('sound-live');
+soundSetting.checked=soundLive.checked=prefs.sound===true;
+for(const toggle of [soundSetting,soundLive])toggle.onchange=()=>{
+  soundSetting.checked=soundLive.checked=toggle.checked;
+  enableSound(toggle.checked);savePrefs();
+  if(toggle.checked)sound('chi');
+};
+for(const id of ['start','join-start','room-start'])$(id).addEventListener('click',()=>enableSound(soundSetting.checked));
 $('quick-discard').checked=prefs.quickDiscard===true;
 $('quick-discard').onchange=savePrefs;
 $('table-options').onclick=()=>{
@@ -1335,7 +1425,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,sound:soundSetting.checked,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=Boolean(game||guestMatch)&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
@@ -1593,6 +1683,7 @@ function handleGuestMessage(m){
     pending=valid?{legal:m.legal,advice:current.assistant==='off'?[]:turnAdvice(m.advice,m.legal),snapshot:view,turn:m.turn,remote:ms!=null,
       deadline:ms==null?null:Date.now()+ms,reply:(_,key)=>{if(!guest?.choose(m.turn,key))failRoom('ホストとの接続が切れたよ。');}}:null;
     $('match-message').textContent=typeof m.view.resultMessage==='string'?m.view.resultMessage:'';
+    if(view.tableSound==='draw'||view.tableSound==='discard')sound(view.tableSound);
     liveRender(view);showSeatDeclaration(view.declaration);scheduleAuto();
   }
   if(m.type==='finished'){
@@ -1619,6 +1710,8 @@ class FriendSeat extends Seat {
     const show=event=>{
       trackDiscard(this.model,event);
       const view=snapshot(this);
+      if(view&&event?.dapai)view.tableSound='discard';
+      if(view&&(event?.zimo||event?.gangzimo))view.tableSound='draw';
       const declaration=seatDeclaration(event,this._menfeng);
       if(view&&declaration)view.declaration=declaration;
       if(view&&event?.hule){
@@ -1751,7 +1844,7 @@ async function startMatch(config,host=null){
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
       if(s!==session)return;
-      trackDiscard(gameSeats[0].model,ev);
+      playEvent(ev);trackDiscard(gameSeats[0].model,ev);
       hostRender();showSeatDeclaration(seatDeclaration(ev,gameSeats[0]._menfeng));
       if(ev?.hule){
         const b=gameSeats[0].model,h=ev.hule,n=b.player_id[h.l];
@@ -1822,7 +1915,7 @@ function endScreen(rank,score,point){
   if(review)study();
 }
 function goHome(){
-  ++session;clearTimeout(autoTimer);clearTimeout(rackGapTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
+  points.close();++session;clearTimeout(autoTimer);clearTimeout(rackGapTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
   const old=pending;pending=null;armedDiscard=null;previewKey=null;previewTouch=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}
   lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;friendRound=0;
