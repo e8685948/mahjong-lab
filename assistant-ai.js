@@ -7,9 +7,9 @@ export const reportsProbabilities=id=>assistantId(id)==='miai';
 // The pxr player adapter can simulate choosing riichi in its own model state.
 // For advisory use ask only about ordinary discards; a recommendation must
 // never inject a declaration into the human's game or the assistant history.
-export async function pxrRecommendation(client,events,legal){
+export async function pxrRecommendation(client,events,legal,seat=0){
   const options=legal.filter(a=>a.kind==='dahai');
-  const result=await client.feed(0,events,options);
+  const result=await client.feed(seat,events,options);
   if(Number.isInteger(result?.legalIndex)&&options[result.legalIndex])
     return {recommendationKey:options[result.legalIndex].key};
   return null;

@@ -99,7 +99,7 @@ export class Seat extends Majiang.Player {
     super.action(msg,cb);
   }
   enqueue(msg,legal=[]) {
-    if(this.seat===0&&this.engine==='denno'){
+    if(this.engine==='denno'){
       this.queue=this.queue.then(()=>dennoRecommendation(this.denno??=new DennoPlayer(),msg,legal))
         .catch(e=>{this.ui.error(e,this.engine,this.seat);return null;});
       return this.queue;

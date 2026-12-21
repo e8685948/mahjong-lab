@@ -118,3 +118,12 @@
   #start-pane #cpu-setup .cpu-grid{grid-template-columns:1fr}
   #start-pane #cpu-setup label{grid-template-columns:50px minmax(0,1fr);align-items:center}
 }
+#friend-assist-options{grid-column:1/-1;width:100%;gap:5px}
+#friend-assist-options select{width:100%;border-color:#70b69e}
+#friend-assist-note,#friend-mode-label{color:#b7e7d5;font-size:13px;line-height:1.5}
+@media(max-width:700px),(max-width:1000px) and (max-height:540px){
+  #setup-options:has(#friend-assist-options:not([hidden]))>label:has(#decision-limit){
+    grid-column:auto;display:grid;gap:3px
+  }
+  #setup-options:has(#friend-assist-options:not([hidden])) #decision-limit{width:100%}
+}

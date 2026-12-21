@@ -32,6 +32,20 @@ export function cleanName(value){
 }
 const code=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
 export const freshRoom=()=>'ml-'+code();
+// Transmit only scores for choices offered to the recipient on this turn.
+export function turnAdvice(rows,legal){
+  if(!Array.isArray(rows))return [];
+  const offered=new Map(legal.map(a=>[a.key,a.label])),out=[];
+  for(const row of rows){
+    if(!offered.has(row?.key))continue;
+    const key=row.key,label=offered.get(key);
+    if(row.recommended===true)out.push({key,label,recommended:true});
+    else if(Number.isFinite(row.prob)&&row.prob>=0&&row.prob<=1)out.push({key,label,prob:row.prob});
+    else continue;
+    offered.delete(key);
+  }
+  return out;
+}
 export function narrowAction(action){return {kind:action.kind,key:action.key,label:action.label,p:action.p};}
 const outbound=(type,data={})=>({v:VERSION,type,...data});
 const message=m=>m&&typeof m==='object'&&m.v===VERSION&&typeof m.type==='string';
@@ -100,7 +114,7 @@ export function friendDiagnostic(stage,conn,error){
 }
 const missingDelays=[600,1100,1800,2500,3800,4800];
 
-export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,relay}={}){
+export async function hostRoom(seats,{trainingAI='off',onReady,onAvailability,onChange,onEnd,relay}={}){
   const id=freshRoom(), peer=await peerInstance(id,relay), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
   let closed=false, phase='lobby', count=0, series=0, resultGate=null,limit=null;
@@ -131,7 +145,7 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
   const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
   const announce=()=>{
     const list=roster();
-    for(const m of members.values())send(m.conn,'roster',{list});
+    for(const m of members.values())send(m.conn,'roster',{list,trainingAI});
     onChange?.(list);
   };
   function close(reason='ホストが友人卓を閉じたよ。'){
@@ -164,6 +178,7 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
   }
   const sendDecision=(seat,p)=>{
     const m=members.get(seat),data={view:p.view,turn:p.token,legal:p.legal.map(narrowAction)};
+    if(trainingAI!=='off'&&p.advice?.length)data.advice=turnAdvice(p.advice,p.legal);
     if(m?.decisionClock&&p.deadline)data.remainingMs=Math.max(0,p.deadline-Date.now());
     return send(m?.conn,'state',data);
   };
@@ -233,11 +248,11 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
       return {names:Object.fromEntries([...members].map(([s,m])=>[s,m.name])),number};
     },
     state(seat,view){if(!closed&&view&&phase==='match'&&!pending.has(seat))send(members.get(seat)?.conn,'state',{view});},
-    ask(seat,view,legal,reply){
+    ask(seat,view,legal,reply,advice=[]){
       if(closed||phase!=='match'){reply({});return;}
       const old=pending.get(seat);clearTimeout(old?.timer);
       const deadline=limit&&timeoutChoice(legal)?Date.now()+limit*1000:null;
-      const p={token:++count,legal,reply,view,deadline,timer:null};
+      const p={token:++count,legal,reply,view,advice,deadline,timer:null};
       if(deadline){
         const check=()=>{
           const live=pending.get(seat);
