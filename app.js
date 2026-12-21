@@ -1,3 +1,4 @@
+import { discardSwipe } from './discard-input.js?v=0.15.3';
 import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
 import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.13.0';
@@ -230,6 +231,54 @@ function setBoardRoot(el,root=null){
   for(const child of [...el.children])if(child!==roundCue)child.remove();
   if(root)el.insertBefore(root,roundCue);
 }
+let armedDiscard=null;
+function discardButton(el,a,slot,turn){
+  const key=JSON.stringify([slot,a.key]);
+  const valid=()=>el.isConnected&&turn&&pending===turn&&turn.legal.some(x=>x.key===a.key);
+  const selected=()=>armedDiscard?.turn===turn&&armedDiscard.key===key;
+  const paint=(button,on)=>{
+    button.classList.toggle('discard-armed',on);
+    button.setAttribute('aria-pressed',String(on));
+  };
+  const confirm=()=>{
+    if(valid())choose(a);
+  };
+  el.classList.add('discard-gesture');paint(el,selected());
+  let gesture=null,suppressClick=false;
+  const rotated=()=>document.documentElement.dataset.rotated==='true';
+  const resetGesture=()=>{gesture=null;el.classList.remove('discard-drag');};
+  el.onclick=()=>{
+    if(suppressClick){suppressClick=false;return;}
+    if(!valid())return;
+    if(selected()){confirm();return;}
+    armedDiscard={turn,key};
+    for(const button of el.closest('.hand').querySelectorAll('.discard-gesture'))paint(button,button===el);
+  };
+  el.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'&&e.key!==' ')return;
+    if(e.repeat)e.preventDefault();else suppressClick=false;
+  });
+  el.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary||e.button!==0||!valid())return;
+    suppressClick=false;gesture={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};
+    el.setPointerCapture?.(e.pointerId);
+  });
+  el.addEventListener('pointermove',e=>{
+    if(e.pointerId!==gesture?.id)return;
+    const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+    gesture.moved ||= Math.hypot(dx,dy)>=10;
+    el.classList.toggle('discard-drag',discardSwipe(dx,dy,{rotated:rotated(),threshold:10}));
+  });
+  el.addEventListener('pointerup',e=>{
+    if(e.pointerId!==gesture?.id)return;
+    const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
+    suppressClick=gesture.moved||Math.hypot(dx,dy)>=10;
+    resetGesture();
+    if(discardSwipe(dx,dy,{rotated:rotated()})){e.preventDefault();confirm();}
+  });
+  el.addEventListener('pointercancel',e=>{if(e.pointerId===gesture?.id){suppressClick=true;resetGesture();}});
+  el.addEventListener('lostpointercapture',e=>{if(e.pointerId===gesture?.id){suppressClick=true;resetGesture();}});
+}
 function board(el,s,opts=[],display={}){
   if(!s){setBoardRoot(el);return;}
   const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
@@ -294,7 +343,8 @@ function board(el,s,opts=[],display={}){
     const mark=graph?.best?.tile===p?graph.best:null;
     const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):analysis.recommended?assistantLabel(display.assistant)+'の推奨打牌':'',
       ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
-    const face=tile(p,{cls:graph?'':cls,click:a?()=>choose(a):null,mark,annotation,dora:doraForTile(p,doras)});
+    const face=tile(p,{cls:graph?'':cls,click:a?()=>{}:null,mark,annotation,dora:doraForTile(p,doras)});
+    if(a)discardButton(face,a,hand.childElementCount,pending);
     hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
   }
   for(const p of s.hand.tiles)addOwnTile(p);
@@ -414,12 +464,12 @@ function liveRender(s){
   reachControl.textContent=riichi?'取消':'立直';
   reachControl.setAttribute('aria-label',riichi?'立直をやめる':'立直する');
   reachControl.setAttribute('aria-pressed',String(riichi));
-  reachControl.onclick=()=>{if(!pending||reachControl.hidden)return;riichi=!riichi;liveRender(s);};
+  reachControl.onclick=()=>{if(!pending||reachControl.hidden)return;riichi=!riichi;armedDiscard=null;liveRender(s);};
   $('turn-text').toggleAttribute('data-quiet',Boolean(
     pending?(!riichi&&active.length&&!opts.some(a=>a.kind==='hora')):game||guestMatch));
   if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':locked&&active.length
     ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
-    :active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
+    :active.length?'あなたの手番 · 2回タップか、卓へスライドで打牌':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
   if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant);
@@ -434,7 +484,7 @@ function liveRender(s){
 function choose(a){
   if(!pending)return;
   clearTimeout(autoTimer);
-  const p=pending;pending=null;riichi=false;
+  const p=pending;pending=null;riichi=false;armedDiscard=null;
   current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
@@ -890,7 +940,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.15.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.15.3'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1197,7 +1247,7 @@ function endScreen(rank,score,point){
 }
 function goHome(){
   ++session;clearTimeout(autoTimer);dismissWin();
-  const old=pending;pending=null;
+  const old=pending;pending=null;armedDiscard=null;
   if(game){game.stop();game=null;old?.reply({});}
   lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;friendRound=0;
   closePxr();resetWorker(Error('対局を終了しました'));

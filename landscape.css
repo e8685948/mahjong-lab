@@ -61,7 +61,7 @@
 [data-layout=wide] #review-board .hand-chart-slot {
   width:clamp(17px,calc(var(--wide-w) * .033),30px);
 }
-[data-layout=wide] .hand .drawn{margin-left:4px}
+[data-layout=wide] .own .hand{--tsumo-gap:clamp(10px,calc(var(--wide-w) * .022),20px)}
 
 [data-screen=table] .mast,
 [data-screen=table] #status,
@@ -217,7 +217,7 @@
 [data-layout=wide][data-screen=table] #board .hand-chart-slot {width:var(--hand-face);flex:0 0 auto}
 [data-layout=wide][data-screen=table] #board .own .hand-chart-slot .tile {width:100%;margin:0}
 [data-layout=wide][data-screen=table] #board .graph-legend {display:none}
-[data-layout=wide][data-screen=table] #board .own .hand .drawn {margin-left:clamp(4px,1vw,12px)}
+[data-layout=wide][data-screen=table] #board .own .hand{--tsumo-gap:clamp(12px,calc(var(--hand-face) * .5),25px)}
 [data-layout=wide][data-screen=table] .own .auto-controls {
   position:absolute;right:7px;bottom:100%;margin:0 0 4px;gap:3px;
 }
