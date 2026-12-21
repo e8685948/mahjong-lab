@@ -1,4 +1,4 @@
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.19.0';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.19.1';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -200,7 +200,7 @@ function setup(){
     }
     cuboid((x,y,z)=>[x,y,z],HUB_HALF*2,HUB_HALF*2,.01,HUB_TOP,[.055,.128,.153],
       {bevel:.27,pattern:5,shade:[.81,.92,.61,.77]});
-    quad(deck(0,.85,HUB_TOP+.001,5.06,1.51),[.076,.10,.087]);
+    quad(deck(0,1.05,HUB_TOP+.001,5.06,1.51),[.076,.10,.087]);
     g.depthMask(false);
     for(const p of world.pieces){
       if(p.type!=='stick'){

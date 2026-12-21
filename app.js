@@ -1,4 +1,4 @@
-import { spatialFrames } from './spatial-table.js?v=0.19.0';
+import { spatialFrames } from './spatial-table.js?v=0.19.1';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -607,7 +607,12 @@ function board(el,s,opts=[],display={}){
   const centerInfo=create('div','center-hub-info');
   const counters=create('span','center-counters');
   counters.append(create('span','',s.honba+'本場'),create('span','','供託'+s.sticks));
-  center.append(centerInfo);table.append(center);
+  center.append(centerInfo);
+  const zoom=create('button','score-zoom');
+  zoom.type='button';zoom.setAttribute('aria-label','選手名と点数を拡大・縮小');
+  zoom.setAttribute('aria-expanded','false');
+  zoom.onclick=()=>zoom.setAttribute('aria-expanded',String(center.classList.toggle('scores-open')));
+  center.append(zoom);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
   const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));
   const middleDora=create('div','dora center-dora');middleDora.setAttribute('aria-label','中央のドラ表示牌');
@@ -656,19 +661,9 @@ function board(el,s,opts=[],display={}){
   }
   own.append(hand);
   if(graph)own.append(graphLegend(display.assistant));
-  const stage=create('div','stage'), tags=create('div','spatial-seat-tags');
-  tags.setAttribute('aria-hidden','true');
-  for(let n=0;n<4;n++){
-    const p=s.seats[n], label=n===0?'あなた':p.name||cpuSeatLabel(p.cpu,p.playerId??n);
-    const tag=create('span','spatial-seat-tag'+(p.active?' is-active':''),label);
-    tag.dataset.seat=String(n);
-    if(p.riichi)tag.classList.add('is-ready');
-    tag.replaceChildren(create('span','spatial-name',['','→ ','↑ ','← '][n]+label),
-      create('b','spatial-points',p.wind+' '+p.score.toLocaleString('ja-JP')));
-    tags.append(tag);
-  }
+  const stage=create('div','stage');
   stage.append(table);
-  root.append(info,stage,tags,own);setBoardRoot(el,root);
+  root.append(info,stage,own);setBoardRoot(el,root);
   if(el===$('board')){
     handActionsObserver?.disconnect();
     if(display.controls){alignHandActions();handActionsObserver?.observe(own);}
@@ -960,6 +955,25 @@ $('review-engine').onchange=event=>{
 };
 $('review-run').onclick=()=>void runReplay();
 $('review-cancel').onclick=()=>{cancelReplay();replayError='解析を中止したよ。';study();};
+function reviewJumps(moments,grades){
+  const rounds=$('review-round'),diff=$('review-diff'),options=[],different=[];
+  let previous='',start=0;
+  moments.forEach(({snapshot:s},i)=>{
+    const label=(s?.round||'局不明')+' '+(s?.honba??0)+'本場';
+    if(label!==previous){
+      options.push(new Option(label,String(i)));
+      if(i<=ptr)start=i;
+      previous=label;
+    }
+    if(grades.get(i)?.match===false)different.push(i);
+  });
+  rounds.replaceChildren(...options);rounds.value=String(start);
+  rounds.onchange=()=>{ptr=Number(rounds.value);study();};
+  diff.hidden=!grades.size;
+  diff.disabled=!different.length;
+  diff.textContent='AIと違う手 '+different.length+'件 ›';
+  diff.onclick=()=>{ptr=different.find(i=>i>ptr)??different[0];study();};
+}
 function study(){
   const list=$('matches'), previous=selected;
   list.replaceChildren();
@@ -968,12 +982,14 @@ function study(){
   selected=list.value;
   const entry=library.find(x=>x.id===selected), m=entry?.moments||[];
   configureReplayEntry(entry);
+  $('review-jumps').hidden=!m.length;
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length;$('review-report').hidden=!m.length;
   if(!m.length){refreshTopOptions();return;}
   const data=replayChoice(entry), assistant=data.engine, name=assistantLabel(assistant), numeric=reportsProbabilities(assistant);
   const summary=summarizeReview(m,data.forIndex,{probabilistic:numeric,reevaluated:!data.recorded});
   renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
+  reviewJumps(m,summary.grades);
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot), grade=summary.grades.get(ptr);
   $('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';$('chosen').textContent=frame.chosen;
@@ -1002,8 +1018,32 @@ function study(){
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
 const dateFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
+const statFilters=['stats-format','stats-opponent','stats-rule'];
+function rankReport(list){
+  $('stats-reset').hidden=!statFilters.some(id=>$(id).value);
+  $('rank-report').hidden=!list.length;
+  $('stats-overview').hidden=$('stats-data-note').hidden=!list.length;
+  if(!list.length)return;
+  $('rank-title').textContent='順位分布 · '+list.length+'戦';
+  const counts=[0,0,0,0];
+  for(const rec of list)counts[rec.rank-1]++;
+  $('rank-list').replaceChildren(...counts.map((n,i)=>{
+    const row=create('div','rank-row'),track=create('span','rank-track'),bar=create('span');
+    row.dataset.rank=i+1;bar.style.width=100*n/list.length+'%';track.append(bar);
+    row.append(create('b','',(i+1)+'位'),track,create('span','',n+'戦'),create('strong','',statPercent(n,list.length)));
+    return row;
+  }));
+  const recent=list.slice(0,10).reverse();
+  $('recent-count').textContent='直近'+recent.length+'戦の順位';
+  $('recent-ranks').replaceChildren(...recent.map(r=>{
+    const item=create('li','',String(r.rank));item.dataset.rank=r.rank;
+    item.setAttribute('aria-label',r.rank+'位');return item;
+  }));
+}
+$('stats-reset').onclick=()=>{for(const id of statFilters)$(id).value='';statsLimit=20;paintStats();};
 function paintStats(){
   const list=filterStats(results,{format:$('stats-format').value,opponent:$('stats-opponent').value,rule:$('stats-rule').value});
+  rankReport(list);
   const a=summarizeStats(list), m=a.matches, h=a.hands;
   const rows=[
     ['平均順位',m?(a.position/m).toFixed(2)+'位':'—',m+'戦'],
@@ -1067,7 +1107,7 @@ function tab(toStudy){
   $('play-tab').setAttribute('aria-pressed',String(!review));$('study-tab').setAttribute('aria-pressed',String(review));if(review)study();else refreshTopOptions();
 }
 $('play-tab').onclick=()=>tab(false);$('study-tab').onclick=()=>tab(true);$('stats-tab').onclick=showStats;
-for(const id of ['stats-format','stats-opponent','stats-rule'])$(id).onchange=()=>{statsLimit=20;paintStats();};
+for(const id of statFilters)$(id).onchange=()=>{statsLimit=20;paintStats();};
 $('stats-more').onclick=()=>{statsLimit+=20;paintStats();};
 window.addEventListener('storage',e=>{if(e.key===STATS_KEY){results=mergeStats(savedResults(),[]);if(statsOpen)paintStats();}});
 $('prev').onclick=()=>{ptr--;study();};$('next').onclick=()=>{ptr++;study();};
@@ -1133,7 +1173,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.19.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.19.1').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1322,7 +1362,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.19.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.19.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

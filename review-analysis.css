@@ -15,3 +15,23 @@
 [data-layout=wide] .review-report{padding:5px 8px;gap:4px;margin-bottom:5px}
 [data-layout=wide] .review-metric{display:flex;align-items:baseline;justify-content:space-between;gap:3px}
 [data-layout=wide] .review-metric dd{font-size:.95rem}
+#review-jumps{display:flex;gap:6px;margin-bottom:8px}
+#review-jumps select,#review-jumps button{min-width:0;flex:auto;min-height:44px;padding:4px 7px;font-size:14px}
+#review-jumps select{font-size:16px}
+#review-jumps button{color:#ffdc94}
+@media(max-width:700px){
+  #study-page .study-head{display:grid;gap:8px}
+  #study-page .study-head>div:last-child{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center}
+  #study-page #export,#study-page .review-model-bar :is(button,select){min-height:44px;padding:5px 8px}
+  #study-page .review-model-bar select{font-size:16px;max-width:100%;min-width:0}
+  #study-page .pager{flex-wrap:nowrap;gap:3px;font-size:13px}
+  #study-page .pager button{padding:5px 7px;min-height:44px;font-size:13px}
+  #study-page #seek{height:28px;margin:0 0 5px}
+}
+@media(max-width:700px){
+  [data-layout=stacked] #analysis-page .review-main{display:contents}
+  [data-layout=stacked] #study-page .pager{
+    position:sticky;top:env(safe-area-inset-top,0px);z-index:12;
+    background:#10272b;padding:5px 0;border-bottom:1px solid #385955
+  }
+}

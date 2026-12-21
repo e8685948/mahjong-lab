@@ -164,3 +164,13 @@ test('the dora row reveals fixed slots without leaking covered faces',()=>{
     assert(pieces.slice(count).every(t=>t.type==='covered'&&!t.art&&backingFacesTop(t)));
   }
 });
+
+test('the larger score panel leaves space for four rows and the open hand',async()=>{
+  const {HUB_HALF}=await import('../spatial-table.js');
+  const {pieces}=worldTable({seats:[seat(24)]});
+  for(const tile of pieces.filter(p=>p.type==='river')){
+    const radius=(tile.side?TILE_WIDTH:TILE_LENGTH)/2;
+    assert(tile.y-radius>HUB_HALF);
+    assert(tile.y+radius<RACK_LINE-.12-TILE_LENGTH/2);
+  }
+});

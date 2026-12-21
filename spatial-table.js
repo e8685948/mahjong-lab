@@ -3,13 +3,13 @@ import {gapFraction} from './opponent-hand-gap.js?v=0.17.10';
 // Positions are in tile-width units, not CSS pixels.
 export const spatialFrames=new WeakMap();
 export const TILE_WIDTH=1,TILE_LENGTH=TILE_WIDTH*4/3,TILE_THICKNESS=.72,BACK_FRACTION=.2;
-export const RIM_HALF=17.6, HUB_HALF=3.65, HUB_TOP=.48;
-export const RACK_LINE=10.7;
+export const RIM_HALF=17.6, HUB_HALF=4.78, HUB_TOP=.48;
+export const RACK_LINE=11.36;
 const GAP=.045, ROW_HALF=10.15;
 const MELD_GAP=.32, RACK_MELD_GAP=1.42, RACK_SHIFT=.26, DRAW_GAP=.45;
 const pieceWidth=tile=>tile.side?TILE_LENGTH:TILE_WIDTH;
 const groupWidth=group=>group.reduce((sum,tile)=>sum+pieceWidth(tile),0)+Math.max(0,group.length-1)*GAP;
-const rowRiverStart=HUB_HALF+1.03, rowRiverEnd=9.35;
+const rowRiverStart=HUB_HALF+.90, rowRiverEnd=9.88;
 // Local Z becomes the outward axis when a tile stands. Its low-Z backing
 // must face the center of the table, and its ivory side must face its owner.
 // A horizontal, face-down kan tile instead exposes its backing upwards.
@@ -33,7 +33,7 @@ export function worldTable(frame,now=performance.now()){
       const widths=row.map(x=>x.side?TILE_LENGTH:TILE_WIDTH);
       // Four aligned banks wrap around the raised panel. Six tiles per
       // row with a stable leading edge; a riichi tile keeps its full width.
-      let x=(-HUB_HALF+.31)*scale;
+      let x=-3.34*scale;
       const y=rowRiverStart+Math.floor(begin/6)*pitch;
       row.forEach((tile,i)=>{
         place(tile,x+widths[i]*scale/2,y+(tile.side?.12:0)*scale,{scale,turn:tile.side?Math.PI/2:0,type:'river'});
@@ -82,7 +82,7 @@ export function worldTable(frame,now=performance.now()){
     for(let i=0;i<5;i++){
       const art=indicators[i];
       pieces.push({type:art?'indicator':'covered',art,angle:0,x:(i-2)*.96,
-        y:.85,scale:.91,base:HUB_TOP});
+        y:1.05,scale:.91,base:HUB_TOP});
     }
   }
   return {pieces,racks};
