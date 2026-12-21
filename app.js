@@ -1,4 +1,5 @@
-import { discardSwipe } from './discard-input.js?v=0.15.3';
+import { clockLimit, isCall, timeoutChoice, remainingSeconds } from './decision-clock.js?v=0.16.0';
+import { discardSwipe, discardOffset } from './discard-input.js?v=0.16.0';
 import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
 import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.13.0';
@@ -6,7 +7,7 @@ import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDraw
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.15.0';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.16.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.15.0';
@@ -246,7 +247,10 @@ function discardButton(el,a,slot,turn){
   el.classList.add('discard-gesture');paint(el,selected());
   let gesture=null,suppressClick=false;
   const rotated=()=>document.documentElement.dataset.rotated==='true';
-  const resetGesture=()=>{gesture=null;el.classList.remove('discard-drag');};
+  const resetGesture=()=>{
+    gesture=null;el.classList.remove('discard-drag');
+    el.style.removeProperty('--drag-x');el.style.removeProperty('--drag-y');
+  };
   el.onclick=()=>{
     if(suppressClick){suppressClick=false;return;}
     if(!valid())return;
@@ -266,8 +270,14 @@ function discardButton(el,a,slot,turn){
   el.addEventListener('pointermove',e=>{
     if(e.pointerId!==gesture?.id)return;
     const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y;
-    gesture.moved ||= Math.hypot(dx,dy)>=10;
-    el.classList.toggle('discard-drag',discardSwipe(dx,dy,{rotated:rotated(),threshold:10}));
+    const travel=Math.hypot(dx,dy);
+    gesture.moved ||= travel>=10;
+    if(travel>=3||el.classList.contains('discard-drag')){
+      const offset=discardOffset(dx,dy,rotated());
+      el.style.setProperty('--drag-x',offset.x+'px');
+      el.style.setProperty('--drag-y',(offset.y-(selected()?5:0))+'px');
+      el.classList.add('discard-drag');
+    }
   });
   el.addEventListener('pointerup',e=>{
     if(e.pointerId!==gesture?.id)return;
@@ -350,7 +360,11 @@ function board(el,s,opts=[],display={}){
   for(const p of s.hand.tiles)addOwnTile(p);
   if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn');
   const hadAutoFocus=display.controls?.contains(document.activeElement)?document.activeElement:null;
-  if(display.controls){display.controls.hidden=false;own.append(display.controls);}
+  if(display.controls){
+    display.controls.hidden=false;own.append(display.controls,clockView);
+    own.style.setProperty('--hand-count',hand.childElementCount);
+    own.toggleAttribute('data-draw',Boolean(s.hand.draw));
+  }
   own.append(hand);
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');stage.append(table);
@@ -432,6 +446,28 @@ function advice(el,list,snapshot,engine){
     el.append(efficiency);
   }
 }
+const clockView=$('decision-clock'),clockValue=$('decision-seconds');
+let clockTick=null;
+function paintDecisionClock(){
+  const p=pending;
+  if(!p?.deadline||p.sent){
+    clockView.hidden=true;clearInterval(clockTick);clockTick=null;return;
+  }
+  const seconds=remainingSeconds(p.deadline);
+  clockView.hidden=false;clockView.dataset.urgent=String(seconds<=5);
+  if(clockValue.textContent!==String(seconds)){
+    clockValue.textContent=String(seconds);clockView.setAttribute('aria-label','残り'+seconds+'秒');
+  }
+  if(seconds===0&&!p.remote){
+    const fallback=timeoutChoice(p.legal);
+    if(fallback)completeChoice(fallback,true);
+  }
+}
+function refreshDecisionClock(){
+  if(pending?.deadline&&!pending.sent&&clockTick==null)
+    clockTick=setInterval(paintDecisionClock,100);
+  paintDecisionClock();
+}
 function liveRender(s){
   const locked=afterRiichi(pending?.snapshot||s);
   const analysis=document.documentElement.dataset.screen==='analysis';
@@ -442,7 +478,7 @@ function liveRender(s){
   $('live-hints-label').textContent=assistantLabel(assistant)+'の候補・グラフ';
   const showHints=showDiscardHints(s,{enabled:hintsEnabled,pending:Boolean(pending)});
   $('live').toggleAttribute('data-hints-enabled',hintsEnabled);
-  const opts=humanOptions(pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
+  const opts=humanOptions(pending?.sent?[]:pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
@@ -451,7 +487,7 @@ function liveRender(s){
   const actions=$('actions');actions.replaceChildren();
   const meldOdds=tableOnly&&showHints&&reportsProbabilities(assistant)?meldProbabilities(opts,candidates):null;
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
-    const b=create('button',a.kind==='hora'?'primary':'',a.label);
+    const b=create('button',a.kind==='hora'?'primary':isCall(a.kind)?'call-choice':'',a.label);
     if(meldOdds?.has(a.key)){
       const label=displayProbability(meldOdds.get(a.key));
       b.classList.add('has-call-prob');
@@ -480,15 +516,26 @@ function liveRender(s){
     assistant==='off'?'アシスタントAIなしで対局中だよ。':
     locked?'立直後は候補・グラフを表示しないよ。':
     !$('live-hints').checked?'チェックを入れると候補・グラフが表示されるよ。':'自分の手番になったら候補を表示するよ。';
+  refreshDecisionClock();
 }
 function choose(a){
+  const p=pending;
+  if(!p||p.sent)return;
+  if(p.deadline&&Date.now()>=p.deadline){paintDecisionClock();return;}
+  if(p.remote){
+    p.sent=true;clearTimeout(autoTimer);
+    liveRender(p.snapshot);p.reply(a.reply,a.key);return;
+  }
+  completeChoice(a);
+}
+function completeChoice(a,timedOut=false){
   if(!pending)return;
   clearTimeout(autoTimer);
   const p=pending;pending=null;riichi=false;armedDiscard=null;
-  current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
+  current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
-  p.reply(a.reply,a.key);
+  if(!p.remote)p.reply(a.reply,a.key);
 }
 const REPLAY_CACHE_KEY='mahjonglab-reanalysis-v1';
 const replayCache=new Map();
@@ -703,6 +750,8 @@ $('live-hints').checked=prefs.hints??true;
 $('match-rule').value=prefs.rule==null?'soul':rulePreset(prefs.rule);
 $('cpu-speed').value=cpuSpeed(prefs.speed);
 $('cpu-speed').onchange=savePrefs;
+$('decision-limit').value=String(clockLimit(prefs.clockSeconds));
+$('decision-limit').onchange=savePrefs;
 $('assistant-ai').value=assistantId(prefs.assistant);
 $('assistant-ai').onchange=()=>{savePrefs();updatePxrNote();};
 const cpuInputs=[1,2,3].map(i=>$('cpu-'+i));
@@ -728,7 +777,7 @@ function paintAuto(){for(const button of autoButtons){
 }}
 function scheduleAuto() {
   clearTimeout(autoTimer);
-  if(!pending || $('quit-dialog').open)return;
+  if(!pending||pending.sent||$('quit-dialog').open)return;
   const p=pending,locked=afterRiichi(p.snapshot),a=automaticAction(humanOptions(p.legal,auto,locked),{...auto,locked});
   if(a)autoTimer=setTimeout(()=>{if(pending===p&&!$('quit-dialog').open)choose(a);},a.kind==='pass'?0:270);
 }
@@ -792,7 +841,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=Boolean(game||guestMatch)&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
@@ -877,7 +926,7 @@ function rpc(data){
 }
 function setupChoice(){
   return {format:$('match-format').value,rule:$('match-rule').value,
-    cpus:cpuInputs.map(x=>cpuType(x.value)),assistant:assistantId($('assistant-ai').value),speed:cpuSpeed($('cpu-speed').value)};
+    cpus:cpuInputs.map(x=>cpuType(x.value)),assistant:assistantId($('assistant-ai').value),speed:cpuSpeed($('cpu-speed').value),clockSeconds:clockLimit($('decision-limit').value)};
 }
 function disableSetup(locked){
   $('start').disabled=locked;
@@ -940,7 +989,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.15.3'});
+        const link=friendInviteURL(location.href,id,{revision:'0.16.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1019,6 +1068,13 @@ function handleGuestMessage(m){
     status('友人卓 · 対局中');analysisOpen=false;tab(false);updateLayout();return;
   }
   if(!guestMatch)return;
+  if(m.type==='decision-applied'){
+    if(pending?.remote&&pending.turn===m.turn){
+      const choice=pending.legal.find(x=>x.key===m.action?.key);
+      if(choice)completeChoice(choice,Boolean(m.timedOut));
+    }
+    return;
+  }
   if((m.type==='win-result'||m.type==='draw-result')&&m.number===friendRound&&Number.isSafeInteger(m.token)){
     const result=m.type==='draw-result'?publicDrawResult(m.result):publicWinResult(m.result);
     if(!result||!result.rows.some(r=>r.id===m.viewer)){failRoom('局の結果を受け取れなかったよ。');return;}
@@ -1033,7 +1089,9 @@ function handleGuestMessage(m){
     if(guestRoundKey!==round){guestRoundKey=round;handOrder=[];}
     const view=withGuestOrder(m.view);riichi=false;
     const valid=Number.isSafeInteger(m.turn)&&Array.isArray(m.legal)&&m.legal.length;
-    pending=valid?{legal:m.legal,advice:[],snapshot:view,reply:(_,key)=>{if(!guest?.choose(m.turn,key))failRoom('ホストとの接続が切れたよ。');}}:null;
+    const ms=Number.isSafeInteger(m.remainingMs)&&m.remainingMs>=0&&m.remainingMs<=999000?m.remainingMs:null;
+    pending=valid?{legal:m.legal,advice:[],snapshot:view,turn:m.turn,remote:ms!=null,
+      deadline:ms==null?null:Date.now()+ms,reply:(_,key)=>{if(!guest?.choose(m.turn,key))failRoom('ホストとの接続が切れたよ。');}}:null;
     $('match-message').textContent=typeof m.view.resultMessage==='string'?m.view.resultMessage:'';
     liveRender(view);scheduleAuto();
   }
@@ -1045,7 +1103,7 @@ function handleGuestMessage(m){
     current.handStats=validHandStats(m.handStats);
     if(m.review)current.friendReview=m.review;
     if(Array.isArray(m.cpus))current.cpus=m.cpus.filter(x=>cpuTypes.includes(x));
-    recordFinished(current);
+    refreshDecisionClock();recordFinished(current);
     endScreen(m.rank,m.score,current.result.point);
   }
 }
@@ -1078,7 +1136,7 @@ class FriendSeat extends Seat {
 }
 async function startMatch(config,host=null){
   cancelReplay();
-  const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed);
+  const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed),clockSeconds=clockLimit(config.clockSeconds);
   if(host&&$('room-start').dataset.busy==='1')return;
   const out=host?($('live').hidden?$('lobby-status'):$('match-message')):$('start-status');
   if(host){
@@ -1103,7 +1161,7 @@ async function startMatch(config,host=null){
     if(s!==session)return;
     if(host){
       loading='友人卓';
-      const series=host.begin({format:f.id,rule:preset});
+      const series=host.begin({format:f.id,rule:preset,clockSeconds});
       if(!series)throw Error('まだ友人席がそろっていないよ。');
       friendNames=Object.fromEntries(seating.flatMap(({slot},i)=>series.names[slot]?[[i+1,series.names[slot]]]:[]));
       friendRound=series.number;
@@ -1143,6 +1201,7 @@ async function startMatch(config,host=null){
   const ui={
     snapshot,cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
+      if(timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
     },
@@ -1247,7 +1306,7 @@ function endScreen(rank,score,point){
 }
 function goHome(){
   ++session;clearTimeout(autoTimer);dismissWin();
-  const old=pending;pending=null;armedDiscard=null;
+  const old=pending;pending=null;armedDiscard=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}
   lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;friendRound=0;
   closePxr();resetWorker(Error('対局を終了しました'));

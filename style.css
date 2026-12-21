@@ -25,7 +25,7 @@
 .rack-concealed,.rack-melds,.rack-meld{display:inline-flex;align-items:center;gap:clamp(1px,.25cqw,2px)}
 .rack-melds{gap:.55cqw}
 .opponent-rack .tile{display:inline-grid;flex:none;width:3.66cqw;max-width:23px;margin:0;box-shadow:0 2px 0 #9a8056,0 2px 3px #0e1f3a88}
-.opponent-rack .drawn{margin-left:.65cqw}
+.opponent-rack .drawn{margin-inline-start:clamp(5px,2.8cqw,12px)}
 .opponent-rack .claimed,.bottom-melds .claimed{transform:rotate(90deg) scale(.82)}
 .tile.tile-back{background:radial-gradient(ellipse at 50% 47%,#7082a6 0 15%,transparent 20%),repeating-linear-gradient(45deg,#20304e 0 2px,#2b4264 2px 4px);border:1px solid #8395b1;border-top:2px solid #d8dfdf;border-radius:3px;box-shadow:0 2px 0 #0c162c,0 3px 3px #071a2faa}
 .own{width:100%;margin-top:5px;padding:3px 0 1px}
@@ -390,8 +390,26 @@ button.brand:hover b{color:var(--gold)}
 /* Treat taps as selection first and allow an explicit slide toward the table. */
 .own .hand .discard-gesture{touch-action:none;user-select:none;-webkit-user-select:none}
 .own .hand .discard-gesture.discard-armed{translate:0 -5px;z-index:1;outline:2px solid #ffdf85;outline-offset:-2px}
-.own .hand .discard-gesture.discard-drag{translate:0 -8px;z-index:2}
+.own .hand .discard-gesture.discard-drag{translate:var(--drag-x,0px) var(--drag-y,0px);z-index:2}
 .own .hand .discard-gesture:not(:disabled):hover{transform:none}
 @media(prefers-reduced-motion:no-preference){
-  .own .hand .discard-gesture{transition:translate .1s ease-out}
+  .own .hand .discard-gesture:not(.discard-drag){transition:translate .1s ease-out}
+}
+
+/* The discard/reaction clock sits at the right end of the row above the hand. */
+#board .own{position:relative}
+.own .decision-clock{
+  position:absolute;top:0;right:2px;
+  min-width:2ch;padding-inline:3px;text-align:right;color:#fff9e6;
+  font-size:clamp(1.6rem,7vmin,2.5rem);font-weight:900;font-variant-numeric:tabular-nums;
+  line-height:1;letter-spacing:-.045em;text-shadow:0 2px 5px #0c1420;
+}
+[data-layout=stacked] #board .own:has(.decision-clock:not([hidden])) .auto-controls{padding-right:4.65rem}
+.own .decision-clock[data-urgent=true]{color:#ffce66}
+#actions .call-choice{
+  border:2px solid #ffda63;background:#44351a;color:#fff0a9;font-weight:800;
+  box-shadow:0 0 0 1px #624a1a,0 0 11px #ffd44845;
+}
+#actions .call-choice:hover,#actions .call-choice:focus-visible{
+  border-color:#fff0a9;background:#635020;color:#fff8d9;
 }

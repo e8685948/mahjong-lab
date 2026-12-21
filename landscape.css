@@ -91,6 +91,7 @@
   --chart-rise:clamp(15px,calc(var(--wide-h) * .05),24px);
   --chart-fall:clamp(8px,calc(var(--wide-h) * .027),15px);
   --chart-reserve:0px;
+  --wide-tile-gap:clamp(1px,calc(var(--tile-unit) * 1.35),3px);
   --hand-base:calc(var(--hand-height) + 7px + var(--chart-reserve));
   --plane-size:min(max(162px,calc(var(--play-h) - var(--hand-base) + 4px)),calc(var(--usable-w) - 76px),635px);
   --seat-outset:max(0px,calc((var(--usable-w) - var(--plane-size)) * .36 - 10px));
@@ -206,7 +207,7 @@
 }
 [data-layout=wide][data-screen=table] #board .own :is(button,.tile) {pointer-events:auto}
 [data-layout=wide][data-screen=table] #board .own .hand {
-  width:100%;min-height:0;padding:0;margin:0;gap:clamp(1px,calc(var(--tile-unit) * 1.35),3px);
+  width:100%;min-height:0;padding:0;margin:0;gap:var(--wide-tile-gap);
 }
 [data-layout=wide][data-screen=table] #board .own .hand .tile {
   flex:0 0 auto;width:var(--hand-face);height:var(--hand-height);border-radius:4px;
@@ -219,10 +220,12 @@
 [data-layout=wide][data-screen=table] #board .graph-legend {display:none}
 [data-layout=wide][data-screen=table] #board .own .hand{--tsumo-gap:clamp(12px,calc(var(--hand-face) * .5),25px)}
 [data-layout=wide][data-screen=table] .own .auto-controls {
-  position:absolute;right:7px;bottom:100%;margin:0 0 4px;gap:3px;
+  position:absolute;left:7px;right:auto;
+  bottom:max(46px,calc(var(--play-h) * .5 - 73px));
+  margin:0;gap:4px;flex-direction:column;align-items:stretch;
 }
 [data-layout=wide][data-screen=table] .own .auto-controls button {
-  width:clamp(26px,4.7vw,36px);min-height:32px;font-size:.88rem;
+  width:clamp(27px,calc(var(--usable-w) * .043),36px);min-height:32px;font-size:.88rem;
 }
 [data-layout=wide][data-screen=table] #board .own #reach-action {width:39px}
 [data-layout=wide][data-screen=table] #live .controls {
@@ -272,4 +275,14 @@
 }
 [data-layout=wide][data-screen=table] #board .table-seat.table-seat-0 .corner-melds .rack-meld{
   width:max-content;justify-content:flex-end;
+}
+
+
+[data-layout=wide][data-screen=table] #board .own{
+  --hand-draw-space:0px;
+  --hand-row-width:calc(var(--hand-count,14) * var(--hand-face) + (var(--hand-count,14) - 1) * var(--wide-tile-gap) + var(--hand-draw-space));
+}
+[data-layout=wide][data-screen=table] #board .own[data-draw]{--hand-draw-space:clamp(12px,calc(var(--hand-face) * .5),25px)}
+[data-layout=wide][data-screen=table] #board .own .decision-clock{
+  top:auto;bottom:calc(100% + 4px);right:max(7px,calc((100% - var(--hand-row-width)) / 2));
 }

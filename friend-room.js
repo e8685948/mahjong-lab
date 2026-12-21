@@ -1,3 +1,4 @@
+import { clockLimit, timeoutChoice } from './decision-clock.js?v=0.16.0';
 import { splitReview, reviewReceiver } from './friend-review.js?v=0.15.0';
 import { reactionsAfterRon } from './play-options.js?v=0.13.1';
 import { publicWinResult, publicDrawResult } from './win-result.js?v=0.15.0';
@@ -38,12 +39,13 @@ const send=(connection,type,data)=>{
   if(!connection?.open)return false;
   try{connection.send(outbound(type,data));return true;}catch{return false;}
 };
-export function consumeChoice(pending,seat,payload){
+export function consumeChoice(pending,seat,payload,onChoice){
   const p=pending.get(seat);
   if(!p||p.token!==payload?.turn||typeof payload.key!=='string')return false;
   const choice=p.legal.find(a=>a.key===payload.key);
   if(!choice)return false;
   pending.delete(seat);
+  clearTimeout(p.timer);onChoice?.(choice,p);
   p.reply(choice.reply);
   return true;
 }
@@ -101,7 +103,7 @@ const missingDelays=[600,1100,1800,2500,3800,4800];
 export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,relay}={}){
   const id=freshRoom(), peer=await peerInstance(id,relay), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
-  let closed=false, phase='lobby', count=0, series=0, resultGate=null;
+  let closed=false, phase='lobby', count=0, series=0, resultGate=null,limit=null;
   let registered=false, lastOnline=false, reconnectTimer=null, retries=0;
   const emitAvailability=online=>{
     if(lastOnline===online)return;
@@ -139,11 +141,32 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
     window.removeEventListener('online',inForeground);
     for(const m of members.values())send(m.conn,'end',{reason});
     for(const c of waiting)c.close();
-    for(const p of pending.values())p.reply({});
+    for(const p of pending.values()){clearTimeout(p.timer);p.reply({});}
     pending.clear();resultGate?.done();resultGate=null;
     setTimeout(()=>peer.destroy(),250);
   }
   const fail=reason=>{if(closed)return;close(reason);onEnd?.(reason);};
+  const outcome=(seat,p,choice,timedOut)=>{
+    const m=members.get(seat);
+    if(m?.decisionClock&&p.deadline)
+      send(m.conn,'decision-applied',{turn:p.token,action:narrowAction(choice),timedOut});
+  };
+  function expire(seat,deadline){
+    const p=pending.get(seat);
+    if(!p||closed||phase!=='match'||!deadline||p.deadline!==deadline||Date.now()<deadline)return false;
+    const choice=timeoutChoice(p.legal);
+    if(!choice)return false;
+    pending.delete(seat);clearTimeout(p.timer);
+    outcome(seat,p,choice,true);
+    send(members.get(seat)?.conn,'state',{view:p.view});
+    p.reply(choice.reply);
+    return true;
+  }
+  const sendDecision=(seat,p)=>{
+    const m=members.get(seat),data={view:p.view,turn:p.token,legal:p.legal.map(narrowAction)};
+    if(m?.decisionClock&&p.deadline)data.remainingMs=Math.max(0,p.deadline-Date.now());
+    return send(m?.conn,'state',data);
+  };
   const timer=setTimeout(()=>fail('部屋を作れなかったよ。通信を確認して、もう一度試してね。'),16000);
   document.addEventListener('visibilitychange',inForeground);
   window.addEventListener('online',inForeground);
@@ -174,7 +197,8 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
     conn.on('data',m=>{
       if(closed||!message(m))return;
       if(seat!=null){
-        if(m.type==='choose'&&phase==='match')consumeChoice(pending,seat,m);
+        if(m.type==='choose'&&phase==='match'&&!expire(seat,pending.get(seat)?.deadline))
+          consumeChoice(pending,seat,m,(choice,p)=>outcome(seat,p,choice,false));
         if(m.type==='win-ready'&&phase==='match')acknowledgeResult(resultGate,seat,m.token);
         if(m.type==='leave')conn.close();
         return;
@@ -187,7 +211,7 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
-      members.set(seat,{conn,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true});
+      members.set(seat,{conn,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
       send(conn,'welcome',{seat});announce();
     });
     const gone=()=>{
@@ -204,16 +228,27 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
     id,roster,close,
     begin(config){
       if(closed||!canStartFriendMatch(phase,wanted.length,members.size))return null;
-      phase='match';const number=++series;
+      phase='match';limit=config.clockSeconds==null?null:clockLimit(config.clockSeconds);const number=++series;
       for(const m of members.values())send(m.conn,'start',{config,number});
       return {names:Object.fromEntries([...members].map(([s,m])=>[s,m.name])),number};
     },
     state(seat,view){if(!closed&&view&&phase==='match'&&!pending.has(seat))send(members.get(seat)?.conn,'state',{view});},
     ask(seat,view,legal,reply){
       if(closed||phase!=='match'){reply({});return;}
-      const token=++count;
-      pending.set(seat,{token,legal,reply,view});
-      if(!send(members.get(seat)?.conn,'state',{view,turn:token,legal:legal.map(narrowAction)}))
+      const old=pending.get(seat);clearTimeout(old?.timer);
+      const deadline=limit&&timeoutChoice(legal)?Date.now()+limit*1000:null;
+      const p={token:++count,legal,reply,view,deadline,timer:null};
+      if(deadline){
+        const check=()=>{
+          const live=pending.get(seat);
+          if(live?.deadline!==deadline)return;
+          if(Date.now()<deadline){live.timer=setTimeout(check,Math.max(1,deadline-Date.now()));return;}
+          expire(seat,deadline);
+        };
+        p.timer=setTimeout(check,Math.max(1,deadline-Date.now()));
+      }
+      pending.set(seat,p);
+      if(!sendDecision(seat,p))
         fail('友人に手番を送れなかったため、対局を終了したよ。');
     },
     prioritizeRon(seat,priority){
@@ -222,14 +257,14 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
       const legal=reactionsAfterRon(p.legal,priority);
       if(legal===p.legal||legal.length===p.legal.length)return;
       if(!legal.some(a=>a.kind==='hora')){
-        pending.delete(seat);
+        pending.delete(seat);clearTimeout(p.timer);
         send(members.get(seat)?.conn,'state',{view:p.view});
         p.reply({});return;
       }
       // Use a new token; a call sent from the superseded menu cannot take effect.
       const token=++count;
-      pending.set(seat,{...p,legal,token});
-      if(!send(members.get(seat)?.conn,'state',{view:p.view,turn:token,legal:legal.map(narrowAction)}))
+      const next={...p,legal,token};pending.set(seat,next);
+      if(!sendDecision(seat,next))
         fail('友人に手番を送れなかったため、対局を終了したよ。');
     },
     showWin(raw,viewers){
@@ -255,6 +290,7 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
     finish(result,detailsBySlot={}){
       if(closed)return;
       phase='finished';
+      for(const p of pending.values())clearTimeout(p.timer);pending.clear();
       for(const [seat,m] of members){
         const details=detailsBySlot[seat];
         for(const part of m.reviewParts?splitReview(details?.review):[])if(!send(m.conn,'review-part',{number:series,...part}))break;
@@ -309,7 +345,7 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd,onDiagnostic,re
     if(!attempt){retryMissing();return;}
     conn=attempt;
     const current=()=>!closed&&conn===attempt;
-    attempt.on('open',()=>{if(current())send(attempt,'hello',{name:cleanName(name),winCard:true,drawCard:true,reviewParts:true});});
+    attempt.on('open',()=>{if(current())send(attempt,'hello',{name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
     attempt.on('data',m=>{
       if(!current()||!message(m))return;
       if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
