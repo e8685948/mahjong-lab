@@ -55,3 +55,32 @@
 [data-layout=wide] .win-header{padding-block:7px 5px}
 [data-layout=wide] .win-footer{padding-bottom:7px}
 @media(max-width:330px){.win-header,.win-content{padding-inline:10px}.win-scores{font-size:.75rem}}
+/* State the outcome prominently, including on the rotated mobile table. */
+#win-dialog .win-header h2 {
+  color:#ffdd88;font-size:clamp(1.65rem,7dvmin,3.1rem);
+  font-weight:850;letter-spacing:.12em;text-shadow:0 2px 9px #8a651d66;
+}
+#win-dialog[data-result=draw] .win-header h2 {color:#c8e5ec;text-shadow:none}
+#win-dialog[data-result=draw] .win-who:empty {display:none}
+[data-layout=wide] #win-dialog[data-result=draw] .win-content {display:block}
+@media(prefers-reduced-motion:no-preference){
+  #win-dialog[open] .win-header h2 {animation:round-outcome-in .26s ease-out both}
+  @keyframes round-outcome-in {from {opacity:.25;transform:translateY(.14em)} to {opacity:1;transform:translateY(0)}}
+}
+.win-callout{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:1}
+.win-callout span{opacity:0}
+@media(prefers-reduced-motion:no-preference){
+  #win-dialog[open] .win-callout span{
+    padding:.4em .84em;border:1px solid #eaca7a;border-radius:.28em;
+    background:#162531f0;color:#ffdf87;font-size:clamp(2rem,12dvmin,5rem);
+    font-weight:900;line-height:1.15;letter-spacing:.12em;
+    text-shadow:0 .05em .14em #1e160a;box-shadow:0 4px 22px #0009;
+    animation:round-callout .75s ease-out both;
+  }
+  #win-dialog[open][data-result=draw] .win-callout span{color:#dcf1f7;border-color:#a9d2df}
+  @keyframes round-callout{
+    0%{opacity:0;transform:scale(.88)}
+    16%,65%{opacity:1;transform:scale(1)}
+    100%{opacity:0;transform:scale(1.04)}
+  }
+}

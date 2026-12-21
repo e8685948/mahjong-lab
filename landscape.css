@@ -232,3 +232,11 @@
   padding:0 .28em;font-size:.77em;font-weight:750;line-height:1.4;white-space:nowrap;
   font-variant-numeric:tabular-nums;
 }
+
+/* Keep the owner's melds to the right, inside the right rack's inner edge. */
+[data-layout=wide][data-screen=table] #board .table-seat.table-seat-0 .corner-melds{
+  right:calc(13.1% - var(--seat-outset,0px));align-items:flex-end;
+}
+[data-layout=wide][data-screen=table] #board .table-seat.table-seat-0 .corner-melds .rack-meld{
+  width:max-content;justify-content:flex-end;
+}

@@ -39,3 +39,18 @@ export function buildWinResult(h,model,{nameFor,round}={}){
     yaku:h.hupai?.map(y=>({name:y.name,han:y.fanshu})),
     rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??rowNames[id],before:model.defen[id],change:h.fenpei[i]}))});
 }
+
+// Draw settlements have no winner or concealed hands in the room payload.
+export function publicDrawResult(result){
+  if(result?.kind!=='draw'||!Array.isArray(result.rows)||result.rows.length!==4
+      ||new Set(result.rows.map(r=>r?.id)).size!==4
+      ||!result.rows.every(r=>seat(r?.id)&&point(r.before)&&point(r.change)))return null;
+  return {kind:'draw',reason:name(result.reason),round:name(result.round),
+    honba:int(result.honba,99),sticks:int(result.sticks,99),
+    rows:result.rows.map(r=>({id:r.id,name:name(r.name),before:r.before,change:r.change}))};
+}
+export function buildDrawResult(draw,model,{nameFor,round}={}){
+  if(!draw||!Array.isArray(model?.player_id)||!Array.isArray(draw.fenpei))return null;
+  return publicDrawResult({kind:'draw',reason:draw.name,round,honba:model.changbang,sticks:model.lizhibang,
+    rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??model.player?.[id],before:model.defen[id],change:draw.fenpei[i]}))});
+}

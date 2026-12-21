@@ -1,12 +1,12 @@
 import { assistantId, dennoRecommendation, pxrRecommendation } from './assistant-ai.js';
-import { Seat, Bridge, adviceFor, handParts } from './game-adapter.js?v=0.13.0';
+import { Seat, Bridge, adviceFor, handParts } from './game-adapter.js?v=0.15.0';
 import { matchFormat, matchRules, rulePreset } from './match-settings.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
 import { afterRiichi } from './play-options.js?v=0.13.1';
 
 const winds='東南西北';
 const inputKeys=['qipai','zimo','dapai','fulou','gang','gangzimo','kaigang','hule','pingju'];
-const fail=()=>Error('この牌譜は再分析できないよ。完了したCPU・AI卓の牌譜が必要。');
+const fail=()=>Error('この牌譜は再分析できないよ。最後まで対局したときの牌譜が必要。');
 
 class ReplaySeat extends Seat {
   constructor(){super(0,{},{},'off');}
@@ -64,8 +64,8 @@ function observerSignature(seat){
     })});
 }
 export function projectReplay(entry){
-  const p=entry?.paipu, list=entry?.moments;
-  if(entry?.friends||entry?.finished!==true||!Array.isArray(p?.log)||!p.log.length||
+  const p=entry?.friends?entry?.friendReview:entry?.paipu, list=entry?.moments;
+  if(entry?.finished!==true||!Array.isArray(p?.log)||!p.log.length||
       !Number.isInteger(p.qijia)||p.qijia<0||p.qijia>3||!Array.isArray(list)||!list.length)throw fail();
   const seat=new ReplaySeat(), bridge=new Bridge(0), moments=list.map(x=>signature(x.snapshot)), plan=[];
   const f=matchFormat(entry.format);

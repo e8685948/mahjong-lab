@@ -1,5 +1,6 @@
+import { splitReview, reviewReceiver } from './friend-review.js?v=0.15.0';
 import { reactionsAfterRon } from './play-options.js?v=0.13.1';
-import { publicWinResult } from './win-result.js?v=0.12.0';
+import { publicWinResult, publicDrawResult } from './win-result.js?v=0.15.0';
 const VERSION=1;
 const ROOM=/^ml-[a-f0-9]{32}$/;
 let library;
@@ -186,7 +187,7 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
-      members.set(seat,{conn,name:cleanName(m.name),winCard:m.winCard===true});
+      members.set(seat,{conn,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true});
       send(conn,'welcome',{seat});announce();
     });
     const gone=()=>{
@@ -232,17 +233,17 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
         fail('友人に手番を送れなかったため、対局を終了したよ。');
     },
     showWin(raw,viewers){
-      const result=publicWinResult(raw);
+      const draw=raw?.kind==='draw',result=draw?publicDrawResult(raw):publicWinResult(raw);
       if(closed||phase!=='match'||!result)return null;
-      const recipients=[...members].filter(([slot,m])=>m.winCard&&result.rows.some(r=>r.id===viewers[slot]));
+      const recipients=[...members].filter(([slot,m])=>(draw?m.drawCard:m.winCard)&&result.rows.some(r=>r.id===viewers[slot]));
       if(!recipients.length)return null;
       const token=++count;
       let done;
       const wait=new Promise(resolve=>{done=resolve;});
       resultGate={token,waiting:new Set(recipients.map(([slot])=>slot)),done};
       for(const [slot,m] of recipients){
-        if(!send(m.conn,'win-result',{result,token,viewer:viewers[slot],number:series})){
-          fail('友人に和了結果を送れなかったため、対局を終了したよ。');break;
+        if(!send(m.conn,draw?'draw-result':'win-result',{result,token,viewer:viewers[slot],number:series})){
+          fail('友人に局の結果を送れなかったため、対局を終了したよ。');break;
         }
       }
       return {wait,clear(){
@@ -254,7 +255,12 @@ export async function hostRoom(seats,{onReady,onAvailability,onChange,onEnd,rela
     finish(result,detailsBySlot={}){
       if(closed)return;
       phase='finished';
-      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series,handStats:detailsBySlot[seat]?.handStats,cpus:detailsBySlot[seat]?.cpus,point:detailsBySlot[seat]?.point});
+      for(const [seat,m] of members){
+        const details=detailsBySlot[seat];
+        for(const part of m.reviewParts?splitReview(details?.review):[])if(!send(m.conn,'review-part',{number:series,...part}))break;
+        send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series,
+          handStats:details?.handStats,cpus:details?.cpus,point:details?.point});
+      }
     },
   };
 }
@@ -263,7 +269,7 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd,onDiagnostic,re
   if(!isRoomId(id))throw Error('招待リンクを確認してね。');
   const peer=await peerInstance(null,relay);
   const badge='（部屋番号 '+roomBadge(id)+'）';
-  let conn,closed=false,accepted=false,missing=0,retryTimer=null;
+  let conn,closed=false,accepted=false,missing=0,retryTimer=null,matchNumber=null,receiver=null;
   const discardConnection=()=>{
     const old=conn;
     conn=null;
@@ -303,12 +309,21 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd,onDiagnostic,re
     if(!attempt){retryMissing();return;}
     conn=attempt;
     const current=()=>!closed&&conn===attempt;
-    attempt.on('open',()=>{if(current())send(attempt,'hello',{name:cleanName(name),winCard:true});});
+    attempt.on('open',()=>{if(current())send(attempt,'hello',{name:cleanName(name),winCard:true,drawCard:true,reviewParts:true});});
     attempt.on('data',m=>{
       if(!current()||!message(m))return;
       if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
       if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。',m.type);return;}
-      if(accepted)onMessage?.(m);
+      if(!accepted)return;
+      if(m.type==='start'){matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='review-part'){
+        if(m.number===matchNumber)receiver?.push(m);
+        return;
+      }
+      if(m.type==='finished'&&m.number===matchNumber){
+        m={...m,review:receiver?.finish()};receiver=null;matchNumber=null;
+      }
+      onMessage?.(m);
     });
     attempt.on('close',()=>{if(current())fail(accepted?'ホストとの接続が切れたよ。'+connectionHelp:
       '入室前に接続が切れたよ。'+connectionHelp+networkHelp,'channel-close');});

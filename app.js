@@ -1,13 +1,14 @@
+import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
 import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.13.0';
-import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-result.js?v=0.12.0';
+import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDrawResult, scoreChange } from './win-result.js?v=0.15.0';
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.14.2';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.15.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
-import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.13.0';
+import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.15.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.13.1';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
@@ -123,11 +124,17 @@ function showWinCard(r,viewer,{waiting=false}={}){
   dismissWin();
   const dialog=$('win-dialog'), next=$('win-next'), who=$('win-who'),hand=$('win-hand');
   const nameAt=wind=>r.rows[wind].id===viewer?'あなた':r.rows[wind].name;
-  const winner=r.rows[r.winner];
-  $('win-title').textContent=r.from==null?'ツモ':'ロン';
+  const draw=r.kind==='draw', winner=r.rows[r.winner];
+  dialog.dataset.result=draw?'draw':r.from==null?'tsumo':'ron';
+  $('win-title').textContent=draw?'流局':r.from==null?'ツモ':'ロン';
+  const callout=create('span','',$('win-title').textContent);$('win-callout').replaceChildren(callout);
+  $('win-before').textContent=draw?'流局前':'和了前';
+  $('win-after').textContent=draw?'流局後':'和了後';
+  $('win-details').setAttribute('aria-label',draw?'流局内容':'和了内容');
+  for(const id of ['win-hand','win-yaku','win-indicators'])$(id).hidden=draw;
   $('win-round').textContent=r.round+(r.honba?' · '+r.honba+'本場':'')+(r.sticks?' · 供託 '+r.sticks+'本':'');
-  who.replaceChildren(document.createTextNode(W[r.winner]+'家 '+nameAt(r.winner)));
-  if(r.from!=null)who.append(create('span','win-payer',' ← '+W[r.from]+'家 '+nameAt(r.from)));
+  who.replaceChildren(document.createTextNode(draw?(r.reason&&r.reason!=='流局'?r.reason:''):W[r.winner]+'家 '+nameAt(r.winner)));
+  if(!draw&&r.from!=null)who.append(create('span','win-payer',' ← '+W[r.from]+'家 '+nameAt(r.from)));
   hand.replaceChildren();
   if(r.hand){
     const h=handParts(Majiang.Shoupai.fromString(r.hand)), d=doraIndicators([...r.dora,...r.ura]);
@@ -139,19 +146,22 @@ function showWinCard(r,viewer,{waiting=false}={}){
       const melds=create('span','win-melds');addMelds(melds,h.melds,d);hand.append(melds);
     }
   }
-  $('win-yaku').replaceChildren(...r.yaku.map(y=>{
+  $('win-yaku').replaceChildren(...(r.yaku??[]).map(y=>{
     const li=create('li','');li.append(create('span','',y.name),create('small','',typeof y.han==='string'?
       (y.han.length===1?'役満':y.han.length+'倍役満'):y.han+'翻'));return li;
   }));
-  const label=limitName(r);
-  $('win-total').replaceChildren(create('span','',[r.fu?r.fu+'符':'',r.han?r.han+'翻':'',label].filter(Boolean).join(' ')),
-    create('strong','',scoreChange(winner.change)+'点'));
-  if(winner.change!==r.base)$('win-total').append(create('small','micro','和了点 '+r.base.toLocaleString('ja-JP')+'点＋本場・供託'));
+  $('win-total').replaceChildren();
   $('win-indicators').replaceChildren();
-  for(const [label,arr] of [['ドラ表示',r.dora],['裏ドラ表示',r.ura]]){
-    if(!arr.length)continue;
-    const div=create('div','');div.append(create('small','',label),...arr.map(p=>tile(p)));$('win-indicators').append(div);
-  }
+  if(!draw){
+    const label=limitName(r);
+    $('win-total').replaceChildren(create('span','',[r.fu?r.fu+'符':'',r.han?r.han+'翻':'',label].filter(Boolean).join(' ')),
+      create('strong','',scoreChange(winner.change)+'点'));
+    if(winner.change!==r.base)$('win-total').append(create('small','micro','和了点 '+r.base.toLocaleString('ja-JP')+'点＋本場・供託'));
+    for(const [label,arr] of [['ドラ表示',r.dora],['裏ドラ表示',r.ura]]){
+      if(!arr.length)continue;
+      const div=create('div','');div.append(create('small','',label),...arr.map(p=>tile(p)));$('win-indicators').append(div);
+    }
+  }else $('win-total').textContent=r.rows.some(row=>row.change!==0)?'点数移動':'点数移動なし';
   $('win-scores').replaceChildren(...r.rows.map((row,i)=>{
     const tr=create('tr',row.id===viewer?'win-you':'');const th=create('th','',W[i]+' '+nameAt(i));th.scope='row';
     tr.append(th,create('td','',row.before.toLocaleString('ja-JP')),
@@ -424,7 +434,7 @@ function rememberReplay(key,outcome){
 }
 let replayEntryId='',replayEngine='recorded',replayJob=null,replayError='';
 const replayKey=(entry,engine)=>JSON.stringify([entry.id,engine]);
-const canReplay=entry=>Boolean(entry?.finished&&!entry.friends&&entry.paipu?.log?.length);
+const canReplay=entry=>Boolean(entry?.finished&&(entry.friends?entry.friendReview?.log?.length:entry.paipu?.log?.length));
 function cancelReplay(){
   const job=replayJob;
   replayJob=null;
@@ -438,16 +448,16 @@ function configureReplayEntry(entry){
 }
 function replayChoice(entry){
   const recorded=replayEngine==='recorded';
-  const engine=recorded?assistantId(entry.assistant):assistantId(replayEngine);
+  const engine=recorded?(entry.friends?'off':assistantId(entry.assistant)):assistantId(replayEngine);
   const map=!recorded?replayCache.get(replayKey(entry,engine)):null;
-  return {recorded,engine,map,forIndex:i=>entry.friends?[]:recorded?entry.moments[i]?.advice:map?.get(i)};
+  return {recorded,engine,map,forIndex:i=>recorded?(entry.friends?[]:entry.moments[i]?.advice):map?.get(i)};
 }
 function renderReplayReport(entry,data,summary){
   const select=$('review-engine'), m=entry.moments.length;
   select.value=replayEngine;
   select.options[0].textContent='対局時のAI（'+(entry.friends?'なし':assistantLabel(assistantId(entry.assistant)))+'）';
   for(let i=1;i<select.options.length;i++)select.options[i].disabled=!canReplay(entry);
-  select.disabled=entry.friends||!canReplay(entry);
+  select.disabled=!canReplay(entry);
   $('review-run').hidden=data.recorded||Boolean(data.map)||!canReplay(entry)||Boolean(replayJob);
   $('review-run').disabled=Boolean(game||guestMatch);
   $('review-cancel').hidden=!replayJob;
@@ -457,11 +467,11 @@ function renderReplayReport(entry,data,summary){
   $('review-points').textContent=summary.points==null?'—':summary.points.toFixed(1)+' / 100';
   $('review-progress').textContent=replayError||
     (replayJob?'解析中… '+replayJob.done+' / '+(replayJob.total||m)+'手確認':
-      entry.friends?'友人卓は対局中のヒントも再解析も対象外だよ。':
+      entry.friends&&!canReplay(entry)?'この友人卓には再解析用の記録がないよ。更新後に最後まで対局すれば解析できるよ。':
       !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
       !data.recorded&&!data.map?game||guestMatch?'対局を終えてから解析できるよ。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
       checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
-      '集計できる候補がないよ。別のAIで解析してみてね。');
+      entry.friends&&data.recorded?'対局中のヒントはないよ。AIを選べば終了後に解析できるよ。':'集計できる候補がないよ。別のAIで解析してみてね。');
 }
 async function runReplay(){
   const entry=library.find(x=>x.id===selected);
@@ -471,7 +481,7 @@ async function runReplay(){
   const controller=new AbortController(), job={controller,done:0,total:0};
   replayError='';replayJob=job;study();
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.14.0');
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.15.0');
     const outcome=await analyzeReplay(entry,engine,{signal:controller.signal,onProgress:({done,total,matched,phase})=>{
       if(replayJob!==job)return;
       job.done=done;job.total=matched||total;
@@ -517,17 +527,17 @@ function study(){
       (grade.points==null?'':' · '+grade.points.toFixed(1)+'点');
   }
   $('review-candidates').hidden=locked;
-  $('review-assistant-title').textContent=entry.friends||assistant==='off'?'打牌ヒント':name+'の候補';
-  $('review-assistant-note').textContent=entry.friends||assistant==='off'?'':(numeric?
+  $('review-assistant-title').textContent=assistant==='off'?'打牌ヒント':name+'の候補';
+  $('review-assistant-note').textContent=assistant==='off'?'':(numeric?
     '推奨度はMiaiがその手を選ぶ確率。':'このAIは推奨打牌のみ表示し、確率は出さないよ。')+
     ' 牌の下の3本は公開情報から計算した危険度の目安で、実測の放銃率ではないよ。';
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends));
   $('review-hand-view').disabled=!show;
-  const graph=!locked&&!entry.friends&&assistant!=='off'&&frame.snapshot&&hasDiscardAdvice(frameAdvice)?chartForHand(frame.snapshot,frameAdvice):null;
+  const graph=!locked&&assistant!=='off'&&frame.snapshot&&hasDiscardAdvice(frameAdvice)?chartForHand(frame.snapshot,frameAdvice):null;
   board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,graph,assistant});
   if(locked)$('review-advice').replaceChildren();
-  else if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓では打牌ヒントは記録しないよ。'));
+  else if(entry.friends&&data.recorded)$('review-advice').replaceChildren(create('p','micro','友人卓では対局時のヒントは記録しないよ。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
   else advice($('review-advice'),frameAdvice,frame.snapshot,assistant);
@@ -848,7 +858,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.14.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.15.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -927,9 +937,9 @@ function handleGuestMessage(m){
     status('友人卓 · 対局中');analysisOpen=false;tab(false);updateLayout();return;
   }
   if(!guestMatch)return;
-  if(m.type==='win-result'&&m.number===friendRound&&Number.isSafeInteger(m.token)){
-    const result=publicWinResult(m.result);
-    if(!result||!result.rows.some(r=>r.id===m.viewer)){failRoom('和了結果を受け取れなかったよ。');return;}
+  if((m.type==='win-result'||m.type==='draw-result')&&m.number===friendRound&&Number.isSafeInteger(m.token)){
+    const result=m.type==='draw-result'?publicDrawResult(m.result):publicWinResult(m.result);
+    if(!result||!result.rows.some(r=>r.id===m.viewer)){failRoom('局の結果を受け取れなかったよ。');return;}
     const decision=showWinCard(result,m.viewer,{waiting:true});
     guestWinToken=m.token;
     void decision.then(ok=>{if(ok&&guestWinToken===m.token&&!guest?.readyForNext(m.token))failRoom('ホストとの接続が切れたよ。');});
@@ -942,7 +952,7 @@ function handleGuestMessage(m){
     const view=withGuestOrder(m.view);riichi=false;
     const valid=Number.isSafeInteger(m.turn)&&Array.isArray(m.legal)&&m.legal.length;
     pending=valid?{legal:m.legal,advice:[],snapshot:view,reply:(_,key)=>{if(!guest?.choose(m.turn,key))failRoom('ホストとの接続が切れたよ。');}}:null;
-    if(typeof m.view.resultMessage==='string')$('match-message').textContent=m.view.resultMessage;
+    $('match-message').textContent=typeof m.view.resultMessage==='string'?m.view.resultMessage:'';
     liveRender(view);scheduleAuto();
   }
   if(m.type==='finished'){
@@ -951,6 +961,7 @@ function handleGuestMessage(m){
     clearTimeout(autoTimer);pending=null;guestMatch=false;current.finished=true;current.result={rank:[m.rank],scores:[m.score]};
     if(competitionPreset(current.rule)&&typeof m.point==='number'&&Number.isFinite(m.point))current.result.point=m.point;
     current.handStats=validHandStats(m.handStats);
+    if(m.review)current.friendReview=m.review;
     if(Array.isArray(m.cpus))current.cpus=m.cpus.filter(x=>cpuTypes.includes(x));
     recordFinished(current);
     endScreen(m.rank,m.score,current.result.point);
@@ -1048,15 +1059,16 @@ async function startMatch(config,host=null){
     return false;
   };
   const ui={
-    resultPause:1200,snapshot,cancelled:()=>s!==session,ask(p){
+    snapshot,cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
     },
-    async showWin(h){
+    async showResult(event){
       if(s!==session||!game)return;
       const model=game.model;
-      const result=buildWinResult(h,model,{round:(W[model.zhuangfeng]||'東')+(model.jushu+1)+'局',
+      const build=event.hule?buildWinResult:buildDrawResult;
+      const result=build(event.hule??event.pingju,model,{round:(W[model.zhuangfeng]||'東')+(model.jushu+1)+'局',
         nameFor:id=>id===0?(host?'ホスト':'あなた'):model.player[id]});
       if(!result)return;
       const guests=host?.showWin(result,roomViewers);
@@ -1088,7 +1100,7 @@ async function startMatch(config,host=null){
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:assistant));
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
-    kaiju(){},redraw(){if(s!==session)return;handOrder=[];if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
+    kaiju(){},redraw(){if(s!==session)return;handOrder=[];$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
       if(s!==session)return;
       hostRender();
       if(ev?.hule){
@@ -1105,10 +1117,11 @@ async function startMatch(config,host=null){
     if(competitionPreset(preset))current.result.point=Number(paipu.point[0]);
     // A network table never persists the host's omniscient log.
     if(!host)current.paipu=paipu;
+    else current.friendReview=playerReview(paipu,0);
     current.handStats=statsFromPaipu(paipu);
     if(host){
       const bySlot=Object.fromEntries(seating.flatMap(({slot},i)=>cpus[i]==='friend'?[[slot,{
-        point:competitionPreset(preset)?Number(paipu.point[i+1]):undefined,handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
+        review:playerReview(paipu,i+1),point:competitionPreset(preset)?Number(paipu.point[i+1]):undefined,handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
       }]]:[]));
       host.finish(resultsByRoomSlot(seating,paipu),bySlot);
     }

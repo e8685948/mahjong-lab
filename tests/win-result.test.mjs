@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildWinResult,publicWinResult,limitName,scoreChange} from '../win-result.js';
+import {buildWinResult,publicWinResult,buildDrawResult,publicDrawResult,limitName,scoreChange} from '../win-result.js';
 import {acknowledgeResult} from '../friend-room.js';
 const h={l:2,baojia:3,shoupai:'m123p345s678z11122',fu:30,fanshu:5,defen:8000,fubaopai:['m7'],
   hupai:[{name:'立直',fanshu:1},{name:'ドラ',fanshu:4}],fenpei:[0,0,9300,-8300]};
@@ -33,4 +33,14 @@ test('only the right guest can acknowledge the right result, once',()=>{
   assert.equal(done,0);
   assert.equal(acknowledgeResult(gate,3,2),true);
   assert.equal(done,1);
+});
+test('draw uses engine tenpai deltas with wind mapping and no concealed data',()=>{
+  const r=buildDrawResult({name:'荒牌平局',fenpei:[1500,-1500,1500,-1500],shoupai:['never transmit']},model,{round:'南3局'});
+  assert.deepEqual(r.rows.map(x=>[x.id,x.before+x.change]),[[2,26500],[3,21500],[0,27500],[1,23500]]);
+  assert.equal(r.kind,'draw');
+  assert.equal(r.reason,'荒牌平局');
+  assert.equal(r.sticks,1);
+  assert.equal(publicDrawResult({...r,hand:'secret'}).hand,undefined);
+  assert.equal(publicDrawResult({...r,rows:r.rows.map(row=>({...row,id:0}))}),null);
+  assert.deepEqual(buildDrawResult({name:'九種九牌',fenpei:[0,0,0,0]},model).rows.map(x=>x.change),[0,0,0,0]);
 });
