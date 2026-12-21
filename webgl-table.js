@@ -44,15 +44,23 @@ const resizeWatch=typeof ResizeObserver==='function'?new ResizeObserver(queue):n
 
 function positionLabels(board,stage,view,world,w,h){
   const table=stage.querySelector('.table'),hub=table?.querySelector('.center-hub');
-  if(hub){
-    const a=worldProject(-HUB_HALF,0,HUB_TOP,view,w,h),b=worldProject(HUB_HALF,0,HUB_TOP,view,w,h);
-    const c=worldProject(0,-HUB_HALF,HUB_TOP,view,w,h),d=worldProject(0,HUB_HALF,HUB_TOP,view,w,h);
-    table.style.setProperty('--hub-x',(w/2-table.offsetLeft)+'px');
-    table.style.setProperty('--hub-y',((c.y+d.y)/2-table.offsetTop)+'px');
-    table.style.setProperty('--hub-width',(b.x-a.x)+'px');
-    table.style.setProperty('--hub-height',(d.y-c.y)+'px');
-  }
   const rotated=document.documentElement.dataset.rotated==='true',rect=stage.getBoundingClientRect();
+  if(hub){
+    // Position against the table's padding box, retaining fractional CSS pixels.
+    const canvas=stage.querySelector('.table-webgl').getBoundingClientRect();
+    const box=table.getBoundingClientRect();
+    const sx=(rotated?canvas.height:canvas.width)/w,sy=(rotated?canvas.width:canvas.height)/h;
+    const x=(rotated?canvas.top-box.top:canvas.left-box.left)-table.clientLeft;
+    const y=(rotated?box.right-canvas.right:canvas.top-box.top)-table.clientTop;
+    // Fit both vertical nameplates inside the narrower, far end of their span.
+    const edge=document.documentElement.dataset.layout==='wide'?-HUB_HALF*.6:0;
+    const a=worldProject(-HUB_HALF,edge,HUB_TOP,view,w,h),b=worldProject(HUB_HALF,edge,HUB_TOP,view,w,h);
+    const c=worldProject(0,-HUB_HALF,HUB_TOP,view,w,h),d=worldProject(0,HUB_HALF,HUB_TOP,view,w,h);
+    table.style.setProperty('--hub-x',(x+w*sx/2)+'px');
+    table.style.setProperty('--hub-y',(y+(c.y+d.y)*sy/2)+'px');
+    table.style.setProperty('--hub-width',((b.x-a.x)*sx)+'px');
+    table.style.setProperty('--hub-height',((d.y-c.y)*sy)+'px');
+  }
   for(let seat=1;seat<4;seat++){
     const label=table?.querySelector('.table-seat-'+seat+' .seat-declaration'),rack=world.racks[seat];
     if(!label||!rack)continue;
