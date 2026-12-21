@@ -118,7 +118,7 @@ function addMelds(target,melds,doras){
   }
 }
 const roundCue=$('round-announcement');
-const ROUND_CUE_MS=3000;
+const ROUND_CUE_MS=2000;
 let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
@@ -245,6 +245,19 @@ function renderSeatDeclarations(){
     mark.style.setProperty('--declaration-delay',(-elapsed)+'ms');
     mark.style.setProperty('--declaration-upright',(-SEAT_ROTATIONS[cue.seat])+'deg');
     at.append(mark);
+    // A large label at either side stays centered unless it would clip the edge.
+    const surface=live.querySelector('.board')?.getBoundingClientRect();
+    if(surface){
+      const box=mark.getBoundingClientRect(), inset=4;
+      const dx=Math.max(0,surface.left+inset-box.left)+Math.min(0,surface.right-inset-box.right);
+      const dy=Math.max(0,surface.top+inset-box.top)+Math.min(0,surface.bottom-inset-box.bottom);
+      if(dx||dy){
+        const local=discardOffset(dx,dy,document.documentElement.dataset.rotated==='true');
+        const a=-SEAT_ROTATIONS[cue.seat]*Math.PI/180;
+        const c=Math.cos(a),s=Math.sin(a);
+        mark.style.translate=(local.x*c-local.y*s)+'px '+(local.x*s+local.y*c)+'px';
+      }
+    }
   }
 }
 function paintRacks(root,s,show,view){
@@ -1087,7 +1100,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.16.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.16.3'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
