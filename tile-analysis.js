@@ -1,4 +1,4 @@
-import { meldParts, tileName } from './game-adapter.js?v=0.5.1';
+import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 
 const tilePattern=/^(?:[mps][0-9]|z[1-7])/;
 const valid=p=>typeof p==='string'&&tilePattern.test(p);

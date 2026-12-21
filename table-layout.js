@@ -13,3 +13,11 @@ export function opponentRack(opponent, {show=false,view='current',publicMelds=[]
     melds:[...melds]
   };
 }
+
+// Older recordings only stored seat winds and the round label. A player
+// retains the original dealer marker even when the current East seat changes.
+export function isStartingSeat(seat,round){
+  if(typeof seat?.starter==='boolean')return seat.starter;
+  const match=/^[東南西北]([1-4])局$/.exec(round??'');
+  return Boolean(match&&seat?.wind==='東南西北'[(5-Number(match[1]))%4]);
+}

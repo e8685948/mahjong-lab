@@ -1,9 +1,9 @@
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
-import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.5.1';
-import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.5.0';
-import { automaticAction, humanOptions, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js';
-import { SEAT_ROTATIONS, opponentRack } from './table-layout.js';
-import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js';
+import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.7.0';
+import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.7.0';
+import { automaticAction, humanOptions, normalizeCallSwitch, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js?v=0.7.0';
+import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
+import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js?v=0.7.0';
 import { recommendedDiscard, displayProbability } from './recommendation.js';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
@@ -64,7 +64,12 @@ function board(el,s,opts=[],display={}){
     const p=s.seats[n], seat=create('section','table-seat table-seat-'+n), header=create('div','seathead');
     seat.style.setProperty('--seat-rotation',SEAT_ROTATIONS[n]+'deg');
     header.append(create('b','seat-wind',p.wind),create('span','seat-name',n===0?'あなた':cpuLabel(p.cpu)),create('span','',p.score.toLocaleString('ja-JP')),p.riichi?create('span','riichi','立直'):'');
-    const river=create('div','river');
+    if(isStartingSeat(p,s.round)){
+      const marker=create('span','seat-starter','起家');marker.title='起家（東1局の親）';header.insertBefore(marker,header.children[1]);
+    }
+    const river=create('div','river'+(p.river.length>24?' river-dense':''));
+    river.style.setProperty('--river-rows',Math.max(4,Math.ceil(p.river.length/6)));
+
     river.setAttribute('aria-label',p.wind+'家の捨て牌');
     for(const d of p.river){
       const reach=d.includes('*');
@@ -79,7 +84,9 @@ function board(el,s,opts=[],display={}){
     table.append(seat);
   }
   const center=create('div','center');
-  center.append(create('b','',s.round),create('span','center-wall','残り '+s.wall));table.append(center);
+  const counters=create('span','center-counters');
+  counters.append(create('span','',s.honba+'本場'),create('span','','供託'+s.sticks));
+  center.append(create('b','',s.round),counters,create('span','center-wall','残り '+s.wall));table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
   const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));
   info.append(create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
@@ -113,7 +120,7 @@ function snapshot(seat){
   const i=seat._menfeng,maps=[0,1,2,3].map(d=>(i+d)%4);
   const hand=handParts(seat.shoupai);
   handOrder=auto.sort?hand.tiles:keepTileOrder(handOrder,hand.tiles);
-  return { round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,dora:[...b.shan.baopai],hand:{...hand,tiles:[...handOrder]},opponents:opponentHands(game?.model,startHands,i),seats:maps.map(l=>({wind:W[l],cpu:current?.cpus?.[b.player_id[l]-1],score:b.defen[b.player_id[l]],river:[...b.he[l]._pai],melds:[...b.shoupai[l]._fulou],riichi:b.shoupai[l].lizhi})) };
+  return { round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,dora:[...b.shan.baopai],hand:{...hand,tiles:[...handOrder]},opponents:opponentHands(game?.model,startHands,i),seats:maps.map(l=>({wind:W[l],starter:b.player_id[l]===b.qijia,cpu:current?.cpus?.[b.player_id[l]-1],score:b.defen[b.player_id[l]],river:[...b.he[l]._pai],melds:[...b.shoupai[l]._fulou],riichi:b.shoupai[l].lizhi})) };
 }
 function persist(){
   try{localStorage.setItem(LS,JSON.stringify(library.slice(0,10)));}catch{status('端末の容量不足。JSONで保存してね。');}
@@ -219,13 +226,14 @@ for(const [i,select] of cpuInputs.entries()){
   for(const id of cpuTypes){const o=create('option','',cpuLabel(id));o.value=id;select.append(o);}
   select.value=cpuType(prefs.cpus?.[i]);select.onchange=savePrefs;
 }
-const auto={calls:prefs.auto?.calls!==false,tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
+const auto={noCalls:normalizeCallSwitch(prefs.auto),tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
 const autoBar=$('auto-controls');
 const autoButtons=[...autoBar.querySelectorAll('[data-auto]')];
 function paintAuto(){for(const button of autoButtons){
   const on=auto[button.dataset.auto];
   button.setAttribute('aria-pressed',String(on));
   button.dataset.state=on?'ON':'OFF';
+  if(button.dataset.auto==='noCalls')button.title='鳴きなし：'+(on?'オン':'オフ');
 }}
 function scheduleAuto() {
   clearTimeout(autoTimer);
@@ -241,7 +249,7 @@ for(const button of autoButtons)button.onclick=()=>{
     if(pending && snap)pending.snapshot={...pending.snapshot,hand:snap.hand};
     liveRender(pending?.snapshot||snap);
   }else if(pending) {
-    if(key==='calls')riichi=false;
+    if(key==='noCalls')riichi=false;
     liveRender(pending.snapshot);
   }
   scheduleAuto();

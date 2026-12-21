@@ -1,10 +1,15 @@
-const cpuNames={miai:'Miai',strong:'CPU 強め',standard:'CPU 標準',denno:'電脳麻将 AI'};
+const cpuNames={miai:'Miai',strong:'CPU 強め',standard:'CPU 標準',defensive:'CPU 守備型',denno:'電脳麻将 AI'};
 export const cpuTypes=Object.keys(cpuNames);
 export const cpuType=value=>cpuTypes.includes(value)?value:'miai';
 export const cpuLabel=value=>cpuNames[cpuType(value)];
 
-export function humanOptions(legal, {calls=true}={}) {
-  return calls?legal:legal.filter(a=>!['chi','pon','daiminkan'].includes(a.kind));
+export function normalizeCallSwitch(options){
+  // Migrate old preferences (「鳴き」 ON) to the new inverted switch.
+  return typeof options?.noCalls==='boolean'?options.noCalls:options?.calls===false;
+}
+
+export function humanOptions(legal, options) {
+  return normalizeCallSwitch(options)?legal.filter(a=>!['chi','pon','daiminkan'].includes(a.kind)):legal;
 }
 export function automaticAction(legal,{win=false,tsumogiri=false}={}) {
   const winAction=legal.find(a=>a.kind==='hora');

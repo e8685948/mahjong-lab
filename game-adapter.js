@@ -1,4 +1,4 @@
-import { cpuAction } from './cpu.js';
+import { cpuAction } from './cpu.js?v=0.7.0';
 const winds=['E','S','W','N','P','F','C'];
 export const ordered=(a,ids)=>ids.reduce((out,id,i)=>(out[id]=a[i],out),[]);
 export const strip=p=>p.slice(0,2);
@@ -115,7 +115,7 @@ export class Seat extends Majiang.Player {
     if(Number.isInteger(result?.legalIndex))found=legal[result.legalIndex];
     if(!found) {
       if(this.engine==='miai')this.ui.fallback(this.engine);
-      found=cpuAction(this,legal,this.engine!=='standard');
+      found=cpuAction(this,legal,this.engine==='defensive'?'defensive':this.engine!=='standard');
     }
     reply(found.reply);
   }

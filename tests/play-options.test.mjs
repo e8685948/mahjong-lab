@@ -48,3 +48,21 @@ test('the two local strategies and Denno AI complete a mixed table',()=>{
   assert.equal(result.rank.length,4);
   assert.equal(result.defen.reduce((a,b)=>a+b,0),100000);
 });
+
+test('turning on the one-character no-calls switch hides open calls and preserves ron',()=>{
+  const legal=['pon','chi','daiminkan','hora','pass'].map(kind=>({kind}));
+  assert.equal(humanOptions(legal,{noCalls:false}),legal);
+  assert.deepEqual(humanOptions(legal,{noCalls:true}).map(x=>x.kind),['hora','pass']);
+  assert.deepEqual(humanOptions(legal,{calls:false}).map(x=>x.kind),['hora','pass']);
+  assert.equal(humanOptions(legal,{calls:false,noCalls:false}),legal);
+});
+test('defensive CPU prioritises a riichi opponent’s known safe discard',()=>{
+  const hand=Majiang.Shoupai.fromString('m123456789p22s34z1');
+  const open=Majiang.Shoupai.fromString('m123p123s123z1122*');
+  const he=Array.from({length:4},()=>new Majiang.He());
+  he[1].dapai('m1');
+  const player={shoupai:hand,_menfeng:0,model:{he,shan:{baopai:[]},shoupai:[hand,open,new Majiang.Shoupai(),new Majiang.Shoupai()]}};
+  const legal=[{kind:'dahai',p:'z1_'},{kind:'dahai',p:'m1'}];
+  assert.equal(cpuAction(player,legal).p,'z1_');
+  assert.equal(cpuAction(player,legal,'defensive').p,'m1');
+});

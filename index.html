@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.6.0"></head>
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.7.0"></head>
 <body>
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
@@ -17,7 +17,7 @@
     </div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回のみモデル約50 MBを読み込み。ログイン・APIキー不要。</p><p id="start-status" role="status"></p></section>
     <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p>
     <div id="auto-controls" class="auto-controls" role="group" aria-label="対局中の操作設定" hidden>
-      <button type="button" data-auto="sort" aria-label="自動理牌" title="自動理牌">理</button><button type="button" data-auto="calls" aria-label="鳴き" title="鳴き">鳴</button>
+      <button type="button" data-auto="sort" aria-label="自動理牌" title="自動理牌">理</button><button type="button" data-auto="noCalls" aria-label="鳴きなし" title="鳴きなし">鳴</button>
       <button type="button" data-auto="win" aria-label="自動和了" title="自動和了">和</button><button type="button" data-auto="tsumogiri" aria-label="自動ツモ切り" title="自動ツモ切り">切</button>
     </div><div class="hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> Miaiの候補一覧</label></div><section class="opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の牌を表向きにする</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section><div id="live-advice" hidden></div></section></div>
   </section>
@@ -34,4 +34,4 @@
   <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a> · <a href="https://github.com/kobalab/majiang-ai">電脳麻将 AI</a>（<a href="./licenses/majiang-ai.MIT.txt">MIT</a>）</div></footer>
 </main>
 <dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p>ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
-<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.6.0"></script></body></html>
+<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.7.0"></script></body></html>

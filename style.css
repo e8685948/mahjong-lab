@@ -143,3 +143,47 @@ button.brand:hover b{color:var(--gold)}
   [data-layout=wide] #live .table{width:min(100%,440px,max(135px,calc(100dvh - 218px - env(safe-area-inset-top) - env(safe-area-inset-bottom))))}
   [data-layout=wide] .own .auto-controls button{width:40px;min-height:34px}
 }
+
+/* River lanes terminate before the neighbouring lane, including at the sixth tile. */
+.table .river{
+  top:63.65%;
+  grid-template-columns:repeat(6,3.72cqw);
+  gap:.35cqw;
+}
+.table .river-cell{height:4.59cqw}
+.table .river-dense .river-cell{height:calc(19.2cqw / var(--river-rows) - .35cqw)}
+.table .river .reach{transform:rotate(90deg) scale(.76)}
+.table .center{width:24cqw;min-height:15.7cqw;max-height:18cqw;gap:.38cqw;font-size:clamp(.44rem,2.5cqw,.87rem)}
+.center-counters{display:flex;justify-content:center;gap:.85cqw;color:#ecdaa5;font-weight:650;font-size:clamp(.30rem,2.26cqw,.80rem);font-variant-numeric:tabular-nums}
+.table .seathead .seat-starter{font-weight:700;color:#ffdc9b;font-size:.85em;line-height:1;white-space:nowrap}
+
+/* Each tile has separate side and base faces; 2D uses its original tile art. */
+[data-tilt=on] .table{transform:perspective(1450px) rotateX(27deg) scale(.93)}
+[data-tilt=on] .board .tile{
+  --depth:clamp(1px,.69cqw,5px);
+  --ivory-side:#b3a685;
+  --ivory-base:#887252;
+  position:relative;
+  overflow:visible;
+  background-color:#fffdf0;
+}
+[data-tilt=on] .board .tile::before,[data-tilt=on] .board .tile::after{
+  content:"";position:absolute;pointer-events:none
+}
+[data-tilt=on] .board .tile::before{
+  top:0;left:calc(100% - .35px);bottom:calc(-1 * var(--depth));width:var(--depth);
+  background:linear-gradient(90deg,var(--ivory-side),var(--ivory-base));
+  clip-path:polygon(0 0,100% var(--depth),100% calc(100% - var(--depth)),0 100%);
+}
+[data-tilt=on] .board .tile::after{
+  top:calc(100% - .35px);left:0;right:calc(-1 * var(--depth));height:var(--depth);
+  background:linear-gradient(var(--ivory-side),var(--ivory-base));
+  clip-path:polygon(0 0,calc(100% - var(--depth)) 0,100% 0,calc(100% - var(--depth)) 100%,var(--depth) 100%);
+}
+[data-tilt=on] .table .river .tile{--depth:clamp(.75px,.48cqw,3px)}
+[data-tilt=on] .table .river .tile,[data-tilt=on] .own .tile:not(.recommended),[data-tilt=on] .opponent-rack .tile{
+  box-shadow:0 calc(var(--depth) + 1px) 2px #04091466
+}
+[data-tilt=on] .board .tile.tile-back{--ivory-side:#586f9b;--ivory-base:#172841;background-color:#263e62}
+[data-tilt=on] .own .tile{--depth:clamp(1.5px,.6vw,5px)}
+[data-tilt=on] .board .round-info .tile{--depth:1.5px}

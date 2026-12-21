@@ -11,7 +11,8 @@ function quality(player,h, strong) {
   const waits=Majiang.Util.tingpai(h)||[];
   return -sh*100+waits.reduce((a,p)=>a+Math.max(4-(live[p]||0),0),0);
 }
-export function cpuAction(player,legal,strong=false) {
+export function cpuAction(player,legal,style=false) {
+  const strong=Boolean(style), defensive=style==='defensive';
   const win=legal.find(a=>a.kind==='hora');if(win)return win;
   const hand=player.shoupai, pass=legal.find(a=>a.kind==='pass');
   if(pass) {
@@ -40,9 +41,9 @@ export function cpuAction(player,legal,strong=false) {
   for(const a of choices) {
     const next=hand.clone().dapai(a.p),sh=Majiang.Util.xiangting(next);
     const safe=threats.filter(r=>r.find(normalized(a.p))).length;
-    const fold=threats.length&&sh>=1;
-    const bonus=a.kind==='reach'&&(!threats.length||safe===threats.length)?6:0;
-    const score=quality(player,next,strong)+(strong?(fold?140:3)*safe+bonus-(a.p.includes('0')?5:0):0);
+    const fold=threats.length&&(defensive||sh>=1);
+    const bonus=a.kind==='reach'&&(!threats.length||(!defensive&&safe===threats.length))?6:a.kind==='reach'?-1:0;
+    const score=quality(player,next,strong)+(strong?(fold?(defensive?600:140):3)*safe+bonus-(a.p.includes('0')?5:0):0);
     if(score>bestScore){best=a;bestScore=score;}
   }
   return best??legal[0];

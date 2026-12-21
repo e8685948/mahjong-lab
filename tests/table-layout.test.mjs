@@ -17,3 +17,13 @@ test('old logs retain concealed racks alongside public melds',()=>{
     tiles:Array(7).fill(null),draw:null,melds:['z777+','m111=']
   });
 });
+
+test('starting dealer stays fixed after the seat winds advance, including older replays',async()=>{
+  const {isStartingSeat}=await import('../table-layout.js');
+  assert.ok(isStartingSeat({wind:'東'},'東1局'));
+  assert.ok(isStartingSeat({wind:'北'},'東2局'));
+  assert.ok(isStartingSeat({wind:'西'},'南3局'));
+  assert.ok(!isStartingSeat({wind:'東'},'南3局'));
+  assert.ok(isStartingSeat({wind:'南',starter:true},'西2局'));
+  assert.ok(!isStartingSeat({wind:'北',starter:false},'東2局'));
+});
