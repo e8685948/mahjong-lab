@@ -116,14 +116,16 @@ function setup(){
     const felt=[[-.41*w,-.49*h,0],[.41*w,-.49*h,0],[.41*w,.43*h,0],[-.41*w,.43*h,0]];
     mesh(felt,felt.map(([x,y])=>[x,y,-5]),[.115,.38,.25],[.26,.52,.38],[.062,.23,.15],3);
     const origin=canvas.getBoundingClientRect(),rotated=document.documentElement.dataset.rotated==='true';
-    for(const tile of board.querySelectorAll('.table-seat .tile,.own .tile')){
+    for(const tile of board.querySelectorAll('.table-seat .tile,.own .tile,.hand-reflow .tile')){
       const box=tile.getBoundingClientRect(),tw=tile.offsetWidth,th=tile.offsetHeight;
       if(!box.width||!box.height||!tw||!th)continue;
       const x=rotated?(box.top+box.height/2-origin.top):(box.left+box.width/2-origin.left);
       const y=rotated?(origin.right-box.left-box.width/2):(box.top+box.height/2-origin.top);
       const seat=tile.closest('.table-seat');
       const degrees=parseFloat(seat?.style.getPropertyValue('--seat-rotation'))||0;
-      const tx=getComputedStyle(tile).transform;
+      const tileStyle=getComputedStyle(tile);
+      if(tileStyle.visibility==='hidden')continue;
+      const tx=tileStyle.transform;
       const own=tx==='none'?null:new DOMMatrixReadOnly(tx);
       const scale=own?Math.hypot(own.a,own.b):1;
       const angle=degrees*Math.PI/180+(own?Math.atan2(own.b,own.a):0);
@@ -131,7 +133,7 @@ function setup(){
       const back=tile.classList.contains('tile-back'),called=tile.classList.contains('called');
       const tex=back?null:glyph(tile.querySelector('img'));
       // A standing hand has more projected depth than a tile on the felt.
-      const inHand=Boolean(tile.closest('.own .hand,.opponent-rack'));
+      const inHand=Boolean(tile.closest('.own .hand,.opponent-rack,.hand-reflow'));
       const thick=Math.max(3,Math.min(19,(inHand ? .60 : .40)*tw))*scale;
       const faceZ=3+thick;
       const halfW=Math.max(1,(tw*scale-1)/2),halfH=Math.max(1,(th*scale-thick*.31-1)/2);
@@ -169,7 +171,7 @@ function draw(){
     }
     scene.frame(board);
     // Continue drawing during CSS lift/release animations as well as pointer tracking.
-    if(board.querySelector('.discard-drag')||board.getAnimations?.({subtree:true}).some(a=>
+    if(board.querySelector('.discard-drag,.hand-reflow')||board.getAnimations?.({subtree:true}).some(a=>
       a.playState==='running'&&(a.effect?.target?.classList?.contains('discard-gesture'))))queue();
   }catch{fail();}
 }

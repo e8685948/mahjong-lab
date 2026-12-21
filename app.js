@@ -1,3 +1,4 @@
+import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
 import { clockLimit, isCall, timeoutChoice, remainingSeconds } from './decision-clock.js?v=0.16.0';
 import { discardSwipe, discardOffset } from './discard-input.js?v=0.16.0';
@@ -127,7 +128,7 @@ function clearRoundCue(showResult){
   if(wait){clearTimeout(wait.timer);wait.resolve(showResult);}
 }
 function announceRound(title,kind){
-  clearSeatDeclarations();analysisOpen=false;tab(false);scrollSurface();
+  stopOwnReflow();clearSeatDeclarations();analysisOpen=false;tab(false);scrollSurface();
   roundCue.dataset.result=kind;roundCue.hidden=false;
   roundCue.replaceChildren(create('span','',title));
   if(document.documentElement.dataset.layout!=='wide')
@@ -273,11 +274,82 @@ function paintRacks(root,s,show,view){
 
   }
 }
+const HOLD_REFLOW=270, SLIDE_REFLOW=225;
+let ownReflow=null;
+function stopOwnReflow(){
+  if(!ownReflow)return;
+  cancelAnimationFrame(ownReflow.frame);
+  ownReflow.layer.remove();ownReflow=null;
+  $('board').removeAttribute('data-hand-reflow');
+}
+function localTileBox(el,container,rotated){
+  const a=el.getBoundingClientRect(),b=container.getBoundingClientRect();
+  if(rotated)return {x:a.top-b.top,y:b.right-a.right,w:a.height,h:a.width};
+  return {x:a.left-b.left,y:a.top-b.top,w:a.width,h:a.height};
+}
+function handDomTiles(root){
+  return [...root.querySelectorAll('.own .hand > .tile,.own .hand > .hand-chart-slot > .tile')];
+}
+function positionGhost(el,box){
+  el.style.left=box.x+'px';el.style.top=box.y+'px';
+  el.style.width=box.w+'px';el.style.height=box.h+'px';
+}
+function startOwnReflow(p,a,preferred){
+  stopOwnReflow();
+  const items=handDiscardPlan(p.snapshot?.hand,a,preferred);
+  const surface=$('board').querySelector('.board');
+  if(!items?.length||!surface||document.documentElement.dataset.screen==='analysis')return;
+  const nodes=handDomTiles(surface),expected=p.snapshot.hand.tiles.length+Number(Boolean(p.snapshot.hand.draw));
+  if(nodes.length!==expected||nodes.some(x=>!x.offsetWidth))return;
+  const rotated=document.documentElement.dataset.rotated==='true';
+  const layer=create('div','hand-reflow');layer.setAttribute('aria-hidden','true');
+  surface.append(layer);
+  const doras=doraIndicators(p.snapshot.dora);
+  const origin=items.map(({face,index})=>{
+    const ghost=tile(face,{dora:doraForTile(face,doras)});
+    const box=localTileBox(nodes[index],layer,rotated);
+    positionGhost(ghost,box);layer.append(ghost);
+    return {ghost,box};
+  });
+  const active={items,origin,layer,rotated,target:null,start:performance.now(),movingAt:null,frame:0};
+  ownReflow=active;$('board').setAttribute('data-hand-reflow','');
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function drawFrame(now){
+    if(ownReflow!==active)return;
+    if(now-active.start>880||rotated!==(document.documentElement.dataset.rotated==='true')||
+      roundCueWait||$('win-dialog').open){stopOwnReflow();return;}
+    if(active.target&&now-active.start>=HOLD_REFLOW){
+      if(reduce){stopOwnReflow();return;}
+      active.movingAt??=now;
+      const part=Math.min(1,(now-active.movingAt)/SLIDE_REFLOW),ease=1-(1-part)**3;
+      if(part===1){stopOwnReflow();return;}
+      for(const [i,{ghost,box}] of active.origin.entries()){
+        const next=active.target[i],mix=k=>box[k]+(next[k]-box[k])*ease;
+        positionGhost(ghost,{x:mix('x'),y:mix('y'),w:mix('w'),h:mix('h')});
+      }
+    }
+    active.frame=requestAnimationFrame(drawFrame);
+  }
+  active.frame=requestAnimationFrame(drawFrame);
+}
+function updateOwnReflow(root,s,opts){
+  const r=ownReflow;
+  if(!r)return;
+  if(!root||!s||opts.length||document.documentElement.dataset.screen==='analysis'||
+    r.rotated!==(document.documentElement.dataset.rotated==='true')){
+    stopOwnReflow();return;
+  }
+  if(r.layer.parentElement!==root)root.append(r.layer);
+  if(r.movingAt!=null||s.hand.draw)return;
+  const indices=handReflowTargets(r.items,s.hand.tiles),nodes=handDomTiles(root);
+  if(indices&&nodes.length===s.hand.tiles.length)
+    r.target=indices.map(i=>localTileBox(nodes[i],r.layer,r.rotated));
+}
 function setBoardRoot(el,root=null){
   if(el!==$('board')){el.replaceChildren(...(root?[root]:[]));return;}
   // Leave the announcement mounted when a view option re-renders the table.
   for(const child of [...el.children])if(child!==roundCue)child.remove();
-  if(root)el.insertBefore(root,roundCue);
+  if(root)el.insertBefore(root,roundCue);else stopOwnReflow();
 }
 let armedDiscard=null;
 function discardButton(el,a,slot,turn){
@@ -289,7 +361,7 @@ function discardButton(el,a,slot,turn){
     button.setAttribute('aria-pressed',String(on));
   };
   const confirm=()=>{
-    if(valid())choose(a);
+    if(valid())choose(a,slot);
   };
   el.classList.add('discard-gesture');paint(el,selected());
   let gesture=null,suppressClick=false;
@@ -479,7 +551,7 @@ function board(el,s,opts=[],display={}){
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');stage.append(table);
   root.append(info,stage,own);setBoardRoot(el,root);
-  if(el===$('board'))renderSeatDeclarations();
+  if(el===$('board')){updateOwnReflow(root,s,opts);renderSeatDeclarations();}
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
 }
 let startHands=[], latestSnapshot=null, handOrder=[], autoTimer=null;
@@ -629,20 +701,20 @@ function liveRender(s){
     !$('live-hints').checked?'チェックを入れると候補・グラフが表示されるよ。':'自分の手番になったら候補を表示するよ。';
   refreshDecisionClock();
 }
-function choose(a){
+function choose(a,slot=null){
   const p=pending;
   if(!p||p.sent)return;
   if(p.deadline&&Date.now()>=p.deadline){paintDecisionClock();return;}
   if(p.remote){
-    p.sent=true;clearTimeout(autoTimer);
+    p.sent=true;p.pickSlot=slot;clearTimeout(autoTimer);
     liveRender(p.snapshot);p.reply(a.reply,a.key);return;
   }
-  completeChoice(a);
+  completeChoice(a,false,slot);
 }
-function completeChoice(a,timedOut=false){
+function completeChoice(a,timedOut=false,slot=null){
   if(!pending)return;
   clearTimeout(autoTimer);
-  const p=pending;pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
+  const p=pending;startOwnReflow(p,a,timedOut?null:slot??p.pickSlot);pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
   current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
@@ -911,7 +983,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.16.2').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.16.4').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1100,7 +1172,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.16.3'});
+        const link=friendInviteURL(location.href,id,{revision:'0.16.4'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1197,7 +1269,7 @@ function handleGuestMessage(m){
   if(m.type==='win-clear'&&m.number===friendRound&&m.token===guestWinToken){dismissWin();return;}
   if(m.type==='state'&&m.view?.hand&&Array.isArray(m.view.seats)&&m.view.seats.length===4){
     const round=m.view.round+'/'+m.view.honba;
-    if(guestRoundKey!==round){guestRoundKey=round;handOrder=[];clearSeatDeclarations();}
+    if(guestRoundKey!==round){guestRoundKey=round;handOrder=[];stopOwnReflow();clearSeatDeclarations();}
     const view=withGuestOrder(m.view);riichi=false;
     const valid=Number.isSafeInteger(m.turn)&&Array.isArray(m.legal)&&m.legal.length;
     const ms=Number.isSafeInteger(m.remainingMs)&&m.remainingMs>=0&&m.remainingMs<=999000?m.remainingMs:null;
@@ -1354,7 +1426,7 @@ async function startMatch(config,host=null){
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:assistant));
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
-    kaiju(){},redraw(){if(s!==session)return;handOrder=[];clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
+    kaiju(){},redraw(){if(s!==session)return;handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
       if(s!==session)return;
       hostRender();showSeatDeclaration(seatDeclaration(ev,gameSeats[0]._menfeng));
       if(ev?.hule){
@@ -1390,6 +1462,7 @@ async function startMatch(config,host=null){
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;updateLayout();game.kaiju();
 }
 function endScreen(rank,score,point){
+  stopOwnReflow();
   releaseOrientation();updateLayout();
   $('turn-text').removeAttribute('data-quiet');
   analysisOpen=false;if(!review)refreshTopOptions();
@@ -1418,7 +1491,7 @@ function endScreen(rank,score,point){
   if(review)study();
 }
 function goHome(){
-  ++session;clearTimeout(autoTimer);dismissWin();clearSeatDeclarations();
+  ++session;clearTimeout(autoTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
   const old=pending;pending=null;armedDiscard=null;previewKey=null;previewTouch=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}
   lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;friendRound=0;

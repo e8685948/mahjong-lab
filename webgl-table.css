@@ -10,9 +10,9 @@
 [data-layout=wide][data-screen=table] #board .board[data-webgl=on]>.own{position:absolute}
 .board[data-webgl=on] .table{transform:none!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important}
 .board[data-webgl=on] :is(.table,.stage)::before{display:none!important}
-.board[data-webgl=on] :is(.table-seat,.own) .tile{border-color:transparent!important;background:none!important;box-shadow:none!important}
-.board[data-webgl=on] :is(.table-seat,.own) .tile>img{opacity:0}
-.board[data-webgl=on] :is(.table-seat,.own) .tile::before,.board[data-webgl=on] :is(.table-seat,.own) .tile::after{content:none!important}
-.board[data-webgl=on] :is(.table-seat,.own) .tile.dora-glow{outline:1px solid #f7c065;outline-offset:-2px}
-.board[data-webgl=on] :is(.table-seat,.own) .tile.recommended{outline:1px solid #a0ffd5;outline-offset:-2px}
-.board[data-webgl=on] :is(.table-seat,.own) .tile.recommended-riichi{outline-color:#ffd76f}
+.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile{border-color:transparent!important;background:none!important;box-shadow:none!important}
+.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile>img{opacity:0}
+.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile::before,.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile::after{content:none!important}
+.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile.dora-glow{outline:1px solid #f7c065;outline-offset:-2px}
+.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile.recommended{outline:1px solid #a0ffd5;outline-offset:-2px}
+.board[data-webgl=on] :is(.table-seat,.own,.hand-reflow) .tile.recommended-riichi{outline-color:#ffd76f}

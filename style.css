@@ -430,3 +430,9 @@ button.brand:hover b{color:var(--gold)}
   .seat-declaration{animation:seat-declaration-in 1.25s ease-out var(--declaration-delay,0ms) both}
   @keyframes seat-declaration-in {0%{opacity:.6} 14%,82%{opacity:1} 100%{opacity:0}}
 }
+
+/* Leave the original slot empty until the authoritative hand has settled. */
+#board[data-hand-reflow] > .board {position:relative}
+#board[data-hand-reflow] > .board .own .hand{visibility:hidden}
+.board .hand-reflow{position:absolute;inset:0;z-index:4;pointer-events:none}
+.board .hand-reflow .tile{position:absolute;margin:0;padding:0;aspect-ratio:auto}
