@@ -211,6 +211,12 @@ function board(el,s,opts=[],display={}){
     header.append(wind,identity);
     const river=create('div','river'+(p.river.length>24?' river-dense':''));
     river.style.setProperty('--river-rows',Math.max(2,Math.ceil(p.river.length/6)));
+    const reachIndex=p.river.findIndex(p=>p.includes('*'));
+    if(reachIndex!==-1){
+      const col=reachIndex%6;
+      river.style.setProperty('--landscape-river-columns',Array.from({length:6},(_,i)=>
+        i===col?'var(--landscape-riichi-width)':'var(--river-tile-width)').join(' '));
+    }
 
     river.setAttribute('aria-label',p.wind+'家の捨て牌');
     for(const d of p.river){
@@ -224,7 +230,7 @@ function board(el,s,opts=[],display={}){
     bearing.append(header);center.append(bearing);
     seat.append(river);
     const melds=p.melds??[];
-    if(melds.length){const corner=create('div','corner-melds');corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);seat.append(corner);}
+    if(melds.length){const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);seat.append(corner);}
     if(n!==0)seat.append(create('div','opponent-rack'));
     table.append(seat);
   }
