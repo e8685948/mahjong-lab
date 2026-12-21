@@ -23,12 +23,18 @@
 }
 [data-layout=wide][data-screen=table] #live .stage::before{border-color:#142f2699;box-shadow:0 0 0 1px #acc6a344}
 .board .tile.tile-back,.board .opponent-rack .tile.tile-back{
-  background:linear-gradient(to bottom,#ffd66d 0%,#edb53b 49%,#fff9e6 51%,#e8ddbb 100%);
+  background:linear-gradient(to bottom,#ffd66d 0%,#edb53b 19%,#fff9e6 21%,#e8ddbb 100%);
   border-color:#cbb474;border-top-color:#fff0a8;box-shadow:0 2px 0 #907642,0 3px 3px #102e1baa;
 }
 [data-tilt=on] .board .tile.tile-back{
-  --tile-face:linear-gradient(to bottom,#ffdb6c 0 56%,#fff8db 57% 100%);
+  --tile-face:linear-gradient(to bottom,#ffdb6c 0 19%,#fff8db 21% 100%);
   --tile-top-border:#ffe3a0;--tile-side:#e7b541;--tile-end:#f7f0dc;
   background:none;border-color:transparent;box-shadow:none;
 }
 [data-tilt=on] .board .opponent-rack .tile.tile-back{background:none;border-color:transparent;box-shadow:none}
+
+/* A blank slot marks a hand discard without giving the concealed tile a face. */
+.board .opponent-rack .tile.rack-gap{
+  background:none!important;border-color:transparent!important;box-shadow:none!important;
+}
+.board .opponent-rack .tile.rack-gap::before,.board .opponent-rack .tile.rack-gap::after{content:none!important}
