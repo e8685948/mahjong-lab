@@ -1,4 +1,4 @@
-import { spatialFrames } from './spatial-table.js?v=0.17.5';
+import { spatialFrames } from './spatial-table.js?v=0.17.6';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps } from './opponent-hand-gap.js?v=0.17.0';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -1078,7 +1078,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.5').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.6').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1267,7 +1267,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.5'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.6'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

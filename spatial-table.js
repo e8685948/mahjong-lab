@@ -3,7 +3,11 @@
 export const spatialFrames=new WeakMap();
 export const TILE_WIDTH=1,TILE_LENGTH=TILE_WIDTH*4/3,TILE_THICKNESS=.72,BACK_FRACTION=.2;
 export const RIM_HALF=15.6;
-const GAP=.045;
+const GAP=.045, RACK_LINE=13.1, MELD_CORNER=RIM_HALF-1.65;
+// Local Z becomes the outward axis when a tile stands. Its low-Z backing
+// must face the center of the table, and its ivory side must face its owner.
+// A horizontal, face-down kan tile instead exposes its backing upwards.
+export const backingFacesTop=({art,standing})=>!art&&!standing;
 const angles=[0,-Math.PI/2,Math.PI,Math.PI/2];
 const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 export function worldTable(frame){
@@ -27,19 +31,22 @@ export function worldTable(frame){
       });
     }
     if(seat.riichi)place({},0,3.69,{type:'stick'});
-    const y=13.1, rack=seat.rack;
+    const y=RACK_LINE, rack=seat.rack;
     if(n!==0){ // The viewer's clickable hand stays HTML; all four corners are 3D.
       const rackWidth=Math.max(0,rack.length*(TILE_WIDTH+GAP)-GAP)+(seat.drawn ? .58 : 0);
-      let x=-rackWidth/2;
+      // Two quads can span much of a row. A small left bias preserves
+      // clearance from both groups at the camera's oblique angle.
+      const rackCenter=seat.melds.length===2?-1.05:0;
+      let x=rackCenter-rackWidth/2;
       rack.forEach((tile,i)=>{
         if(seat.drawn&&i===rack.length-1)x+=.58;
         if(!tile.gap)place(tile,x+.5,y,{type:'rack',standing:!tile.art});
         x+=TILE_WIDTH+GAP;
       });
-      const [cx,cy]=turn(0,y,angle);
+      const [cx,cy]=turn(rackCenter,y,angle);
       racks[n]={x:cx,y:cy,z:.9};
     }
-    const corner=RIM_HALF-1.65, groupGap=.30;
+    const corner=MELD_CORNER, groupGap=.30;
     let edge=corner;
     for(const [i,group] of seat.melds.entries()){
       if(i%2===0)edge=corner;
@@ -56,20 +63,22 @@ export function worldTable(frame){
   return {pieces,racks};
 }
 export const viewPitch=.51;
-export function worldCamera(width,height,pieces){
+// Fit empty and occupied seats to the same envelope. A meld can arrive at any
+// corner, and a full standing rack plus its drawn tile is taller than a river.
+const rackHalf=(14*TILE_WIDTH+13*GAP+.58)/2;
+const framingPoints=[-1,1].flatMap(sx=>[-1,1].flatMap(sy=>[
+  [sx*MELD_CORNER,sy*MELD_CORNER,TILE_THICKNESS],
+  [sx*rackHalf,sy*(RACK_LINE+TILE_THICKNESS/2),TILE_LENGTH],
+  [sx*(RACK_LINE+TILE_THICKNESS/2),sy*rackHalf,TILE_LENGTH],
+]));
+export function worldCamera(width,height){
   const sin=viewPitch,cos=Math.sqrt(1-sin*sin);
   const focal=height/(2*Math.tan(42*Math.PI/360));
   let distance=26;
-  // Fit all card geometry, not the ornamental table edges, which may crop.
-  for(const p of pieces){
-    const z=p.standing?TILE_LENGTH:TILE_THICKNESS;
-    const x=p.x;
-    for(const dy of [-.85,.85]){
-      const y=p.y+dy;
-      distance=Math.max(distance,y*sin+z*cos+focal*Math.max(
-        (Math.abs(x)+.95)/(width*.445),
-        Math.abs(y*cos-z*sin)/(height*.447)));
-    }
+  for(const [x,y,z] of framingPoints){
+    distance=Math.max(distance,y*sin+z*cos+focal*Math.max(
+      (Math.abs(x)+.45)/(width*.445),
+      (Math.abs(y*cos-z*sin)+.45)/(height*.447)));
   }
   return {sin,cos,focal,distance};
 }

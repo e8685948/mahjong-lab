@@ -21,3 +21,54 @@
 [data-layout=wide][data-screen=table] #board .board[data-webgl=on] .table .center.center-hub{
   top:var(--hub-y,50%);left:var(--hub-x,50%);width:var(--hub-width,33.5cqw);height:var(--hub-height,33.5cqw);
 }
+
+/* The projected center panel is wider than it is tall. Lay out fixed edge
+   bands on that actual rectangle instead of rotating a square-sized wrapper. */
+.board[data-webgl=on] .center-hub{
+  container-type:size;
+}
+.board[data-webgl=on] .center-hub > :is(.center-hub-info,.hub-bearing){
+  --hud-band:clamp(11px,19cqh,22px);
+}
+.board[data-webgl=on] .center-hub .center-hub-info{
+  position:absolute;inset:calc(var(--hud-band) + 2px);
+  width:auto;min-width:0;min-height:0;gap:1px;
+  line-height:1;align-content:center;
+}
+.board[data-webgl=on] .center-hub-info>b{font-size:clamp(.44rem,14cqh,.86rem)}
+.board[data-webgl=on] .center-hub-info :is(.center-wall,.center-counters){
+  font-size:clamp(.30rem,8.9cqh,.64rem);
+}
+.board[data-webgl=on] .center-hub-info .center-counters{
+  display:flex;justify-content:center;gap:1px .34em;flex-wrap:wrap;max-width:100%;
+}
+.board[data-webgl=on] .center-hub-info .center-dora{
+  width:100%;min-width:0;gap:1px;margin:0;
+}
+.board[data-webgl=on] .center-hub-info .center-dora .tile{
+  width:min(15%,12cqh);max-width:14px;margin:0;
+}
+.board[data-webgl=on] .center-hub .hub-bearing{
+  position:absolute;inset:auto;width:calc(100cqw - var(--hud-band) * 2 - 6px);
+  height:var(--hud-band);
+  transform:translate(-50%,-50%) rotate(var(--seat-rotation));
+}
+.board[data-webgl=on] .center-hub :is(.hub-bearing-0,.hub-bearing-2){left:50%}
+.board[data-webgl=on] .center-hub .hub-bearing-0{top:calc(100% - var(--hud-band) / 2 - 1px)}
+.board[data-webgl=on] .center-hub .hub-bearing-2{top:calc(var(--hud-band) / 2 + 1px)}
+.board[data-webgl=on] .center-hub :is(.hub-bearing-1,.hub-bearing-3){
+  width:calc(100cqh - var(--hud-band) * 2 - 6px);top:50%;
+}
+.board[data-webgl=on] .center-hub .hub-bearing-1{left:calc(100% - var(--hud-band) / 2 - 1px)}
+.board[data-webgl=on] .center-hub .hub-bearing-3{left:calc(var(--hud-band) / 2 + 1px)}
+.board[data-webgl=on] .center-hub .hub-bearing .seathead{
+  inset:0;width:100%;height:100%;transform:none;
+  margin:0;gap:1px;padding:0 2px;font-size:clamp(.30rem,calc(var(--hud-band) * .42),.62rem);
+  border-radius:3px;
+}
+.board[data-webgl=on] .center-hub .hub-bearing .seat-identity{gap:0}
+/* CSS pitch is only for the no-WebGL fallback; the canvas already projects
+   the 3D scene, so don't tilt or move its HTML scoreboard a second time. */
+[data-layout=wide][data-tilt=on][data-screen=table] #live #board .board[data-webgl=on] .table{
+  transform:none;
+}

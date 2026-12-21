@@ -124,7 +124,7 @@ button.brand:hover b{color:var(--gold)}
 }
 .stage{position:relative}
 [data-tilt=on] .table{transform:perspective(800px) rotateX(27deg);transform-origin:50% 54%;background:radial-gradient(ellipse at 45% 25%,#486987,#2d506c 52%,#203854);box-shadow:inset 0 0 0 4px #202c3f,inset 0 0 0 6px #7891a655,0 6px 0 #25344a,0 12px 0 #101d31,0 17px 12px #040910b0}
-[data-tilt=on] .table .tile:not(.tile-back),[data-tilt=on] .own .tile:not(.recommended){box-shadow:0 2px 0 #a58b61,0 4px 0 #69583d,0 5px 4px #101a2d99}
+[data-tilt=on] .table .tile:not(.tile-back){box-shadow:0 2px 0 #a58b61,0 4px 0 #69583d,0 5px 4px #101a2d99}
 #quit-dialog{width:min(93vw,380px);background:#182a31;border:1px solid #647d78;border-radius:14px;color:var(--text);padding:20px;box-shadow:0 8px 35px #0009}
 #quit-dialog::backdrop{background:#07101bd5}
 #quit-dialog p{margin:.55rem 0 1rem;color:var(--muted);font-size:.9rem}
@@ -173,7 +173,7 @@ button.brand:hover b{color:var(--gold)}
 
 /* Each tile has separate side and base faces; 2D uses its original tile art. */
 [data-tilt=on] .table{transform:perspective(1450px) rotateX(27deg) scale(.93)}
-[data-tilt=on] .board .tile{
+[data-tilt=on] .board :is(.stage,.round-info) .tile{
   --depth:clamp(1px,.69cqw,5px);
   --ivory-side:#b3a685;
   --ivory-base:#887252;
@@ -181,25 +181,24 @@ button.brand:hover b{color:var(--gold)}
   overflow:visible;
   background-color:#fffdf0;
 }
-[data-tilt=on] .board .tile::before,[data-tilt=on] .board .tile::after{
+[data-tilt=on] .board :is(.stage,.round-info) .tile::before,[data-tilt=on] .board :is(.stage,.round-info) .tile::after{
   content:"";position:absolute;pointer-events:none
 }
-[data-tilt=on] .board .tile::before{
+[data-tilt=on] .board :is(.stage,.round-info) .tile::before{
   top:0;left:calc(100% - .35px);bottom:calc(-1 * var(--depth));width:var(--depth);
   background:linear-gradient(90deg,var(--ivory-side),var(--ivory-base));
   clip-path:polygon(0 0,100% var(--depth),100% calc(100% - var(--depth)),0 100%);
 }
-[data-tilt=on] .board .tile::after{
+[data-tilt=on] .board :is(.stage,.round-info) .tile::after{
   top:calc(100% - .35px);left:0;right:calc(-1 * var(--depth));height:var(--depth);
   background:linear-gradient(var(--ivory-side),var(--ivory-base));
   clip-path:polygon(0 0,calc(100% - var(--depth)) 0,100% 0,calc(100% - var(--depth)) 100%,var(--depth) 100%);
 }
 [data-tilt=on] .table .river .tile{--depth:clamp(.75px,.48cqw,3px)}
-[data-tilt=on] .table .river .tile,[data-tilt=on] .own .tile:not(.recommended),[data-tilt=on] .opponent-rack .tile{
+[data-tilt=on] .table .river .tile,[data-tilt=on] .opponent-rack .tile{
   box-shadow:0 calc(var(--depth) + 1px) 2px #04091466
 }
-[data-tilt=on] .board .tile.tile-back{--ivory-side:#586f9b;--ivory-base:#172841;background-color:#263e62}
-[data-tilt=on] .own .tile{--depth:clamp(1.5px,.6vw,5px)}
+[data-tilt=on] .board :is(.stage,.round-info) .tile.tile-back{--ivory-side:#586f9b;--ivory-base:#172841;background-color:#263e62}
 [data-tilt=on] .board .round-info .tile{--depth:1.5px}
 
 .friend-panel label{display:block;color:var(--muted);font-size:.85rem;margin-top:.5rem}

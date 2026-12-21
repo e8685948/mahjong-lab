@@ -1,4 +1,4 @@
-import { spatialFrames, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.5';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.6';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -44,8 +44,8 @@ function positionLabels(board,stage,view,world,w,h){
     const c=worldProject(0,-2.78,.36,view,w,h),d=worldProject(0,2.78,.36,view,w,h);
     table.style.setProperty('--hub-x',(anchor.x-table.offsetLeft)+'px');
     table.style.setProperty('--hub-y',(anchor.y-table.offsetTop)+'px');
-    table.style.setProperty('--hub-width',Math.max(60,b.x-a.x)+'px');
-    table.style.setProperty('--hub-height',Math.max(61,d.y-c.y)+'px');
+    table.style.setProperty('--hub-width',Math.max(72,b.x-a.x)+'px');
+    table.style.setProperty('--hub-height',Math.max(69,d.y-c.y)+'px');
   }
   const rotated=document.documentElement.dataset.rotated==='true',rect=stage.getBoundingClientRect();
   for(let seat=1;seat<4;seat++){
@@ -146,13 +146,13 @@ function setup(){
     if(p.type==='stick'){
       cuboid(transform,2.5,.18,.01,.12,[.95,.90,.78]);return;
     }
-    const a=TILE_THICKNESS*BACK_FRACTION, down=!p.art;
+    const a=TILE_THICKNESS*BACK_FRACTION;
     const fade=p.called ? .47 : 1, art=glyph(p.art);
     const normal=p.angle;
     const shade=[0,1,2,3].map(i=>.79+.16*Math.cos(normal+i*Math.PI/2-.85));
     const options={opacity:fade,shade};
     // Yellow backing is always one fifth of the thickness, like a real tile.
-    if(down){
+    if(backingFacesTop(p)){
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,TILE_THICKNESS-a,ivory,options);
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,TILE_THICKNESS-a,TILE_THICKNESS,yellow,options);
     }else{
@@ -169,7 +169,7 @@ function setup(){
   }
   function frame(board,stage,data){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-    const world=worldTable(data),view=worldCamera(w,h,world.pieces);
+    const world=worldTable(data),view=worldCamera(w,h);
     const dpr=Math.min(devicePixelRatio||1,1.65),wp=Math.round(w*dpr),hp=Math.round(h*dpr);
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);

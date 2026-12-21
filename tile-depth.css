@@ -1,6 +1,6 @@
 /* In tilt mode each tile is a foreshortened prism inside the original hit box.
  * A separate front face leaves the right wall and thick lower edge exposed. */
-[data-tilt=on] .board .tile {
+[data-tilt=on] .board :is(.stage,.round-info) .tile {
   --bevel-x:18%;--bevel-y:24%;--tile-face:#fffbe9;
   --tile-top-border:#d5bc8b;--tile-side:#b68552;--tile-end:#725031;
   background:none;border-color:transparent;isolation:isolate;
@@ -8,27 +8,25 @@
 }
 [data-tilt=on] .board .table .tile:not(.tile-back),
 [data-tilt=on] .board .table .river .tile,
-[data-tilt=on] .board .own .tile:not(.recommended),
 [data-tilt=on] .board .opponent-rack .tile {box-shadow:none}
-[data-tilt=on] .board .tile::before {
+[data-tilt=on] .board :is(.stage,.round-info) .tile::before {
   inset:0;width:auto;height:auto;z-index:-2;
   clip-path:polygon(2% 0,calc(100% - var(--bevel-x)) 0,100% var(--bevel-y),100% 98%,97% 100%,var(--bevel-x) 100%,0 calc(100% - var(--bevel-y)),0 4%);
   background:linear-gradient(to bottom,transparent 0 calc(100% - var(--bevel-y)),var(--tile-end) calc(100% - var(--bevel-y)) 100%),linear-gradient(to right,var(--tile-side) 58%,var(--tile-top-border) 100%);
 }
-[data-tilt=on] .board .tile::after {
+[data-tilt=on] .board :is(.stage,.round-info) .tile::after {
   inset:0 var(--bevel-x) var(--bevel-y) 0;width:auto;height:auto;z-index:-1;
   clip-path:none;border-radius:inherit;
   background:var(--tile-face);border:1px solid var(--tile-top-border);
 }
-[data-tilt=on] .board .tile img {
+[data-tilt=on] .board :is(.stage,.round-info) .tile img {
   position:absolute;top:0;left:0;width:calc(100% - var(--bevel-x));height:calc(100% - var(--bevel-y));
 }
-[data-tilt=on] .board .tile.tile-back {
+[data-tilt=on] .board :is(.stage,.round-info) .tile.tile-back {
   --tile-face:repeating-linear-gradient(45deg,#182640 0 2px,#344974 2px 4px);
   --tile-top-border:#9eb1d2;--tile-side:#7b92bd;--tile-end:#334771;
   background:none;border-color:transparent;
 }
-[data-tilt=on] .board .own .tile {--bevel-x:16%;--bevel-y:25%}
 [data-tilt=on] .board .round-info .tile {--bevel-x:16%;--bevel-y:18%}
-[data-tilt=on] .board .tile.recommended {--tile-top-border:#8affcc}
-[data-tilt=on] .board .tile.recommended-riichi {--tile-top-border:#ffd76f}
+[data-tilt=on] .board :is(.stage,.round-info) .tile.recommended {--tile-top-border:#8affcc}
+[data-tilt=on] .board :is(.stage,.round-info) .tile.recommended-riichi {--tile-top-border:#ffd76f}

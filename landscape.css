@@ -157,7 +157,9 @@
   bottom:calc(3% + 10cqw - var(--seat-outset));
 }
 [data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-0,.table-seat-2) .corner-melds{
-  right:calc(3% - var(--seat-outset));
+  /* Stay inside the perpendicular rack's inner face, even when it is full
+     and the next meld row reaches the rack's end. */
+  right:calc(12% - var(--seat-outset));
 }
 /* Keep the normal six-column river, but reserve a wider slot for riichi. */
 [data-layout=wide][data-screen=table] #board .table .river {

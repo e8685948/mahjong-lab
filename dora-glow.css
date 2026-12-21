@@ -18,7 +18,7 @@
 .board .own .hand-chart-slot:nth-child(even) .dora-shine::after,.board .own .tile:nth-child(even) .dora-shine::after{
   animation-delay:.35s;
 }
-[data-tilt=on] .board .dora-shine{inset:0 var(--bevel-x) var(--bevel-y) 0}
+[data-tilt=on] .board :is(.stage,.round-info) .dora-shine{inset:0 var(--bevel-x) var(--bevel-y) 0}
 [data-tilt=on] .board .table .corner-melds .meld-called .tile.dora-glow{position:absolute}
 @keyframes dora-sweep{
   0%,15%{transform:translateX(0) rotate(24deg);opacity:0}
