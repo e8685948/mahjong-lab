@@ -105,7 +105,7 @@ export class Seat extends Majiang.Player {
     const reply=this._callback,snapshot=this.seat===0&&legal.length?this.ui.snapshot(this):null,msg=this.current;
     const result=await this.enqueue(msg,legal);
     if(this.ui.cancelled?.()) {reply({});return;}
-    if(!legal.length){if(this.seat===0 && (msg.hule||msg.pingju) && this.ui.speed)await new Promise(r=>setTimeout(r,1200));reply({});return;}
+    if(!legal.length){if(this.seat===0 && (msg.hule||msg.pingju) && this.ui.resultPause)await new Promise(r=>setTimeout(r,this.ui.resultPause));reply({});return;}
     const advice=adviceFor(result,legal);
     if(this.seat===0){this.ui.ask({legal,advice,snapshot,reply});return;}
     let found=actionMatch(legal,result?.reply);
@@ -117,7 +117,6 @@ export class Seat extends Majiang.Player {
       if(this.engine==='miai')this.ui.fallback(this.engine);
       found=cpuAction(this,legal,this.engine!=='standard');
     }
-    if(this.ui.speed && !legal.some(x=>x.kind==='pass'))await new Promise(r=>setTimeout(r,this.ui.speed));
     reply(found.reply);
   }
   shanten(a){return Majiang.Util.xiangting(this.shoupai.clone().dapai(a.p));}

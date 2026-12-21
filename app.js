@@ -1,4 +1,5 @@
-import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.5.0';
+import { cpuSpeed, paceCpu } from './cpu-pace.js';
+import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.5.1';
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.5.0';
 import { automaticAction, humanOptions, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js';
 import { SEAT_ROTATIONS, opponentRack } from './table-layout.js';
@@ -180,6 +181,8 @@ $('match-format').value=matchFormat(prefs.format).id;
 $('setup-reveal').checked=prefs.reveal!==false;
 $('live-hints').checked=prefs.hints??true;
 $('match-rule').value=prefs.rule==null?'soul':rulePreset(prefs.rule);
+$('cpu-speed').value=cpuSpeed(prefs.speed);
+$('cpu-speed').onchange=savePrefs;
 const cpuInputs=[1,2,3].map(i=>$('cpu-'+i));
 for(const [i,select] of cpuInputs.entries()){
   for(const id of cpuTypes){const o=create('option','',cpuLabel(id));o.value=id;select.append(o);}
@@ -219,7 +222,7 @@ let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null
 const landscape=window.matchMedia('(orientation: landscape)');
 const compactLandscape=window.matchMedia('(orientation: landscape) and (max-height: 600px)');
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=layoutPreference?layoutPreference==='wide':compactLandscape.matches;
@@ -269,6 +272,7 @@ function rpc(data){
 }
 $('start').onclick=async ()=>{
   const s=++session, btn=$('start'), f=matchFormat($('match-format').value), preset=rulePreset($('match-rule').value), cpus=cpuInputs.map(x=>cpuType(x.value));
+  const speed=cpuSpeed($('cpu-speed').value);
   for(const el of $('setup-options').querySelectorAll('select,input'))el.disabled=true;
   btn.disabled=true;$('match-format').disabled=true;$('start-status').textContent='Miaiのモデルを読み込み中…';
   try{await rpc({op:'init',eastOnly:f.eastOnly});}catch(e){if(s!==session)return;resetWorker(e);$('start-status').textContent='読み込めなかったよ。再試行してね。('+e.message+')';btn.disabled=false;for(const el of $('setup-options').querySelectorAll('select,input'))el.disabled=false;return;}
@@ -277,15 +281,18 @@ $('start').onclick=async ()=>{
   status('対局中'); selected=''; ptr=0;
   startHands=[];handOrder=[];latestSnapshot=null;pending=null;riichi=false;auto.tsumogiri=false;paintAuto();formatLabel(f);
   $('live-reveal').checked=$('setup-reveal').checked;$('live-hand-view').value='current';paintLiveOpponents();
-  current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,moments:[]};
+  current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,speed,moments:[]};
   let warned=false;
   const ui={
-    speed:60,snapshot,cancelled:()=>s!==session,ask(p){if(s!==session)return;pending=p;liveRender(p.snapshot);scheduleAuto();},
+    resultPause:1200,snapshot,cancelled:()=>s!==session,ask(p){if(s!==session)return;pending=p;liveRender(p.snapshot);scheduleAuto();},
     error(e){if(s!==session)return;status('Miai解析にエラー');$('match-message').textContent='解析できない場面があったよ。対局は続行できる。';console.warn(e.message);},
     fallback(){if(!warned){warned=true;status('一部の手は代替CPUで続行');}}
   };
   const api={feed:(seat,events)=>worker&&(seat===0||cpus[seat-1]==='miai')&&s===session?rpc({op:'feed',seat,events}):Promise.resolve(null)};
-  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai'));
+  gameSeats=[0,1,2,3].map(i=>{
+    const player=i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:'miai');
+    return i?paceCpu(player,speed,{cancelled:ui.cancelled}):player;
+  });
   const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;handOrder=[];startHands=openingHands(game?.model);hostRender();},update(ev){

@@ -11,6 +11,7 @@
     <div class="setup-options" id="setup-options">
       <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
       <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option></select></label>
+      <label>CPUの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
       <fieldset id="cpu-setup"><legend>対戦相手</legend><div class="cpu-grid"><label>下家<select id="cpu-1"></select></label><label>対面<select id="cpu-2"></select></label><label>上家<select id="cpu-3"></select></label></div></fieldset>
       <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
     </div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回のみモデル約50 MBを読み込み。ログイン・APIキー不要。</p><p id="start-status" role="status"></p></section>
@@ -33,4 +34,4 @@
   <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a> · <a href="https://github.com/kobalab/majiang-ai">電脳麻将 AI</a>（<a href="./licenses/majiang-ai.MIT.txt">MIT</a>）</div></footer>
 </main>
 <dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p>ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
-<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.5.0"></script></body></html>
+<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.5.1"></script></body></html>

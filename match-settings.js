@@ -1,4 +1,4 @@
-import { handParts } from './game-adapter.js?v=0.5.0';
+import { handParts } from './game-adapter.js?v=0.5.1';
 
 const formats={
   east:Object.freeze({id:'east',label:'東風戦',winds:1,eastOnly:true}),
