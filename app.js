@@ -1,6 +1,7 @@
+import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.11.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.10.4';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.11.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.8.0';
@@ -15,9 +16,27 @@ const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
 const safeP=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])/.test(p);
 const classOf=p=>p[1]==='0'?5:p[1];
-let library=[], game=null, current=null, pending=null, ptr=0, selected='', review=false, riichi=false, session=0;
+let library=[], game=null, current=null, pending=null, ptr=0, selected='', review=false, statsOpen=false, riichi=false, session=0;
 let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames={}, roomConfig=null, friendRound=0;
 try{const a=JSON.parse(localStorage.getItem(LS)||'[]');if(Array.isArray(a))library=a.filter(x=>x?.id&&Array.isArray(x.moments));}catch{}
+let results=[], statsLimit=20;
+function savedResults(){
+  try{return JSON.parse(localStorage.getItem(STATS_KEY)||'[]');}catch{return [];}
+}
+function cacheResults(entries=[]){
+  const saved=savedResults();
+  results=mergeStats([...results,...(Array.isArray(saved)?saved:[])],entries);
+  try{
+    if(results.length)localStorage.setItem(STATS_KEY,JSON.stringify(results));
+    $('stats-save-warning').hidden=true;
+  }catch{$('stats-save-warning').hidden=false;}
+}
+function recordFinished(entry){
+  entry.finishedAt=Date.now();
+  if(!library.some(x=>x.id===entry.id)&&entry.moments?.length)library.unshift(entry);
+  library=library.slice(0,10);cacheResults([entry]);persist();
+  if(statsOpen)paintStats();
+}
 const status=s=>{$('status').textContent=s;};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
 function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
@@ -304,19 +323,75 @@ function study(){
   else if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓ではMiaiのアドバイスは記録しないよ。'));
   else advice($('review-advice'),frame.advice,frame.snapshot);
 }
+const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
+const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
+const dateFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
+function paintStats(){
+  const list=filterStats(results,{format:$('stats-format').value,opponent:$('stats-opponent').value,rule:$('stats-rule').value});
+  const a=summarizeStats(list), m=a.matches, h=a.hands;
+  const rows=[
+    ['平均順位',m?(a.position/m).toFixed(2)+'位':'—',m+'戦'],
+    ['トップ率',statPercent(a.first,m),a.first+' / '+m+'戦'],
+    ['ラス率',statPercent(a.last,m),a.last+' / '+m+'戦'],
+    ['和了率',statPercent(a.wins,h),a.wins+' / '+h+'局'],
+    ['放銃率',statPercent(a.deals,h),a.deals+' / '+h+'局'],
+    ['立直率',statPercent(a.riichi,h),a.riichi+' / '+h+'局'],
+    ['副露率',statPercent(a.calls,h),a.calls+' / '+h+'局'],
+    ['ツモ率',statPercent(a.tsumo,a.wins),a.tsumo+' / '+a.wins+'和了'],
+    ['平均打点',statPoints(a.winPoints,a.wins),'和了1回あたり'],
+    ['平均放銃点',statPoints(a.dealPoints,a.deals),'放銃1局あたり'],
+    ['流局時聴牌率',statPercent(a.tenpai,a.draws),a.tenpai+' / '+a.draws+'回']
+  ];
+  $('stats-overview').replaceChildren(...rows.map(([label,value,detail])=>{
+    const card=create('div','stats-metric'), number=create('dd','',value);
+    card.append(create('dt','',label),number,create('dd','micro',detail));
+    return card;
+  }));
+  $('stats-data-note').textContent=(m&&a.covered<m?'局ごとの成績は記録が残る '+a.covered+' / '+m+' 戦から集計。':'')+
+    '流局時聴牌率は荒牌流局のみ。打点は本場・供託を除くよ。';
+  const empty=$('stats-empty');empty.hidden=Boolean(m);
+  empty.textContent=results.length?'この条件に合う対局はないよ。':'対局を終えると、ここに成績がたまるよ。';
+  const reviewable=new Set(library.filter(x=>x.moments?.length).map(x=>x.id));
+  $('stats-results').replaceChildren(...list.slice(0,statsLimit).map(rec=>{
+    const li=create('li','stats-result'), rank=create('span','stats-rank',rec.rank+'位'), details=create('div');
+    rank.dataset.rank=String(rec.rank);
+    const tags=[rec.at?dateFormat.format(rec.at):'',rec.format?matchFormat(rec.format).label:'形式不明',
+      rec.rule?ruleLabel(rec.rule):'ルール不明',rec.friends?'友人卓':rec.cpus.map(cpuLabel).join('・')||'CPU・AI卓'];
+    details.append(create('strong','',rec.score.toLocaleString('ja-JP')+'点'),create('small','micro',tags.filter(Boolean).join(' · ')));
+    li.append(rank,details);
+    if(reviewable.has(rec.id)){
+      const button=create('button','','牌譜を見る');button.type='button';
+      button.onclick=()=>{selected=rec.id;ptr=0;tab(true);scrollSurface();};
+      li.append(button);
+    }
+    return li;
+  }));
+  $('stats-more').hidden=list.length<=statsLimit;
+}
+function showStats(){
+  statsOpen=true;review=false;
+  $('play-page').hidden=true;$('study-page').hidden=true;$('stats-page').hidden=false;
+  $('play-tab').setAttribute('aria-pressed','false');$('study-tab').setAttribute('aria-pressed','false');
+  $('stats-tab').setAttribute('aria-pressed','true');
+  cacheResults(library);refreshTopOptions();paintStats();scrollSurface();
+}
 function refreshTopOptions(replayVisible=false){
   syncScreen();
-  const showLive=!review&&!playingFriends&&!$('live').hidden&&document.documentElement.dataset.screen!=='table';
+  const showLive=!statsOpen&&!review&&!playingFriends&&!$('live').hidden&&document.documentElement.dataset.screen!=='table';
   const showReview=review&&replayVisible;
   $('live-view-options').hidden=!showLive;$('review-opponent-panel').hidden=!showReview;
   $('view-options').hidden=!showLive&&!showReview;
 }
 function tab(toStudy){
+  statsOpen=false;$('stats-page').hidden=true;$('stats-tab').setAttribute('aria-pressed','false');
   analysisOpen=toStudy||analysisOpen;
   review=toStudy;$('play-page').hidden=review;$('study-page').hidden=!review;
   $('play-tab').setAttribute('aria-pressed',String(!review));$('study-tab').setAttribute('aria-pressed',String(review));if(review)study();else refreshTopOptions();
 }
-$('play-tab').onclick=()=>tab(false);$('study-tab').onclick=()=>tab(true);
+$('play-tab').onclick=()=>tab(false);$('study-tab').onclick=()=>tab(true);$('stats-tab').onclick=showStats;
+for(const id of ['stats-format','stats-opponent','stats-rule'])$(id).onchange=()=>{statsLimit=20;paintStats();};
+$('stats-more').onclick=()=>{statsLimit+=20;paintStats();};
+window.addEventListener('storage',e=>{if(e.key===STATS_KEY){results=mergeStats(savedResults(),[]);if(statsOpen)paintStats();}});
 $('prev').onclick=()=>{ptr--;study();};$('next').onclick=()=>{ptr++;study();};
 $('seek').oninput=()=>{ptr=+$('seek').value;study();};
 $('matches').onchange=()=>{selected=$('matches').value;ptr=0;study();};
@@ -333,6 +408,7 @@ for(const [i,select] of cpuInputs.entries()){
   for(const id of cpuTypes){const o=create('option','',cpuLabel(id));o.value=id;select.append(o);}
   select.value=cpuType(prefs.cpus?.[i]);select.onchange=()=>{savePrefs();updatePxrNote();formatLabel(matchFormat($('match-format').value));};
 }
+for(const id of cpuTypes.filter(x=>x!=='friend'))$('stats-opponent').append(new Option(cpuLabel(id)+'を含む',id));
 function updatePxrNote(){$('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr');}
 updatePxrNote();
 const auto={noCalls:normalizeCallSwitch(prefs.auto),tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
@@ -379,8 +455,10 @@ const surface=$('app-surface');
 function syncScreen(){
   const html=document.documentElement;
   const inMatch=!$('live').hidden;
-  const split=html.dataset.layout==='wide'&&(inMatch||review);
-  const mode=split?(review||analysisOpen?'analysis':'table'):'regular';
+  const showMatchTools=inMatch&&Boolean(game||guestMatch)&&!review&&!statsOpen;
+  $('layout-toggle').hidden=!showMatchTools;$('tilt-toggle').hidden=!showMatchTools;
+  const split=html.dataset.layout==='wide'&&(inMatch||review||statsOpen);
+  const mode=split?(review||statsOpen||analysisOpen?'analysis':'table'):'regular';
   html.dataset.screen=mode;
   $('compact-home').hidden=mode!=='table';
   const b=$('screen-switch');
@@ -390,7 +468,8 @@ function syncScreen(){
 }
 function scrollSurface(){surface.scrollTop=0;window.scrollTo(0,0);}
 function refreshLayoutContent(){
-  if(review)study();else{
+  if(statsOpen){refreshTopOptions();paintStats();}
+  else if(review)study();else{
     refreshTopOptions();
     if(!$('live').hidden&&latestSnapshot&&(game||guestMatch))liveRender(pending?.snapshot||latestSnapshot);
     else if(!$('live').hidden)$('live-advice-note').hidden=document.documentElement.dataset.screen!=='analysis';
@@ -409,7 +488,7 @@ function savePrefs(){
   try{localStorage.setItem(PREF,JSON.stringify({joinName:prefs.joinName,format:$('match-format').value,reveal:$('setup-reveal').checked,hints:$('live-hints').checked,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),speed:$('cpu-speed').value,auto:{...auto,tsumogiri:false},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
-  const useWide=layoutPreference?layoutPreference==='wide':compactLandscape.matches;
+  const useWide=Boolean(game||guestMatch)&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
   const html=document.documentElement;
   html.dataset.layout=useWide?'wide':'stacked';
   html.dataset.rotated=String(useWide&&!landscape.matches);
@@ -433,15 +512,16 @@ async function lockLandscape(n){
     if(openedFullscreen&&document.fullscreenElement)await document.exitFullscreen().catch(()=>{});
   }
 }
+function releaseOrientation(){
+  ++orientationRequest;
+  try{screen.orientation?.unlock?.();}catch{}
+  if(openedFullscreen&&document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
+  openedFullscreen=false;
+}
 $('layout-toggle').onclick=()=>{
   const enable=document.documentElement.dataset.layout!=='wide', n=++orientationRequest;
   layoutPreference=enable?'wide':'stacked';analysisOpen=false;
-  if(enable)void lockLandscape(n);
-  else{
-    try{screen.orientation?.unlock?.();}catch{}
-    if(openedFullscreen&&document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
-    openedFullscreen=false;
-  }
+  if(enable)void lockLandscape(n);else releaseOrientation();
   savePrefs();updateLayout();refreshLayoutContent();scrollSurface();
 };
 let layoutFrame;
@@ -589,7 +669,7 @@ function handleGuestMessage(m){
     $('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(rule);
     current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:'友人卓 '+friendRound+'戦目 · '+f.label+' · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),format:f.id,rule,friends:true,moments:[]};
     $('friend-join').hidden=true;$('live').hidden=false;$('turn-text').removeAttribute('data-quiet');$('turn-text').textContent='対局を準備中…';$('match-message').textContent='';
-    status('友人卓 · 対局中');analysisOpen=false;tab(false);return;
+    status('友人卓 · 対局中');analysisOpen=false;tab(false);updateLayout();return;
   }
   if(!guestMatch)return;
   if(m.type==='state'&&m.view?.hand&&Array.isArray(m.view.seats)&&m.view.seats.length===4){
@@ -602,7 +682,11 @@ function handleGuestMessage(m){
     liveRender(view);scheduleAuto();
   }
   if(m.type==='finished'){
-    clearTimeout(autoTimer);pending=null;guestMatch=false;current.finished=true;current.result={rank:[m.rank],scores:[m.score]};persist();
+    if(m.number!=null&&m.number!==friendRound)return;
+    clearTimeout(autoTimer);pending=null;guestMatch=false;current.finished=true;current.result={rank:[m.rank],scores:[m.score]};
+    current.handStats=validHandStats(m.handStats);
+    if(Array.isArray(m.cpus))current.cpus=m.cpus.filter(x=>cpuTypes.includes(x));
+    recordFinished(current);
     endScreen(m.rank,m.score);
   }
 }
@@ -719,13 +803,20 @@ async function startMatch(config,host=null){
     current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
     // A network table never persists the host's omniscient log.
     if(!host)current.paipu=paipu;
-    host?.finish(resultsByRoomSlot(seating,paipu));
-    closePxr();persist();game=null;endScreen(paipu.rank[0],paipu.defen[0]);
+    current.handStats=statsFromPaipu(paipu);
+    if(host){
+      const bySlot=Object.fromEntries(seating.flatMap(({slot},i)=>cpus[i]==='friend'?[[slot,{
+        handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
+      }]]:[]));
+      host.finish(resultsByRoomSlot(seating,paipu),bySlot);
+    }
+    closePxr();recordFinished(current);game=null;endScreen(paipu.rank[0],paipu.defen[0]);
   },rules,'Mahjong Lab · '+f.label);
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
-  game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;game.kaiju();
+  game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;updateLayout();game.kaiju();
 }
 function endScreen(rank,score){
+  releaseOrientation();updateLayout();
   $('turn-text').removeAttribute('data-quiet');
   analysisOpen=false;if(!review)refreshTopOptions();
   $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点）';
@@ -763,7 +854,7 @@ function goHome(){
   $('board').replaceChildren();$('actions').replaceChildren();$('start-status').textContent='';delete $('room-start').dataset.busy;
   disableSetup(false);setPrivateMode(false);formatLabel(matchFormat($('match-format').value));
   if(roomFromURL()){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}
-  status('');analysisOpen=false;tab(false);scrollSurface();$('home').focus();
+  status('');analysisOpen=false;releaseOrientation();updateLayout();tab(false);scrollSurface();$('home').focus();
 }
 const quit=$('quit-dialog');
 $('home').onclick=()=>{
@@ -774,3 +865,4 @@ $('home').onclick=()=>{
   }else goHome();
 };
 quit.onclose=()=>{if(quit.returnValue==='quit')goHome();else scheduleAuto();};
+cacheResults(library);

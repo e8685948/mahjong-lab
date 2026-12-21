@@ -138,10 +138,10 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
       if(!send(members.get(seat)?.conn,'state',{view,turn:token,legal:legal.map(narrowAction)}))
         fail('友人に手番を送れなかったため、対局を終了したよ。');
     },
-    finish(result){
+    finish(result,detailsBySlot={}){
       if(closed)return;
       phase='finished';
-      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series});
+      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series,handStats:detailsBySlot[seat]?.handStats,cpus:detailsBySlot[seat]?.cpus});
     },
   };
 }
