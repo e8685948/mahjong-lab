@@ -1,3 +1,4 @@
+import { yakuGuide } from './yaku-guide.js?v=0.25.0';
 import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
 import { sound, enableSound } from './table-sound.js?v=0.24.0';
 import {comparisonAt,cachedTypes,splitIndices} from './miai-compare.js?v=0.22.0';
@@ -22,7 +23,7 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.17.7';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.24.0';
+import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.25.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.13.0';
 const $=id=>document.getElementById(id);
@@ -824,13 +825,59 @@ function snapshot(seat){
 function persist(){
   try{localStorage.setItem(LS,JSON.stringify(library.slice(0,10)));}catch{status('端末の容量不足。JSONで保存してね。');}
 }
-function advice(el,list,snapshot,engine,bot){
+function guideText(guide){
+  if(guide.names.length)return guide.names.join('・');
+  if(!guide.waits.length)return '手役はまだ絞れません';
+  return guide.waits.some(w=>w.count)?'通常の役なし':'待ち牌はすべて見えています';
+}
+function paintGuide(detail,row,guide){
+  const section=create('div','yaku-plan');
+  section.append(create('b','',row.shanten?'狙える役（推測）':'待ち牌ごとの役'));
+  for(const plan of guide.plans){
+    const line=create('p','');
+    line.append(create('strong','',plan.name),document.createTextNode(plan.why));
+    section.append(line);
+  }
+  if(guide.broken)section.append(create('p','yaku-warning',guide.broken));
+  if(row.shanten&&!guide.plans.length)section.append(create('p','','手役はまだ絞れません。受け入れと他家の動きも確認しましょう。'));
+  for(const w of guide.waits){
+    const line=create('div','yaku-wait');
+    const ron=row.furiten?'フリテン':w.ron.join('・')||'役なし';
+    const tsumo=w.tsumo.join('・')||'役なし';
+    const text=create('div','');
+    if(w.count===0)text.textContent='残り0枚';
+    else if(ron===tsumo)text.textContent='ロン・ツモ　'+ron;
+    else text.append(create('span','', 'ロン　'+ron),create('span','','ツモ　'+tsumo));
+    line.append(tile(w.p),text);section.append(line);
+  }
+  section.append(create('p','micro',row.shanten?'打牌後の手牌と公開情報から推測。AIの推奨度は打牌に対するものです。':'通常の和了で判定。ドラや一発・海底などは除きます。'));
+  detail.append(section);
+}
+function wideGuide(s,list,enabled){
+  const button=$('yaku-shortcut');button.hidden=true;
+  if(!enabled||!list?.length)return;
+  const best=list.reduce((a,b)=>b.prob>a.prob?b:a);
+  const row=analyzeDiscards(s,[best])[0];
+  if(!row)return;
+  const guide=yakuGuide(s,row,current?.rule);
+  const heading=(row.reach?'立直・':'')+'打'+tileName(row.p);
+  button.textContent=heading+'　'+(row.shanten?'狙い（推測）':'待ちの役 ')+guideText(guide)+' ›';
+  button.setAttribute('aria-label',button.textContent+'　詳細を開く');
+  button.hidden=false;
+}
+$('yaku-shortcut').onclick=()=>$('screen-switch').click();
+function advice(el,list,snapshot,engine,bot,rule=current?.rule){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
   const visible=list.slice(0,6), rows=analyzeDiscards(snapshot,list);
   const breakdown=rows.filter(x=>visible.some(a=>a.key===x.key));
-  const summary=adviceSummary(snapshot,list,rows);
+  const guides=new Map();
+  const guideFor=row=>{
+    if(!guides.has(row))guides.set(row,yakuGuide(snapshot,row,rule));
+    return guides.get(row);
+  };
+  const summary=adviceSummary(snapshot,list,rows,{includeShapes:false});
   if(summary){
     const {best,next,row,turn,phase,intent}=summary;
     const detail=create('section','discard-explanation');
@@ -841,13 +888,14 @@ function advice(el,list,snapshot,engine,bot){
     const bestProb=probFor(best);
     const label=a=>a.label.replace(/^打 +/,'打');
     detail.append(create('b','advice-recommendation','おすすめ：'+label(best)+'（'+name+(bestProb?' '+bestProb:'')+'）'));
+    if(row)paintGuide(detail,row,guideFor(row));
     const lines=create('ul','advice-details');
     if(row)lines.append(create('li','',shantenLabel(row.shanten)+'、'+(row.shanten===0?'待ち':'受入れ')+' '+row.total+'枚'+
       (row.tiles.length?'（'+row.tiles.length+'種）':'')));
     if(intent.length)lines.append(create('li','','狙い（推測）：'+intent.join(' ／ ')));
     if(next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
     if(lines.childElementCount)detail.append(lines);
-    if(intent.length)detail.append(create('p','micro','狙いは手牌と公開情報からの推測。'+name+'自身の説明ではないよ。'));
+
     el.append(detail);
   }
   for(const a of visible){
@@ -865,7 +913,7 @@ function advice(el,list,snapshot,engine,bot){
   if(breakdown.length){
     const efficiency=create('section','discard-efficiency');
     efficiency.append(create('h3','','打牌ごとの受け入れ'),
-      create('p','micro','自分の牌・河・副露・ドラ表示牌を除いた最大枚数。聴牌時は形の上の待ちで、役の有無は未判定。'));
+      create('p','micro','手牌・河・副露・ドラ表示牌を除いた枚数。役は打牌後の形から見た候補です。'));
     for(const x of breakdown){
       const row=create('div','efficiency-row');
       const header=create('div','efficiency-head');
@@ -875,7 +923,15 @@ function advice(el,list,snapshot,engine,bot){
         const chip=create('span','efficiency-tile');chip.append(tile(t.p),create('span','',t.count+'枚'));tiles.append(chip);
       }
       if(!x.tiles.length)tiles.append(create('span','micro','残っている有効牌なし'));
-      row.append(header,tiles);efficiency.append(row);
+      row.append(header,tiles);
+      const guide=guideFor(x);
+      if(x.shanten)row.append(create('p','yaku-line','狙い（推測）　'+guideText(guide)));
+      else if(x!==summary?.row){
+        const extra=create('details','yaku-extra');
+        extra.append(create('summary','','待ちの役　'+guideText(guide)));
+        paintGuide(extra,x,guide);row.append(extra);
+      }
+      efficiency.append(row);
     }
     el.append(efficiency);
   }
@@ -920,6 +976,8 @@ function liveRender(s){
   }
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
+  wideGuide(s,riichi?candidates?.filter(a=>a.key.startsWith('r')):candidates,
+    tableOnly&&showHints&&assistant==='miai'&&active.length&&!pending?.sent);
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
   board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
@@ -1193,7 +1251,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','通常対局では打牌ヒントを記録しません。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule);
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';

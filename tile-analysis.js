@@ -64,7 +64,7 @@ export function analyzeDiscards(s,list) {
   return rows;
 }
 export const shantenLabel=shapes;
-function recommendationIntent(row,alternatives){
+function recommendationIntent(row,alternatives,includeShapes){
   const removed=kind(row.p), hand=row.after.concat(row.publicOwn);
   const counts=new Map();
   for(const t of hand)counts.set(t,(counts.get(t)||0)+1);
@@ -76,7 +76,7 @@ function recommendationIntent(row,alternatives){
     facts.push(row.safeAgainst.map(w=>w+'家').join('・')+'の立直に対する現物'+
       (row.safeAgainst.length<row.threats?'（ほかの立直者には安全とは限らない）':''));
   }
-  if(!row.reach&&row.shanten>0){
+  if(includeShapes&&!row.reach&&row.shanten>0){
     const tokens=[...new Set(['z5','z6','z7',windTile(row.seatWind),windTile(row.roundWind)].filter(Boolean))];
     for(const t of tokens){
       if((counts.get(t)||0)>=2)add('役牌（'+tileName(t)+'）',t===removed?'残りの'+tileName(t)+'を役牌に使える':'');
@@ -112,14 +112,14 @@ function recommendationIntent(row,alternatives){
     else if(row.safeAgainst.length&&row.safeAgainst.length===row.threats)add('降り・回し打ち');
     else facts.push('向聴数や受入れで有利な別候補もあり、狙いは断定できない');
   }
-  if(!plans.length&&!facts.length)facts.push('この一打を選んだ狙いは、手牌と公開情報だけでは断定できない');
+  if(includeShapes&&!plans.length&&!facts.length)facts.push('この一打を選んだ狙いは、手牌と公開情報だけでは断定できない');
   return [...(plans.length?[plans.map(p=>p.name).join('・')]:[]),...facts];
 }
 
 const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
-export function adviceSummary(snapshot,list,rows){
+export function adviceSummary(snapshot,list,rows,{includeShapes=true}={}){
   const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
     (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
     (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
@@ -131,5 +131,5 @@ export function adviceSummary(snapshot,list,rows){
   const turn=Array.isArray(river)?river.length+1:null;
   const phase=row||ranked.some(a=>/^[dr][mpsz][0-9]_?$/.test(a.key))?'打牌':
     best.key==='hora'?'和了判断':/^(ankan|kakan)/.test(best.key)?'カン判断':'鳴き・見送り';
-  return {best,next,row,turn,phase,intent:row?recommendationIntent(row,rows):[]};
+  return {best,next,row,turn,phase,intent:row?recommendationIntent(row,rows,includeShapes):[]};
 }

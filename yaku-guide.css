@@ -1,0 +1,17 @@
+.yaku-plan{margin:8px 0;padding:9px 10px;background:linear-gradient(115deg,#123b3c,#112b34);border:1px solid #41746d;border-radius:9px}
+.discard-explanation .yaku-plan>b{color:#9bf0d5;font-size:14px}
+.discard-explanation .yaku-plan p{line-height:1.55;font-size:13px;margin:6px 0 0}
+.discard-explanation .yaku-plan .micro{font-size:11px;color:#b1c9c8}
+.yaku-plan strong{display:inline-block;border-radius:5px;padding:1px 6px;margin-right:6px;background:#ffda8f1a;color:#ffda8f}
+.yaku-wait{display:flex;gap:9px;align-items:center;margin-top:5px;padding-top:5px;border-top:1px solid #366062}
+.yaku-wait .tile{width:23px;flex:none}
+.yaku-wait span{display:block}
+.yaku-wait div,.efficiency-row .yaku-line{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.efficiency-row .yaku-line{color:#a3e5cf;grid-column:1/-1;margin:4px 0}
+#yaku-shortcut{display:none}
+[data-screen=table] #yaku-shortcut:not([hidden]){display:block;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ffe0a4;background:#263743;border:1px solid #9d8052;font-size:13px;padding:5px 8px}
+[data-screen=table] #yaku-shortcut:not([hidden])+#mobile-scores>span:not(.wide-round,.wide-indicators){display:none}
+.yaku-warning{color:#ffc298}
+.yaku-extra summary{cursor:pointer;color:#a3e5cf;font-size:13px;padding:10px 0}
+.yaku-extra .yaku-plan p{margin:4px 0}
+.yaku-plan:has(.yaku-wait:nth-child(8)){max-height:240px;overflow:auto}
