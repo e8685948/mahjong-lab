@@ -3,6 +3,7 @@ import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.5.1'
 import { matchFormat, matchRules, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.5.0';
 import { automaticAction, humanOptions, keepTileOrder, cpuTypes, cpuType, cpuLabel } from './play-options.js';
 import { SEAT_ROTATIONS, opponentRack } from './table-layout.js';
+import { analyzeDiscards, explainDiscard, shantenLabel } from './tile-analysis.js';
 import { recommendedDiscard, displayProbability } from './recommendation.js';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
@@ -93,9 +94,12 @@ function board(el,s,opts=[],display={}){
   }
   for(const p of s.hand.tiles)addOwnTile(p);
   if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn');
+  const hadAutoFocus=display.controls?.contains(document.activeElement)?document.activeElement:null;
+  if(display.controls){display.controls.hidden=false;own.append(display.controls);}
   own.append(hand);
   const stage=create('div','stage');stage.append(table);
   root.append(info,stage,own);el.replaceChildren(root);
+  if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
 }
 let startHands=[], latestSnapshot=null, handOrder=[], autoTimer=null;
 function liveRackOptions(){return {show:$('live-reveal').checked,view:$('live-hand-view').value};}
@@ -114,13 +118,39 @@ function snapshot(seat){
 function persist(){
   try{localStorage.setItem(LS,JSON.stringify(library.slice(0,10)));}catch{status('端末の容量不足。JSONで保存してね。');}
 }
-function advice(el,list){
+function advice(el,list,snapshot){
   el.replaceChildren();
   if(!list?.length){el.append(create('p','micro','この場面のMiai候補はありません。'));return;}
-  for(const a of list.slice(0,6)){
+  const visible=list.slice(0,6), breakdown=analyzeDiscards(snapshot,visible), explained=explainDiscard(breakdown);
+  if(explained){
+    const reason=create('section','discard-explanation');
+    reason.append(create('h3','','打牌理由と狙い（推測）'));
+    if(visible[0]?.key!==explained.row.key)reason.append(create('p','micro','Miaiの第1候補は「'+visible[0].label+'」。以下は打牌を選ぶ場合の解説。'));
+    reason.append(create('b','',explained.row.label+'：'+explained.direction),create('p','',explained.facts.join(' ')),
+      create('p','micro','手牌と公開情報からの推測で、Miai自身の説明ではないよ。'));
+    el.append(reason);
+  }
+  for(const a of visible){
     const row=create('div','candidate'),bar=create('div','prob'),fill=create('i');
     const pct=Math.min(100,Math.max(0,a.prob*100));fill.style.width=pct+'%';bar.append(fill);
     row.append(create('span','',a.label),create('strong','',pct<.1?'＜0.1%':pct.toFixed(1)+'%'),bar);el.append(row);
+  }
+  if(breakdown.length){
+    const efficiency=create('section','discard-efficiency');
+    efficiency.append(create('h3','','打牌ごとの受け入れ'),
+      create('p','micro','自分の牌・河・副露・ドラ表示牌を除いた最大枚数。聴牌時は形の上の待ちで、役の有無は未判定。'));
+    for(const x of breakdown){
+      const row=create('div','efficiency-row');
+      const header=create('div','efficiency-head');
+      header.append(create('b','',x.label),create('span','',shantenLabel(x.shanten)+' · '+x.tiles.length+'種 '+x.total+'枚'+(x.furiten?' · フリテン':'')));
+      const tiles=create('div','efficiency-tiles');tiles.setAttribute('aria-label',x.shanten===0?'待ち牌と枚数':'有効牌と枚数');
+      for(const t of x.tiles){
+        const chip=create('span','efficiency-tile');chip.append(tile(t.p),create('span','',t.count+'枚'));tiles.append(chip);
+      }
+      if(!x.tiles.length)tiles.append(create('span','micro','残っている有効牌なし'));
+      row.append(header,tiles);efficiency.append(row);
+    }
+    el.append(efficiency);
   }
 }
 function liveRender(s){
@@ -128,7 +158,7 @@ function liveRender(s){
   latestSnapshot=s;
   const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
   const hint=$('live-hints').checked?recommendedDiscard(candidates,{riichiOnly:riichi}):null;
-  board($('board'),s,active,{...liveRackOptions(),hint});$('live-hand-view').disabled=!$('live-reveal').checked;
+  board($('board'),s,active,{...liveRackOptions(),hint,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
@@ -137,7 +167,8 @@ function liveRender(s){
   if(r.length){const b=create('button',riichi?'primary':'',riichi?'立直をやめる':'立直する');b.type='button';b.onclick=()=>{riichi=!riichi;liveRender(s);};actions.append(b);}
   if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
   else $('turn-text').textContent=game?'相手の手番 ／ 次の局面へ…':'対局終了';
-  advice($('live-advice'),candidates);$('live-advice').hidden=!pending||!$('live-hints').checked;
+  $('live-advice').hidden=!pending||!$('live-hints').checked;
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s);
 }
 function choose(a){
   if(!pending)return;
@@ -165,7 +196,7 @@ function study(){
   $('review-opponent-panel').hidden=!opponents?.length;
   $('review-hand-view').disabled=!show;
   board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,hint:recommendedDiscard(frame.advice)});
-  advice($('review-advice'),frame.advice);
+  advice($('review-advice'),frame.advice,frame.snapshot);
 }
 function tab(toStudy){
   review=toStudy;$('play-page').hidden=review;$('study-page').hidden=!review;
@@ -189,7 +220,8 @@ for(const [i,select] of cpuInputs.entries()){
   select.value=cpuType(prefs.cpus?.[i]);select.onchange=savePrefs;
 }
 const auto={calls:prefs.auto?.calls!==false,tsumogiri:false,win:prefs.auto?.win===true,sort:prefs.auto?.sort!==false};
-const autoButtons=[...document.querySelectorAll('[data-auto]')];
+const autoBar=$('auto-controls');
+const autoButtons=[...autoBar.querySelectorAll('[data-auto]')];
 function paintAuto(){for(const button of autoButtons){
   const on=auto[button.dataset.auto];
   button.setAttribute('aria-pressed',String(on));
