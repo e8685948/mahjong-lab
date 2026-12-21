@@ -1,5 +1,6 @@
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js';
 import { matchFormat, matchRules, openingHands, opponentHands } from './match-settings.js';
+import { SEAT_ROTATIONS, opponentRack } from './table-layout.js';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
@@ -16,47 +17,71 @@ function tile(p, {cls='',click=null}={}){
   if(click){ el.type='button';el.setAttribute('aria-label',tileName(p)+(p.includes('_')?' ツモ切り':''));el.onclick=click;}
   return el;
 }
-function board(el,s,opts=[]){
-  el.replaceChildren();if(!s)return;
-  const root=create('div','board'),grid=create('div','grid');
-  for(let n=0;n<4;n++){
-    const p=s.seats[n], seat=create('section','seat seat'+n), header=create('div','seathead');
-    header.append(create('b','',p.wind+' '+(n===0?'あなた':'Miai')),create('span','',p.score.toLocaleString('ja-JP')),p.riichi?create('span','riichi','立直'):'');
-    const river=create('div','river');
-    for(const d of p.river)river.append(tile(d,{cls:(d.includes('*')?'reach ':'')+(/[-+=]/.test(d)?'called':'')}));
-    const melds=create('div','melds');
-    for(const m of p.melds){const mel=create('div','meld');for(const {p} of meldParts(m))mel.append(tile(p));melds.append(mel);}
-    seat.append(header,river,melds);grid.append(seat);
+function tileBack(cls=''){
+  const back=create('span','tile tile-back '+cls);
+  back.setAttribute('aria-hidden','true');return back;
+}
+function addMelds(target,melds){
+  for(const m of melds){
+    const group=create('span','rack-meld'), pieces=meldParts(m), closed=pieces.length===4&&pieces.every(x=>!x.from);
+    for(const [i,p] of pieces.entries()){
+      group.append(closed&&(i===0||i===3)?tileBack():tile(p.p,{cls:p.from?'claimed':''}));
+    }
+    target.append(group);
   }
-  const center=create('div','center');center.append(create('b','',s.round),create('span','',s.honba+'本場 · 供託'+s.sticks+' · 残り'+s.wall));
-  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));center.append(dora);grid.append(center);
-  const hand=create('div','hand');hand.setAttribute('aria-label','手牌');
+}
+function paintRacks(root,s,show,view){
+  const racks=root.querySelectorAll('.opponent-rack');
+  for(const [n,rack] of racks.entries()){
+    const p=s.seats[n+1], op=s.opponents?.[n], choices=opponentRack(op,{show,view,publicMelds:p.melds});
+    rack.replaceChildren();
+    rack.setAttribute('aria-label',p.wind+'家の手牌');
+    const tiles=create('div','rack-concealed');
+    for(const x of choices.tiles)tiles.append(x===null?tileBack():tile(x));
+    if(choices.draw)tiles.append(choices.draw.face===null?tileBack('drawn'):tile(choices.draw.face,{cls:'drawn'}));
+    rack.append(tiles);
+    if(choices.melds.length){const m=create('div','rack-melds');addMelds(m,choices.melds);rack.append(m);}
+  }
+}
+function board(el,s,opts=[],display={}){
+  if(!s){el.replaceChildren();return;}
+  const root=create('div','board'),table=create('div','table');
+  for(let n=0;n<4;n++){
+    const p=s.seats[n], seat=create('section','table-seat table-seat-'+n), header=create('div','seathead');
+    seat.style.setProperty('--seat-rotation',SEAT_ROTATIONS[n]+'deg');
+    header.append(create('b','seat-wind',p.wind),create('span','seat-name',n===0?'あなた':'Miai'),create('span','',p.score.toLocaleString('ja-JP')),p.riichi?create('span','riichi','立直'):'');
+    const river=create('div','river');
+    river.setAttribute('aria-label',p.wind+'家の捨て牌');
+    for(const d of p.river){
+      const reach=d.includes('*');
+      const cell=create('span','river-cell'+(reach?' reach-cell':''));
+      cell.append(tile(d,{cls:(reach?'reach ':'')+(/[-+=]/.test(d)?'called':'')}));
+      river.append(cell);
+    }
+    seat.append(header,river);
+    if(n!==0)seat.append(create('div','opponent-rack'));
+    table.append(seat);
+  }
+  const center=create('div','center');
+  center.append(create('b','',s.round),create('span','center-count',s.honba+'本場 · 供託'+s.sticks),create('span','center-wall','残り '+s.wall));
+  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));center.append(dora);table.append(center);
+  paintRacks(table,s,display.show,display.view);
+  const own=create('div','own');
+  const hand=create('div','hand');hand.setAttribute('aria-label','自分の手牌');
   for(const p of s.hand.tiles) {
     const a=opts.find(x=>x.p===p);hand.append(tile(p,{click:a?()=>choose(a):null}));
   }
   if(s.hand.draw){const p=s.hand.draw+'_',a=opts.find(x=>x.p===p);hand.append(tile(p,{cls:'drawn',click:a?()=>choose(a):null}));}
-  root.append(grid,hand);el.append(root);
+  own.append(hand);
+  if(s.hand.melds?.length){const bottomMelds=create('div','bottom-melds');addMelds(bottomMelds,s.hand.melds);own.append(bottomMelds);}
+  root.append(table,own);el.replaceChildren(root);
 }
 let startHands=[], latestSnapshot=null;
-function drawOpponents(el, list, view, show){
-  el.replaceChildren(); el.hidden=!show||!list?.length;
-  if(el.hidden)return;
-  for(const p of list){
-    const row=create('div','opponent-row'), header=create('b','opponent-name',p.wind+' Miai'), tiles=create('div','opponent-tiles');
-    const hand=view==='opening'?{tiles:p.opening}:p.hand;
-    for(const x of hand.tiles)tiles.append(tile(x));
-    if(hand.draw)tiles.append(tile(hand.draw,{cls:'drawn'}));
-    for(const m of hand.melds||[]){
-      const meld=create('span','opponent-meld');
-      for(const {p:x,from} of meldParts(m))meld.append(tile(x,{cls:from?'claimed':''}));
-      tiles.append(meld);
-    }
-    row.append(header,tiles);el.append(row);
-  }
-}
+function liveRackOptions(){return {show:$('live-reveal').checked,view:$('live-hand-view').value};}
 function paintLiveOpponents(){
-  $('live-hand-view').disabled=!$('live-reveal').checked;
-  drawOpponents($('live-opponents'),latestSnapshot?.opponents,$('live-hand-view').value,$('live-reveal').checked);
+  const {show,view}=liveRackOptions();
+  $('live-hand-view').disabled=!show;
+  if(latestSnapshot)paintRacks($('board'),latestSnapshot,show,view);
 }
 function snapshot(seat){
   const b=seat.model;if(!b.shan)return null;
@@ -78,7 +103,7 @@ function advice(el,list){
 function liveRender(s){
   const opts=pending?.legal||[], r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   latestSnapshot=s;
-  board($('board'),s,active);paintLiveOpponents();
+  board($('board'),s,active,liveRackOptions());$('live-hand-view').disabled=!$('live-reveal').checked;
   const actions=$('actions');actions.replaceChildren();
   for(const a of opts.filter(a=>!['dahai','reach'].includes(a.kind))){
     const b=create('button',a.kind==='hora'?'primary':'',a.label);
@@ -110,11 +135,11 @@ function study(){
   const frame=m[ptr];$('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';$('chosen').textContent=frame.chosen;
   if(frame.advice?.[0]?.key===frame.key)$('chosen').textContent+=' · Miai第1候補と一致';
-  board($('review-board'),frame.snapshot);advice($('review-advice'),frame.advice);
-  const opponents=frame.snapshot?.opponents;
+  const opponents=frame.snapshot?.opponents, show=$('review-reveal').checked;
   $('review-opponent-panel').hidden=!opponents?.length;
-  $('review-hand-view').disabled=!$('review-reveal').checked;
-  drawOpponents($('review-opponents'),opponents,$('review-hand-view').value,$('review-reveal').checked);
+  $('review-hand-view').disabled=!show;
+  board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value});
+  advice($('review-advice'),frame.advice);
 }
 function tab(toStudy){
   review=toStudy;$('play-page').hidden=review;$('study-page').hidden=!review;

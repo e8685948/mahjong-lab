@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.2.0"></head>
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.3.0"></head>
 <body>
 <header class="shell mast"><div class="brand"><span class="mon">雀</span><div><b>Mahjong Lab</b><small>麻雀練習室</small></div></div><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
   <nav class="tabs" aria-label="画面"><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><span id="status" role="status"></span></nav>
   <section id="play-page">
-    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>Miaiと打つ、<br>一打ずつ振り返る。</h1><p>対戦相手は全員Miai。対局後は、自分の選択とMiaiの候補を同じ卓で比較できる。</p><div class="setup-options"><label for="match-format">対局形式</label><select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select><label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の手牌を表示</label></div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回のみモデル約50 MBを読み込み。ログイン・APIキー不要。</p><p id="start-status" role="status"></p></section>
-    <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p><label class="toggle"><input type="checkbox" id="live-hints"> 対局中もMiaiの候補を見る</label><div id="live-advice" hidden></div></section><section class="panel opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の手牌を表示</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div><div id="live-opponents"></div></section></div>
+    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>Miaiと打つ、<br>一打ずつ振り返る。</h1><p>対戦相手は全員Miai。対局後は、自分の選択とMiaiの候補を同じ卓で比較できる。</p><div class="setup-options"><label for="match-format">対局形式</label><select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select><label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label></div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回のみモデル約50 MBを読み込み。ログイン・APIキー不要。</p><p id="start-status" role="status"></p></section>
+    <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p><label class="toggle"><input type="checkbox" id="live-hints"> 対局中もMiaiの候補を見る</label><section class="opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の牌を表向きにする</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section><div id="live-advice" hidden></div></section></div>
   </section>
   <section id="study-page" hidden>
     <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div><label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>JSON保存</button></div></div>
@@ -15,9 +15,9 @@
     <div id="analysis-page" hidden>
       <div class="pager"><button id="prev" type="button">← 前の判断</button><strong id="counter"></strong><button id="next" type="button">次の判断 →</button></div>
       <label for="seek" class="sr">判断順</label><input id="seek" type="range" min="0" value="0" step="1">
-      <div id="review-board"></div><section class="panel opponent-panel" id="review-opponent-panel" aria-label="検討用の他家の手牌" hidden><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="review-reveal" checked> 他家3人の手牌を表示</label><label for="review-hand-view" class="sr">検討で表示する牌</label><select id="review-hand-view"><option value="current">この時点の手牌</option><option value="opening">配牌</option></select></div><div id="review-opponents"></div></section>
+      <div id="review-board"></div><section class="panel opponent-panel" id="review-opponent-panel" aria-label="検討用の他家の手牌" hidden><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="review-reveal" checked> 他家3人の牌を表向きにする</label><label for="review-hand-view" class="sr">検討で表示する牌</label><select id="review-hand-view"><option value="current">この時点の手牌</option><option value="opening">配牌</option></select></div></section>
       <div class="comparison"><section class="panel"><h2>自分の選択</h2><p id="chosen" class="chosen"></p></section><section class="panel"><h2>Miaiの候補</h2><p class="micro">数値はこの局面でMiaiがその手を選ぶ確率。勝率ではないよ。</p><div id="review-advice"></div></section></div>
     </div>
   </section>
   <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a></div></footer>
-</main><script src="./vendor/core.js"></script><script type="module" src="./app.js?v=0.2.0"></script></body></html>
+</main><script src="./vendor/core.js"></script><script type="module" src="./app.js?v=0.3.0"></script></body></html>
