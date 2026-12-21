@@ -40,6 +40,8 @@
 [data-layout=wide] .tabs button{min-height:36px;padding:.25rem .53rem}
 [data-layout=wide] footer{margin-bottom:max(12px,var(--safe-bottom))}
 [data-layout=wide] .board {max-width:none}
+/* The center hub already shows dora, honba and riichi sticks. */
+[data-layout=wide] .board .round-info {display:none}
 [data-layout=wide] .study-head{margin-bottom:.3rem}
 [data-layout=wide] .study-head h1{font-size:1.2rem}
 [data-layout=wide] .study-head .eyebrow{display:none}
@@ -179,17 +181,10 @@
   width:max-content;max-width:100%;color:var(--gold);padding:1px 6px;
   background:#111e31e8;border-radius:5px;
 }
-[data-layout=wide][data-screen=table] #live .round-info {
-  position:absolute;z-index:3;top:7px;left:8px;min-height:22px;padding:3px 6px;margin:0;
-  display:grid;grid-template-columns:max-content;gap:2px;line-height:1.2;
-}
-[data-layout=wide][data-screen=table] .round-info .tile {width:16px}
-
 [data-layout=wide][data-screen=analysis] #live{
   display:flex;flex-direction:column;gap:8px;
 }
 [data-layout=wide][data-screen=analysis] #live .stage,
-[data-layout=wide][data-screen=analysis] #live .round-info,
 [data-layout=wide][data-screen=analysis] #live .auto-controls,
 [data-layout=wide][data-screen=analysis] #live :is(#turn-text,#actions,#match-message),
 [data-layout=wide][data-screen=analysis] #live .board:not(.has-hand-charts) {display:none}

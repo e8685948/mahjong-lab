@@ -210,7 +210,7 @@ function board(el,s,opts=[],display={}){
     identity.append(create('span',nameClass,label),create('span','seat-score',p.score.toLocaleString('ja-JP')));
     header.append(wind,identity);
     const river=create('div','river'+(p.river.length>24?' river-dense':''));
-    river.style.setProperty('--river-rows',Math.max(4,Math.ceil(p.river.length/6)));
+    river.style.setProperty('--river-rows',Math.max(2,Math.ceil(p.river.length/6)));
 
     river.setAttribute('aria-label',p.wind+'家の捨て牌');
     for(const d of p.river){

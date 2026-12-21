@@ -327,15 +327,13 @@ button.brand:hover b{color:var(--gold)}
 /* Give short rivers larger tiles on both orientations; reserve enough
    space for six-tile rows to grow without masking adjacent rivers or the hub. */
 .table .river {
-  --river-rows-used:var(--river-rows,4);
+  --river-rows-used:var(--river-rows,2);
   --river-gap:.35cqw;
   --river-tile-height:calc((15.95cqw + var(--river-gap)) / var(--river-rows-used) - var(--river-gap));
   --river-tile-width:clamp(3.72cqw,calc(var(--river-tile-height) * .98),7cqw);
   top:73.35%;gap:var(--river-gap);
   grid-template-columns:repeat(6,var(--river-tile-width));
 }
-.table .river:not(:has(> .river-cell:nth-child(13))){--river-rows-used:2}
-.table .river:has(> .river-cell:nth-child(13)):not(:has(> .river-cell:nth-child(19))){--river-rows-used:3}
 .table .river:not(.river-dense) .river-cell,
 .table .river-dense .river-cell{height:var(--river-tile-height)}
 
