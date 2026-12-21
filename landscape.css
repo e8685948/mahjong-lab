@@ -81,12 +81,17 @@
 [data-layout=wide][data-screen=table] .tabs {margin-inline:7px}
 [data-layout=wide][data-screen=table] #live {
   --usable-w:calc(var(--wide-w) - var(--safe-left) - var(--safe-right));
-  --play-h:max(250px,calc(var(--wide-h) - 44px - var(--safe-top) - var(--safe-bottom)));
-  --hand-face:clamp(18px,min(calc(var(--usable-w) * .045),calc(var(--wide-h) * .108)),65px);
+  --usable-h:calc(var(--wide-h) - var(--safe-top) - var(--safe-bottom));
+  --play-h:max(250px,calc(var(--usable-h) - 44px));
+  /* Match the reference's relative sizes at 640×359. Scale uniformly on phones
+     with other aspect ratios, keeping the shape of the near hand. */
+  --tile-unit:min(calc(var(--usable-w) / 640),calc(var(--usable-h) / 359));
+  --hand-face:clamp(17px,calc(var(--tile-unit) * 31),65px);
+  --hand-height:calc(var(--hand-face) * 50 / 31);
   --chart-rise:clamp(15px,calc(var(--wide-h) * .05),24px);
   --chart-fall:clamp(8px,calc(var(--wide-h) * .027),15px);
   --chart-reserve:0px;
-  --hand-base:calc(var(--hand-face) * 4 / 3 + 7px + var(--chart-reserve));
+  --hand-base:calc(var(--hand-height) + 7px + var(--chart-reserve));
   --plane-size:min(max(162px,calc(var(--play-h) - var(--hand-base) + 4px)),calc(var(--usable-w) - 76px),635px);
   --seat-outset:max(0px,calc((var(--usable-w) - var(--plane-size)) * .36 - 10px));
   position:relative;display:block;
@@ -121,8 +126,19 @@
 [data-layout=wide][data-tilt=on][data-screen=table] #live #board .table {
   transform:perspective(1450px) rotateX(22deg);
 }
+/* Opposite and side racks have different apparent tile dimensions in the
+   reference. Cap both by the seat width so a full rack never overflows. */
+[data-layout=wide][data-screen=table] #board .opponent-rack {
+  --rack-width:min(calc(var(--tile-unit) * 15),6.15cqw);
+  --rack-height:min(calc(var(--tile-unit) * 24),9cqw);
+  max-width:92.5cqw;
+}
+[data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {
+  --rack-width:min(calc(var(--tile-unit) * 16),6.55cqw);
+  --rack-height:min(calc(var(--tile-unit) * 21),8.3cqw);
+}
 [data-layout=wide][data-screen=table] #board .opponent-rack .tile {
-  width:5.55cqw;max-width:32px;
+  width:var(--rack-width);height:var(--rack-height);max-width:none;
 }
 [data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .opponent-rack {
   top:calc(93.5% + var(--seat-outset));
@@ -141,8 +157,25 @@
 }
 /* Keep the normal six-column river, but reserve a wider slot for riichi. */
 [data-layout=wide][data-screen=table] #board .table .river {
-  --landscape-riichi-width:calc(var(--river-tile-width) + .95cqw);
+  --ref-river-width:calc(var(--tile-unit) * 18);
+  --ref-river-height:calc(var(--tile-unit) * 24);
+  --river-tile-height:min(var(--ref-river-height),calc((24cqw + var(--river-gap)) / var(--river-rows-used) - var(--river-gap)));
+  --river-tile-width:min(7cqw,var(--ref-river-width),calc(var(--river-tile-height) * .88));
+  --landscape-riichi-width:min(var(--river-tile-height),calc(var(--river-tile-width) + 1.85cqw));
+  /* A pinwheel creates more room for the rivers without the six-tile
+     ends colliding with the next player's river. */
+  top:68%;left:43.5%;
   grid-template-columns:var(--landscape-river-columns,repeat(6,var(--river-tile-width)));
+}
+[data-layout=wide][data-screen=table] #board .table-seat-0 .river {
+  --ref-river-width:calc(var(--tile-unit) * 21);
+  --ref-river-height:calc(var(--tile-unit) * 27);
+}
+[data-layout=wide][data-screen=table] #board .table-seat-2 .river {
+  --ref-river-height:calc(var(--tile-unit) * 23);
+}
+[data-layout=wide][data-screen=table] #board .table .center.center-hub {
+  width:33.5cqw;height:33.5cqw;
 }
 [data-layout=wide][data-screen=table] #board .river-cell {position:relative}
 [data-layout=wide][data-screen=table] #board .river-cell:not(.reach-cell) .tile {
@@ -158,14 +191,14 @@
 }
 /* Enlarge the called tiles in every seat's own corner without crowding four melds. */
 [data-layout=wide][data-screen=table] #board .table .corner-melds {
-  --meld-w:min(5.6cqw,32px);max-width:27cqw;gap:.65cqw;
+  --meld-w:min(calc(var(--tile-unit) * 19),7.1cqw);max-width:27cqw;gap:.65cqw;
 }
 [data-layout=wide][data-screen=table] #board .table .corner-melds:is([data-count="3"],[data-count="4"]) {
-  --meld-w:min(4.85cqw,28px);
+  --meld-w:min(calc(var(--tile-unit) * 17),6.2cqw);
 }
 [data-layout=wide][data-screen=table] #board .table-seat-0 .corner-melds {bottom:13.5%}
 [data-layout=wide][data-screen=table] #board .table-seat-0 .seathead {top:93%}
-[data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {top:95%}
+[data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {top:96.7%}
 [data-layout=wide][data-screen=table] #board .table-seat-2 .seathead {top:81%}
 [data-layout=wide][data-screen=table] #board .own {
   position:absolute;z-index:2;bottom:3px;inset-inline:3px;width:auto;padding:0;margin:0;
@@ -173,10 +206,10 @@
 }
 [data-layout=wide][data-screen=table] #board .own :is(button,.tile) {pointer-events:auto}
 [data-layout=wide][data-screen=table] #board .own .hand {
-  width:100%;min-height:0;padding:0;margin:0;gap:clamp(1px,.25vw,3px);
+  width:100%;min-height:0;padding:0;margin:0;gap:clamp(1px,calc(var(--tile-unit) * 1.35),3px);
 }
 [data-layout=wide][data-screen=table] #board .own .hand .tile {
-  flex:0 0 auto;width:var(--hand-face);border-radius:4px;
+  flex:0 0 auto;width:var(--hand-face);height:var(--hand-height);border-radius:4px;
 }
 [data-layout=wide][data-screen=table] #board .own .hand.hand-with-charts {
   --lift:var(--chart-rise);--drop:var(--chart-fall);
@@ -222,7 +255,7 @@
 [data-layout=wide][data-screen=analysis] #live .hand-chart-slot{
   width:clamp(17px,calc(var(--wide-w) * .047),38px);
 }
-"
+
 [data-layout=wide][data-screen=table] #actions .has-call-prob{
   display:inline-flex;align-items:center;justify-content:center;gap:3px 5px;flex-wrap:wrap;
   text-align:center;
