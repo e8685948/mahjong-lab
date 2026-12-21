@@ -74,29 +74,101 @@
 [data-screen=table] .tabs{flex-wrap:nowrap}
 [data-screen=table] #compact-home{min-width:36px;color:var(--gold);font-weight:800}
 [data-layout=wide] #screen-switch{border-color:#6c8d8a;color:var(--mint);white-space:nowrap}
-[data-layout=wide][data-screen=table] #live{
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(138px,25%);
-  gap:7px;align-items:start;
+/* The outer felt fills the phone. Keep a square center plane so rotating
+   each river never stretches the tile faces or shifts adjacent river lanes. */
+[data-layout=wide][data-screen=table] main {max-width:none;padding-inline:var(--safe-left) var(--safe-right)}
+[data-layout=wide][data-screen=table] .tabs {margin-inline:7px}
+[data-layout=wide][data-screen=table] #live {
+  --usable-w:calc(var(--wide-w) - var(--safe-left) - var(--safe-right));
+  --play-h:max(250px,calc(var(--wide-h) - 44px - var(--safe-top) - var(--safe-bottom)));
+  --hand-face:clamp(18px,min(calc(var(--usable-w) * .050),calc(var(--wide-h) * .121)),72px);
+  --hand-base:calc(var(--hand-face) * 4 / 3 + 7px);
+  --plane-size:min(max(162px,calc(var(--play-h) - var(--hand-base) + 4px)),calc(var(--usable-w) - 76px),635px);
+  --seat-outset:max(0px,calc((var(--usable-w) - var(--plane-size)) * .36 - 10px));
+  position:relative;display:block;
 }
-[data-layout=wide][data-screen=table] #live .board{
-  width:100%;padding:3px 5px 6px;
+[data-layout=wide][data-screen=table] #live .board {
+  position:relative;width:100%;height:var(--play-h);padding:0;overflow:hidden;
+  border-radius:11px;border-color:#597191;
+  background:radial-gradient(ellipse at 50% 39%,#405e7e 0%,#2a486b 57%,#192c48 100%);
+  box-shadow:inset 0 0 0 3px #1c293e,inset 0 0 0 5px #849fc34d,inset 0 0 32px #0d1c36a6;
 }
-[data-layout=wide][data-screen=table] #live .table{
-  width:min(100%,475px,max(124px,calc(var(--wide-h) - 155px - var(--safe-top) - var(--safe-bottom))));
+[data-layout=wide][data-screen=table] #live .stage {
+  position:absolute;inset:2px 0 var(--hand-base);
+  display:grid;align-content:center;justify-items:center;
 }
+[data-layout=wide][data-screen=table] #live .stage::before {
+  content:"";position:absolute;inset:8% 10% 5%;border:1px solid #16294180;
+  border-radius:12px;box-shadow:0 0 0 1px #7291b125;pointer-events:none;
+}
+[data-layout=wide][data-screen=table] #live .table {
+  width:var(--plane-size);overflow:visible;margin:0;background:none;border-color:transparent;box-shadow:none;
+}
+[data-layout=wide][data-screen=table] #live .table::before {display:none}
+[data-layout=wide][data-tilt=on][data-screen=table] #live .board {
+  background:radial-gradient(ellipse at 50% 32%,#4d6e8f,#2d4e71 57%,#192b47);
+}
+[data-layout=wide][data-tilt=on][data-screen=table] #live .stage::before {
+  transform:perspective(800px) rotateX(24deg) scaleX(.99);
+}
+[data-layout=wide][data-tilt=on][data-screen=table] #live .table {
+  transform:perspective(1450px) rotateX(22deg);
+}
+[data-layout=wide][data-screen=table] #board .opponent-rack .tile {
+  width:4.7cqw;max-width:29px;
+}
+[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .opponent-rack {
+  top:calc(93.5% + var(--seat-outset));
+}
+[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .seathead {
+  top:calc(82% + var(--seat-outset));
+}
+[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .corner-melds {
+  bottom:calc(3% - var(--seat-outset));right:9%;
+}
+[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-0,.table-seat-2) .corner-melds {
+  right:calc(3% - var(--seat-outset));
+}
+[data-layout=wide][data-screen=table] #board .table-seat-0 .seathead {top:93%}
+[data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {top:93%}
+[data-layout=wide][data-screen=table] #board .table-seat-2 .seathead {top:81%}
+[data-layout=wide][data-screen=table] #board .own {
+  position:absolute;z-index:2;bottom:3px;inset-inline:3px;width:auto;padding:0;margin:0;
+  pointer-events:none;
+}
+[data-layout=wide][data-screen=table] #board .own :is(button,.tile) {pointer-events:auto}
 [data-layout=wide][data-screen=table] #board .own .hand {
-  min-height:0;padding-top:1px;margin-top:1px;
+  width:100%;min-height:0;padding:0;margin:0;gap:clamp(1px,.25vw,3px);
 }
-[data-layout=wide][data-screen=table] #board .own .hand .tile{
-  width:clamp(17px,min(calc(var(--wide-w) * .040),calc(var(--wide-h) * .086)),33px);
+[data-layout=wide][data-screen=table] #board .own .hand .tile {
+  flex:0 0 auto;width:var(--hand-face);border-radius:4px;
 }
-[data-layout=wide][data-screen=table] .own .auto-controls button{min-height:33px}
-[data-layout=wide][data-screen=table] .controls{
-  margin:0;padding:.45rem .55rem;font-size:.83rem;max-height:none;overflow:visible;
+[data-layout=wide][data-screen=table] #board .own .hand .drawn {margin-left:clamp(4px,1vw,12px)}
+[data-layout=wide][data-screen=table] .own .auto-controls {
+  position:absolute;right:7px;bottom:100%;margin:0 0 4px;gap:3px;
 }
-[data-layout=wide][data-screen=table] .controls #actions button{min-height:36px}
-[data-layout=wide][data-screen=table] .round-info{min-height:22px;padding:2px 5px;margin:1px 0 3px}
-[data-layout=wide][data-screen=table] .round-info .tile{width:14px}
+[data-layout=wide][data-screen=table] .own .auto-controls button {
+  width:clamp(26px,4.7vw,36px);min-height:32px;font-size:.88rem;
+}
+[data-layout=wide][data-screen=table] #board .own #reach-action {width:39px}
+[data-layout=wide][data-screen=table] #live .controls {
+  position:absolute;z-index:4;left:9px;right:194px;bottom:calc(var(--hand-base) + 4px);
+  margin:0;padding:0;background:none;border:0;max-height:none;overflow:visible;pointer-events:none;font-size:.8rem;
+}
+[data-layout=wide][data-screen=table] #live .controls #turn-text[data-quiet] {display:none}
+[data-layout=wide][data-screen=table] #live .controls #actions {margin:2px 0;gap:4px}
+[data-layout=wide][data-screen=table] #live .controls #actions:empty {margin:0}
+[data-layout=wide][data-screen=table] #live .controls #actions button {
+  pointer-events:auto;min-height:36px;padding:.25rem .55rem;
+}
+[data-layout=wide][data-screen=table] #live :is(#turn-text,#match-message):not(:empty) {
+  width:max-content;max-width:100%;color:var(--gold);padding:1px 6px;
+  background:#111e31e8;border-radius:5px;
+}
+[data-layout=wide][data-screen=table] #live .round-info {
+  position:absolute;z-index:3;top:7px;left:8px;min-height:22px;padding:3px 6px;margin:0;
+}
+[data-layout=wide][data-screen=table] .round-info .tile {width:16px}
 
 [data-layout=wide][data-screen=analysis] #live{
   display:flex;flex-direction:column;gap:8px;

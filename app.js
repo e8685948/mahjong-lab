@@ -254,6 +254,8 @@ function liveRender(s){
   reachControl.setAttribute('aria-label',riichi?'立直をやめる':'立直する');
   reachControl.setAttribute('aria-pressed',String(riichi));
   reachControl.onclick=()=>{if(!pending||reachControl.hidden)return;riichi=!riichi;liveRender(s);};
+  $('turn-text').toggleAttribute('data-quiet',Boolean(
+    pending?(!riichi&&active.length&&!opts.some(a=>a.kind==='hora')):game||guestMatch));
   if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':locked&&active.length
     ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
     :active.length?'あなたの手番 · 捨てる牌を選んでね':'どうする？';
@@ -585,7 +587,7 @@ function handleGuestMessage(m){
     const f=matchFormat(m.config?.format),rule=rulePreset(m.config?.rule);
     $('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(rule);
     current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:'友人卓 '+friendRound+'戦目 · '+f.label+' · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),format:f.id,rule,friends:true,moments:[]};
-    $('friend-join').hidden=true;$('live').hidden=false;$('turn-text').textContent='対局を準備中…';$('match-message').textContent='';
+    $('friend-join').hidden=true;$('live').hidden=false;$('turn-text').removeAttribute('data-quiet');$('turn-text').textContent='対局を準備中…';$('match-message').textContent='';
     status('友人卓 · 対局中');analysisOpen=false;tab(false);return;
   }
   if(!guestMatch)return;
@@ -721,6 +723,7 @@ async function startMatch(config,host=null){
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;game.kaiju();
 }
 function endScreen(rank,score){
+  $('turn-text').removeAttribute('data-quiet');
   analysisOpen=false;if(!review)refreshTopOptions();
   $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点）';
   const reviewButton=create('button',lobby?'':'primary','この対局を検討');
