@@ -1,4 +1,4 @@
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.18.0';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.19.0';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -22,9 +22,12 @@ void main(){
   if(kind==1){vec4 t=texture2D(art,v);c=mix(c,t.rgb,t.a);}
   else if(kind==2){c=mix(c,vec3(.93,.69,.23),1.0-smoothstep(.19,.205,v.y));}
   else if(kind==3){
-    c*=1.22-.66*length(v-.5);
+    vec2 d=v-.5;
+    c*=1.32-.84*length(d);
+    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+    c+=.019*(grain-.5);
     float guide=min(min(v.x,1.-v.x),min(v.y,1.-v.y));
-    c+=.042*step(.151,guide)*(1.-step(.155,guide));
+    c+=.032*(1.-smoothstep(.0006,.0018,abs(guide-.14)));
   }
   float alpha=opacity;
   if(kind==4) alpha*=1.0-smoothstep(.20,.51,length(v-.5));
@@ -48,13 +51,6 @@ function positionLabels(board,stage,view,world,w,h){
     table.style.setProperty('--hub-y',((c.y+d.y)/2-table.offsetTop)+'px');
     table.style.setProperty('--hub-width',(b.x-a.x)+'px');
     table.style.setProperty('--hub-height',(d.y-c.y)+'px');
-  }
-  for(const tag of stage.querySelectorAll('.spatial-seat-tag')){
-    const anchor=world.racks[+tag.dataset.seat]?.tag;if(!anchor)continue;
-    const at=worldProject(anchor.x,anchor.y,anchor.z,view,w,h);
-    const halfW=tag.offsetWidth/2,halfH=tag.offsetHeight/2;
-    tag.style.left=Math.max(halfW+4,Math.min(w-halfW-4,at.x))+'px';
-    tag.style.top=Math.max(halfH+3,Math.min(h-halfH-3,at.y+(tag.dataset.seat==='2'?-halfH-3:halfH+5)))+'px';
   }
   const rotated=document.documentElement.dataset.rotated==='true',rect=stage.getBoundingClientRect();
   for(let seat=1;seat<4;seat++){
@@ -116,7 +112,7 @@ function setup(){
         const iw=img.naturalWidth,ih=img.naturalHeight;
         if(!iw||!ih)return;
         const aw=raster.width,ah=raster.height;
-        const scale=Math.min(aw*.89/iw,ah*.90/ih),w=iw*scale,h=ih*scale;
+        const scale=Math.min(aw*.97/iw,ah*.97/ih),w=iw*scale,h=ih*scale;
         ctx.clearRect(0,0,aw,ah);ctx.drawImage(img,(aw-w)/2,(ah-h)/2,w,h);
         textures.set(path,texture(raster));queue();
       }catch{}
@@ -179,7 +175,7 @@ function setup(){
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,{...options,drawBase:p.standing});
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art});
       if(p.latest&&!p.called){
-        const edge=.085,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
+        const edge=.11,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
         for(const [cx,cy,w,h] of [[0,-y,TILE_WIDTH,edge],[0,y,TILE_WIDTH,edge],
           [-x,0,edge,TILE_LENGTH-edge*2],[x,0,edge,TILE_LENGTH-edge*2]]){
           quad(deck(cx,cy,TILE_THICKNESS+.002,w,h).map(coords=>transform(...coords)),[1,.77,.016]);
@@ -191,20 +187,20 @@ function setup(){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const now=performance.now(),world=worldTable(data,now),view=worldCamera(w,h);
     if(data.seats.some(s=>s.rack.some(t=>t.gap&&Number.isFinite(t.slidesAt)&&now>=t.slidesAt&&now<t.expiresAt)))queue();
-    const dpr=Math.min(devicePixelRatio||1,1.65),wp=Math.round(w*dpr),hp=Math.round(h*dpr);
+    const dpr=Math.min(devicePixelRatio||1,2),wp=Math.round(w*dpr),hp=Math.round(h*dpr);
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);
     g.uniform1f(u.focal,view.focal);g.uniform1f(u.distance,view.distance);g.uniform1f(u.rise,view.rise);g.uniform2f(u.pitch,view.cos,view.sin);
-    g.clearColor(.082,.19,.138,1);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
-    quad(deck(0,0,-.045,RIM_HALF*2,RIM_HALF*2),[.19,.44,.29],3);
+    g.clearColor(.023,.091,.095,1);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
+    quad(deck(0,0,-.045,RIM_HALF*2,RIM_HALF*2),[.095,.435,.365],3);
     for(let n=0;n<4;n++){
       const yaw=n*Math.PI/2;
       const rail=(x,y,z)=>[...rotate(x,y-RIM_HALF,yaw),z];
-      cuboid(rail,RIM_HALF*2+1.2,1.34,-.42,.84,[.25,.176,.127],{shade:[.60,.82,.64,.92]});
+      cuboid(rail,RIM_HALF*2+1.2,1.34,-.42,.84,[.085,.16,.165],{shade:[.60,.82,.64,.92]});
     }
-    cuboid((x,y,z)=>[x,y,z],HUB_HALF*2,HUB_HALF*2,.01,HUB_TOP,[.13,.166,.146],
+    cuboid((x,y,z)=>[x,y,z],HUB_HALF*2,HUB_HALF*2,.01,HUB_TOP,[.055,.128,.153],
       {bevel:.27,pattern:5,shade:[.81,.92,.61,.77]});
-    quad(deck(0,.58,HUB_TOP+.001,4.95,1.52),[.076,.10,.087]);
+    quad(deck(0,.85,HUB_TOP+.001,5.06,1.51),[.076,.10,.087]);
     g.depthMask(false);
     for(const p of world.pieces){
       if(p.type!=='stick'){
@@ -213,6 +209,7 @@ function setup(){
         const footprint=(w,h,z,dx=0,dy=0)=>deck(0,0,z,w*s,h*s)
           .map(([x,y,z])=>{const [a,b]=rotate(x,y,p.angle);return [p.x+a+dx,p.y+b+dy,z];});
         quad(footprint(1.5,p.standing?1.02:1.83,(p.base??0)+.005,.13*s,.15*s),[.029,.074,.044],4,blank,.44);
+        if(p.latest&&!p.called)quad(footprint(1.8,2.15,.015),[1,.69,.11],4,blank,.96);
         if(p.glow&&!p.called)quad(footprint(1.16,p.standing?TILE_THICKNESS+.16:1.53,.017),[.95,.72,.24],0,blank,.88);
       }
     }

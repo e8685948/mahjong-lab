@@ -153,3 +153,14 @@ test('long rivers keep clearance between rows including sideways declarations',(
     }
   }
 });
+
+test('the dora row reveals fixed slots without leaking covered faces',()=>{
+  for(let count=1;count<=5;count++){
+    const indicators=Array.from({length:count},(_,i)=>'face'+i);
+    const {pieces}=worldTable({seats:[],indicators});
+    assert.equal(pieces.length,5);
+    assert.deepEqual(pieces.slice(0,count).map(t=>t.art),indicators);
+    assert.deepEqual(pieces.map(t=>t.x),[-1.92,-.96,0,.96,1.92]);
+    assert(pieces.slice(count).every(t=>t.type==='covered'&&!t.art&&backingFacesTop(t)));
+  }
+});

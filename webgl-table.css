@@ -139,15 +139,6 @@
 /* The scoreboard lives on the dark raised center. Names remain outside that
    surface in the perspective view so the four winds and scores stay legible. */
 .spatial-seat-tags{display:none}
-.board[data-webgl=on] .spatial-seat-tags{display:block;position:absolute;z-index:2;inset:0;pointer-events:none}
-.spatial-seat-tag{
-  position:absolute;transform:translate(-50%,-50%);white-space:nowrap;max-width:29%;
-  overflow:hidden;text-overflow:ellipsis;padding:.15em .63em;border-radius:999px;
-  border:1px solid #a3c8a677;background:#1b322bde;color:#f6f5e9;
-  font-size:clamp(.57rem,2vw,.83rem);font-weight:650;line-height:1.38;
-  box-shadow:0 2px 4px #101a135e
-}
-.spatial-seat-tag.is-active{border-color:#ffd071;color:#ffe2a0;box-shadow:0 0 7px #ffce6166}
 .board[data-webgl=on] .table .center.center-hub{
   background:none;border-color:transparent;box-shadow:none;border-radius:.7em;
   outline:1px solid #e2efe117;outline-offset:-3px
@@ -189,6 +180,42 @@
 .board[data-webgl=on] .center-hub-info>.center-counters{top:36%;flex-wrap:nowrap}
 .board[data-webgl=on] .center-hub-info>.center-dora{top:52%}
 .board[data-webgl=on] .center-hub-info>.center-wall{top:72%}
-.spatial-seat-tag.is-active{
-  background:#f0c25b;color:#271e10;border-color:#ffd071
+/* Keep the score text upright and independent of the 3D projection. */
+.board[data-webgl=on]>.stage{container-type:inline-size;box-shadow:inset 0 0 0 1px #cbeae533}
+
+.board[data-webgl=on] .spatial-seat-tags{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:5px 0;
+  pointer-events:none;
 }
+.board[data-webgl=on] .spatial-seat-tag{
+  min-width:0;line-height:1.2;text-align:center;border:1px solid #82b9aa55;
+  border-radius:7px;padding:4px 2px;background:#09272ded;
+  color:#c1dcd6;font-size:clamp(10px,2.8cqw,13px);
+}
+.spatial-name{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-bottom:2px}
+.spatial-points{font-size:clamp(11px,3.3cqw,15px);font-variant-numeric:tabular-nums;color:#fff9df}
+.board[data-webgl=on] .spatial-seat-tag.is-active{background:#ffda85;color:#453010;border-color:#ffe3a6}
+.spatial-seat-tag.is-active .spatial-points{color:#281a09}
+[data-layout=wide][data-screen=table] #live .board[data-webgl=on] .spatial-seat-tags{
+  position:absolute;right:6px;top:8px;width:clamp(72px,calc(var(--usable-w)*.135),112px);
+  grid-template-columns:1fr;gap:3px;margin:0;z-index:2;
+}
+[data-layout=wide][data-screen=table] .board[data-webgl=on] .spatial-seat-tag{
+  padding:2px 3px;font-size:clamp(10px,calc(var(--play-h)*.033),13px)
+}
+[data-layout=wide][data-screen=table] .board[data-webgl=on] .spatial-points{
+  font-size:clamp(11px,calc(var(--play-h)*.043),16px)
+}
+[data-screen=table]:has(#live .board[data-webgl=on]) #mobile-scores .my-score,
+[data-screen=table]:has(#live .board[data-webgl=on]) #mobile-scores>span:not(.wide-round,.wide-indicators){display:none}
+.board[data-webgl=on] .center-hub .hub-bearing{opacity:0;pointer-events:none}
+.board[data-webgl=on] .center-hub .center-hub-info>b{top:15%;font-size:clamp(10px,18cqh,22px);color:#ffe1a0}
+.board[data-webgl=on] .center-hub .center-counters{top:33%;font-size:clamp(7px,11cqh,13px)}
+.board[data-webgl=on] .center-hub .center-wall{top:85%;font-size:clamp(8px,15cqh,16px);color:#f6fff9}
+.board[data-webgl=on] .spatial-seat-tag.is-ready{box-shadow:inset 0 -3px #f45e4b}
+.board[data-webgl=on] .spatial-seat-tag.is-ready .spatial-name::before{content:"● ";color:#ff654d}
+@media(orientation:portrait) and (max-height:770px){
+  [data-layout=stacked] #board .board[data-webgl=on] .round-info{display:none}
+  [data-layout=stacked] #board .board[data-webgl=on] .spatial-seat-tags{margin:2px 0}
+}
+[data-layout=wide][data-screen=table] #live:has(.board[data-webgl=on]) .controls{left:74px}

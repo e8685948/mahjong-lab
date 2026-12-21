@@ -1,4 +1,4 @@
-import { spatialFrames } from './spatial-table.js?v=0.18.0';
+import { spatialFrames } from './spatial-table.js?v=0.19.0';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -658,13 +658,17 @@ function board(el,s,opts=[],display={}){
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage'), tags=create('div','spatial-seat-tags');
   tags.setAttribute('aria-hidden','true');
-  for(let n=1;n<4;n++){
-    const p=s.seats[n], label=p.name||cpuSeatLabel(p.cpu,p.playerId??n);
+  for(let n=0;n<4;n++){
+    const p=s.seats[n], label=n===0?'あなた':p.name||cpuSeatLabel(p.cpu,p.playerId??n);
     const tag=create('span','spatial-seat-tag'+(p.active?' is-active':''),label);
-    tag.dataset.seat=String(n);tags.append(tag);
+    tag.dataset.seat=String(n);
+    if(p.riichi)tag.classList.add('is-ready');
+    tag.replaceChildren(create('span','spatial-name',['','→ ','↑ ','← '][n]+label),
+      create('b','spatial-points',p.wind+' '+p.score.toLocaleString('ja-JP')));
+    tags.append(tag);
   }
-  stage.append(table,tags);
-  root.append(info,stage,own);setBoardRoot(el,root);
+  stage.append(table);
+  root.append(info,stage,tags,own);setBoardRoot(el,root);
   if(el===$('board')){
     handActionsObserver?.disconnect();
     if(display.controls){alignHandActions();handActionsObserver?.observe(own);}
@@ -1129,7 +1133,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.18.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.19.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1318,7 +1322,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.18.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.19.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

@@ -6,7 +6,7 @@ export const TILE_WIDTH=1,TILE_LENGTH=TILE_WIDTH*4/3,TILE_THICKNESS=.72,BACK_FRA
 export const RIM_HALF=17.6, HUB_HALF=3.65, HUB_TOP=.48;
 export const RACK_LINE=10.7;
 const GAP=.045, ROW_HALF=10.15;
-const MELD_GAP=.32, RACK_MELD_GAP=.84, RACK_SHIFT=.26, DRAW_GAP=.45;
+const MELD_GAP=.32, RACK_MELD_GAP=1.42, RACK_SHIFT=.26, DRAW_GAP=.45;
 const pieceWidth=tile=>tile.side?TILE_LENGTH:TILE_WIDTH;
 const groupWidth=group=>group.reduce((sum,tile)=>sum+pieceWidth(tile),0)+Math.max(0,group.length-1)*GAP;
 const rowRiverStart=HUB_HALF+1.03, rowRiverEnd=9.35;
@@ -52,7 +52,7 @@ export function worldTable(frame,now=performance.now()){
     const separation=meldWidth?RACK_MELD_GAP:0;
     // Center the full line (hand plus calls), not each half separately.
     const rowWidth=rackWidth+separation+meldWidth;
-    const start=Math.min(RACK_SHIFT-rowWidth/2,ROW_HALF-rowWidth);
+    const start=Math.max(-rowWidth/2,Math.min(RACK_SHIFT-rowWidth/2,ROW_HALF-rowWidth));
     const rackCenter=start+rackWidth/2;
     let x=start;
     rack.forEach((tile,i)=>{
@@ -78,8 +78,13 @@ export function worldTable(frame,now=performance.now()){
   });
   // Indicators lie on the panel and must not get the bonus-tile glow.
   const indicators=(frame.indicators??[]).slice(0,5);
-  indicators.forEach((art,i)=>pieces.push({type:'indicator',art,angle:0,
-    x:(i-(indicators.length-1)/2)*.94,y:.56,scale:.83,base:HUB_TOP}));
+  if(indicators.length){
+    for(let i=0;i<5;i++){
+      const art=indicators[i];
+      pieces.push({type:art?'indicator':'covered',art,angle:0,x:(i-2)*.96,
+        y:.85,scale:.91,base:HUB_TOP});
+    }
+  }
   return {pieces,racks};
 
 }
@@ -95,14 +100,15 @@ const framingPoints=[-1,1].flatMap(sx=>[-1,1].flatMap(sy=>[
   [sx*radial,sy*across,0],
 ]));
 export function worldCamera(width,height){
-  const sin=viewPitch,cos=Math.sqrt(1-sin*sin);
+  const wide=Math.min(1,Math.max(0,(width/height-1)/.7));
+  const sin=viewPitch+.11*wide,cos=Math.sqrt(1-sin*sin);
   const focal=height/(2*Math.tan(44*Math.PI/360));
-  const rise=.65;
-  let distance=27;
+  const rise=-.22-1.98*wide;
+  let distance=20;
   for(const [x,y,z] of framingPoints){
     distance=Math.max(distance,y*sin+z*cos+focal*Math.max(
-      (Math.abs(x)+.45)/(width*.47),
-      (Math.abs(y*cos-z*sin+rise)+.45)/(height*.468)));
+      Math.abs(x)/(width*.489),
+      (Math.abs(y*cos-z*sin+rise)+.08)/(height*.485)));
   }
   return {sin,cos,focal,distance,rise};
 }
