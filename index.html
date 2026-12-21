@@ -1,14 +1,24 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.4.0"></head>
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.5.0"></head>
 <body>
-<header class="shell mast"><div class="brand"><span class="mon">雀</span><div><b>Mahjong Lab</b><small>麻雀練習室</small></div></div><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
+<header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
-  <nav class="tabs" aria-label="画面"><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><span id="status" role="status"></span><button id="layout-toggle" type="button" aria-pressed="false">横画面</button></nav>
+  <nav class="tabs" aria-label="画面"><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><span id="status" role="status"></span><button id="tilt-toggle" type="button" aria-pressed="false">立体卓</button><button id="layout-toggle" type="button" aria-pressed="false">横画面</button></nav>
   <p id="rotate-note" class="micro" hidden>スマホを横にすると、卓と操作が横並びになるよ。</p>
   <section id="play-page">
-    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>Miaiと打つ、<br>一打ずつ振り返る。</h1><p>対戦相手は全員Miai。対局後は、自分の選択とMiaiの候補を同じ卓で比較できる。</p><div class="setup-options"><label for="match-format">対局形式</label><select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select><label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label></div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回のみモデル約50 MBを読み込み。ログイン・APIキー不要。</p><p id="start-status" role="status"></p></section>
-    <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p><div class="hint-controls"><label class="toggle"><input type="checkbox" id="tile-hint" checked> 推奨打牌に矢印</label><label class="toggle"><input type="checkbox" id="live-hints"> Miaiの候補一覧</label></div><section class="opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の牌を表向きにする</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section><div id="live-advice" hidden></div></section></div>
+    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>相手とルールを選んで練習。対局後は、自分の選択とMiaiの候補を比較できる。</p>
+    <div class="setup-options" id="setup-options">
+      <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
+      <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option></select></label>
+      <fieldset id="cpu-setup"><legend>対戦相手</legend><div class="cpu-grid"><label>下家<select id="cpu-1"></select></label><label>対面<select id="cpu-2"></select></label><label>上家<select id="cpu-3"></select></label></div></fieldset>
+      <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
+    </div><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回のみモデル約50 MBを読み込み。ログイン・APIキー不要。</p><p id="start-status" role="status"></p></section>
+    <div id="live" hidden><div id="board"></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p>
+    <div class="auto-controls" role="group" aria-label="対局中の操作設定">
+      <button type="button" data-auto="calls">鳴き</button><button type="button" data-auto="tsumogiri">自動ツモ切り</button>
+      <button type="button" data-auto="win">自動和了</button><button type="button" data-auto="sort">自動理牌</button>
+    </div><div class="hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> Miaiの候補一覧</label></div><section class="opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の牌を表向きにする</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section><div id="live-advice" hidden></div></section></div>
   </section>
   <section id="study-page" hidden>
     <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div><label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>JSON保存</button></div></div>
@@ -20,5 +30,7 @@
       <div class="comparison"><section class="panel"><h2>自分の選択</h2><p id="chosen" class="chosen"></p></section><section class="panel"><h2>Miaiの候補</h2><p class="micro">数値はこの局面でMiaiがその手を選ぶ確率。勝率ではないよ。</p><div id="review-advice"></div></section></div></aside>
     </div>
   </section>
-  <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a></div></footer>
-</main><script src="./vendor/core.js"></script><script type="module" src="./app.js?v=0.4.0"></script></body></html>
+  <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a> · <a href="https://github.com/kobalab/majiang-ai">電脳麻将 AI</a>（<a href="./licenses/majiang-ai.MIT.txt">MIT</a>）</div></footer>
+</main>
+<dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p>ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
+<script src="./vendor/core.js"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.5.0"></script></body></html>

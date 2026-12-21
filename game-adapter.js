@@ -1,3 +1,4 @@
+import { cpuAction } from './cpu.js';
 const winds=['E','S','W','N','P','F','C'];
 export const ordered=(a,ids)=>ids.reduce((out,id,i)=>(out[id]=a[i],out),[]);
 export const strip=p=>p.slice(0,2);
@@ -88,21 +89,22 @@ export class Bridge {
   }
 }
 export class Seat extends Majiang.Player {
-  constructor(seat,api,ui){super();this.seat=seat;this.api=api;this.ui=ui;this.bridge=new Bridge(seat);this.queue=Promise.resolve();}
+  constructor(seat,api,ui,engine='miai'){super();this.engine=engine;this.seat=seat;this.api=api;this.ui=ui;this.bridge=new Bridge(seat);this.queue=Promise.resolve();}
   action(msg,cb) {
     this.current=msg;
     if(!cb){super.action(msg);this.enqueue(msg);return;}
     super.action(msg,cb);
   }
-  enqueue(msg) {
+  enqueue(msg,legal=[]) {
     const events=this.bridge.events(msg,this.model);
-    if(events.length) this.queue=this.queue.then(()=>this.api.feed(this.seat,events)).catch(e=>{this.ui.error(e);return null;});
+    if(events.length) this.queue=this.queue.then(()=>this.api.feed(this.seat,events,legal)).catch(e=>{this.ui.error(e);return null;});
     else this.queue=this.queue.then(()=>null);
     return this.queue;
   }
   async answer(legal=[]) {
     const reply=this._callback,snapshot=this.seat===0&&legal.length?this.ui.snapshot(this):null,msg=this.current;
-    const result=await this.enqueue(msg);
+    const result=await this.enqueue(msg,legal);
+    if(this.ui.cancelled?.()) {reply({});return;}
     if(!legal.length){if(this.seat===0 && (msg.hule||msg.pingju) && this.ui.speed)await new Promise(r=>setTimeout(r,1200));reply({});return;}
     const advice=adviceFor(result,legal);
     if(this.seat===0){this.ui.ask({legal,advice,snapshot,reply});return;}
@@ -110,10 +112,10 @@ export class Seat extends Majiang.Player {
     if(result?.reply?.type==='reach'&&!found) found=legal.find(x=>x.kind==='reach'&&x.key===advice.find(y=>y.key.startsWith('r'))?.key);
     if(!found && result?.reply?.type==='reach')found=legal.find(x=>x.kind==='reach');
     if(!found && advice.length)found=legal.find(x=>x.key===advice[0].key);
+    if(Number.isInteger(result?.legalIndex))found=legal[result.legalIndex];
     if(!found) {
-      this.ui.fallback();
-      found=legal.find(x=>x.kind==='hora')||legal.find(x=>x.kind==='pass')||
-        legal.filter(x=>x.kind==='dahai').sort((a,b)=>this.shanten(a)-this.shanten(b))[0]||legal[0];
+      if(this.engine==='miai')this.ui.fallback(this.engine);
+      found=cpuAction(this,legal,this.engine!=='standard');
     }
     if(this.ui.speed && !legal.some(x=>x.kind==='pass'))await new Promise(r=>setTimeout(r,this.ui.speed));
     reply(found.reply);
