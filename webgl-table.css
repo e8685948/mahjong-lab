@@ -135,3 +135,60 @@
 [data-tilt=on] .board .own .hand .own-meld-line .tile-back{
   background:linear-gradient(#ffd66d,#dfaa35);border-color:#d7b055
 }
+
+/* The scoreboard lives on the dark raised center. Names remain outside that
+   surface in the perspective view so the four winds and scores stay legible. */
+.spatial-seat-tags{display:none}
+.board[data-webgl=on] .spatial-seat-tags{display:block;position:absolute;z-index:2;inset:0;pointer-events:none}
+.spatial-seat-tag{
+  position:absolute;transform:translate(-50%,-50%);white-space:nowrap;max-width:29%;
+  overflow:hidden;text-overflow:ellipsis;padding:.15em .63em;border-radius:999px;
+  border:1px solid #a3c8a677;background:#1b322bde;color:#f6f5e9;
+  font-size:clamp(.57rem,2vw,.83rem);font-weight:650;line-height:1.38;
+  box-shadow:0 2px 4px #101a135e
+}
+.spatial-seat-tag.is-active{border-color:#ffd071;color:#ffe2a0;box-shadow:0 0 7px #ffce6166}
+.board[data-webgl=on] .table .center.center-hub{
+  background:none;border-color:transparent;box-shadow:none;border-radius:.7em;
+  outline:1px solid #e2efe117;outline-offset:-3px
+}
+.board[data-webgl=on] .center-hub > :is(.center-hub-info,.hub-bearing){
+  --hud-band:clamp(7px,15cqh,18px)
+}
+.board[data-webgl=on] .center-hub-info{
+  font-variant-numeric:tabular-nums;
+}
+.board[data-webgl=on] .center-hub-info>b{
+  color:#f7f1de;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;
+  font-size:clamp(.53rem,14cqh,1.07rem)
+}
+.board[data-webgl=on] .center-hub-info .center-counters{color:#d5ded1}
+.board[data-webgl=on] .center-hub-info .center-dora{
+  opacity:0;min-height:14cqh
+}
+.board[data-webgl=on] .center-hub .seathead{
+  background:transparent;border-color:transparent;box-shadow:none;
+  flex-direction:row;justify-content:space-between;gap:4%;border-radius:4px;
+  font-size:clamp(.41rem,10.5cqh,.77rem);line-height:1
+}
+.board[data-webgl=on] .center-hub .seathead .seat-name{display:none}
+.board[data-webgl=on] .center-hub .seathead .seat-score{font-weight:750;color:#fffdf2}
+.board[data-webgl=on] .center-hub .seathead .seat-wind{background:none;color:#e7eee4}
+.board[data-webgl=on] .center-hub .seathead .seat-wind[data-starter=true]{color:#ffad88}
+.board[data-webgl=on] .center-hub .seathead.seat-active{
+  background:#f0c25b;color:#241d13;border-color:#ffdb85;box-shadow:none
+}
+.board[data-webgl=on] .center-hub .seathead.seat-active :is(.seat-wind,.seat-score){color:#241d13}
+.board[data-webgl=on] .center-hub .center-hub-info{
+  display:block;inset:0
+}
+.board[data-webgl=on] .center-hub-info > :is(b,.center-counters,.center-wall,.center-dora){
+  position:absolute;left:50%;transform:translate(-50%,-50%);white-space:nowrap
+}
+.board[data-webgl=on] .center-hub-info>b{top:26%}
+.board[data-webgl=on] .center-hub-info>.center-counters{top:36%;flex-wrap:nowrap}
+.board[data-webgl=on] .center-hub-info>.center-dora{top:52%}
+.board[data-webgl=on] .center-hub-info>.center-wall{top:72%}
+.spatial-seat-tag.is-active{
+  background:#f0c25b;color:#271e10;border-color:#ffd071
+}

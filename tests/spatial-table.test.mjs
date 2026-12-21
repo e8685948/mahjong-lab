@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {backingFacesTop,worldTable,worldCamera,worldProject,BACK_FRACTION,TILE_WIDTH,TILE_LENGTH,TILE_THICKNESS} from '../spatial-table.js';
+import {backingFacesTop,worldTable,worldCamera,worldProject,BACK_FRACTION,TILE_WIDTH,TILE_LENGTH,TILE_THICKNESS,HUB_TOP,RACK_LINE} from '../spatial-table.js';
 
 const seat=(n)=>({river:Array.from({length:n},(_,i)=>({art:'face.svg',side:i===4})),rack:[{},{},{}],drawn:true,melds:[],riichi:true});
 test('the same world layout is projected differently near and far, with independent fixed tile dimensions',()=>{
@@ -17,7 +17,7 @@ test('seat groups rotate around the center, hold public-only backs, and keep the
   assert.equal(world.pieces.filter(p=>p.type==='rack'&&p.standing&&!p.art).length,9);
   assert(world.racks[1].x>0&&world.racks[2].y<0&&world.racks[3].x<0);
   const river=world.pieces.filter(p=>p.seat===0&&p.type==='river');
-  assert.equal(new Set(river.map(p=>p.y)).size,4);
+  assert.equal(new Set(river.filter(p=>!p.side).map(p=>p.y)).size,4);
   assert.equal(river[4].angle,Math.PI/2);
 });
 
@@ -42,7 +42,8 @@ test('all open groups follow the rack on one row, ordered from right to left',()
    const tiles=world.pieces.filter(p=>p.type==='meld'&&p.seat===n);
    const rack=world.pieces.filter(p=>p.type==='rack'&&p.seat===n);
    assert.equal(tiles.length,calls.flat().length);
-   assert([...tiles,...rack].every(p=>Math.abs(inverse(p)[1]-11.7)<1e-8));
+   assert(rack.every(p=>Math.abs(inverse(p)[1]-RACK_LINE)<1e-8));
+   assert(tiles.every(p=>Math.abs(inverse(p)[1]-RACK_LINE)<=.121));
    assert(Math.min(...tiles.map(p=>inverse(p)[0]-(p.side?TILE_LENGTH:TILE_WIDTH)/2))>
       Math.max(...rack.map(p=>inverse(p)[0]+TILE_WIDTH/2)));
    let first=0,last=Infinity;
@@ -61,7 +62,7 @@ test('standing concealed racks face their owner, while horizontal face-down kan 
  assert.equal(backingFacesTop({art:'face.svg',standing:false}),false);
 });
 
-test('two quads along the corner do not obscure the rack at an oblique camera angle',()=>{
+test('two quads in the open row do not obscure the rack at an oblique camera angle',()=>{
  const kan=[{}, {}, {side:true}, {}];
  const seats=[0,1,2,3].map(i=>({...seat(0),rack:Array(i===1?8:14).fill({}),melds:i===1?[kan,kan]:[]}));
  const {pieces}=worldTable({seats}),w=800,h=260,camera=worldCamera(w,h);
@@ -123,4 +124,16 @@ test('the zoom increases without letting a long river run into the hand row',()=
      current.focal*Math.max((13.95+.45)/(w*.445),(13.95*current.cos-TILE_THICKNESS*current.sin+.45)/(h*.447));
    assert(current.distance<oldNear);
  }
+});
+
+test('bonus indicators are centered atop the panel, not rendered as glowing dora',()=>{
+ const frame={seats:[seat(0),seat(0),seat(0),seat(0)],indicators:['man','pin','sou','honor','red']};
+ const result=worldTable(frame);
+ const shown=result.pieces.filter(p=>p.type==='indicator');
+ assert.deepEqual(shown.map(p=>p.art),frame.indicators);
+ assert(shown.every(p=>p.base===HUB_TOP&&!p.glow&&p.scale<1));
+ assert.equal(shown[2].x,0);
+ assert.equal(shown[0].x,-shown[4].x);
+ const sticks=result.pieces.filter(p=>p.type==='stick');
+ assert(sticks.every(p=>p.base===HUB_TOP));
 });

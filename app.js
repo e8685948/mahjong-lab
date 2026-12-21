@@ -1,4 +1,4 @@
-import { spatialFrames } from './spatial-table.js?v=0.17.10';
+import { spatialFrames } from './spatial-table.js?v=0.17.11';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -301,7 +301,7 @@ function latestRiverTile(s,seat,index,tile){
 function cacheSpatialFrame(root,s,show,view){
   const doras=doraIndicators(s.dora);
   const face=p=>({art:tileArt(p),glow:Boolean(doraForTile(p,doras))});
-  spatialFrames.set(root,{seats:s.seats.map((seat,i)=>{
+  spatialFrames.set(root,{indicators:s.dora.map(tileArt),seats:s.seats.map((seat,i)=>{
     const op=s.opponents?.[i-1];
     const rack=i?opponentRack(op,{show,view,publicMelds:seat.melds}):null;
     const gap=show&&view==='opening'?null:op?.discardGap;
@@ -642,7 +642,14 @@ function board(el,s,opts=[],display={}){
   }
   own.append(hand);
   if(graph)own.append(graphLegend(display.assistant));
-  const stage=create('div','stage');stage.append(table);
+  const stage=create('div','stage'), tags=create('div','spatial-seat-tags');
+  tags.setAttribute('aria-hidden','true');
+  for(let n=1;n<4;n++){
+    const p=s.seats[n], label=p.name||cpuSeatLabel(p.cpu,p.playerId??n);
+    const tag=create('span','spatial-seat-tag'+(p.active?' is-active':''),label);
+    tag.dataset.seat=String(n);tags.append(tag);
+  }
+  stage.append(table,tags);
   root.append(info,stage,own);setBoardRoot(el,root);
   if(el===$('board')){
     handActionsObserver?.disconnect();
@@ -1107,7 +1114,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.10').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.11').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1296,7 +1303,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.10'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.11'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
