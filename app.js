@@ -78,6 +78,19 @@ function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
   }
   return el;
 }
+// The indicator is not itself the dora. Keep this decoration separate from
+// doraForTile(), so scoring and highlights on the actual bonus tiles stay intact.
+function indicatorTile(p){
+  const face=tile(p,{cls:'dora-indicator-tile'});
+  if(!face.querySelector('img'))return face;
+  const sparkle=create('span','dora-indicator-sparkle');
+  sparkle.setAttribute('aria-hidden','true');
+  // Board nodes are rebuilt after discards; keep the twinkle on the same phase.
+  sparkle.style.setProperty('--indicator-phase',-(performance.now()%2400)+'ms');
+  face.append(sparkle);
+  return face;
+}
+
 function chartTile(p,el,analysis,drawn){
   const slot=create('span','hand-chart-slot'+(drawn?' chart-drawn':''));
   slot.dataset.tile=p;
@@ -192,7 +205,7 @@ async function showWinCard(r,viewer,{waiting=false}={}){
     if(winner.change!==r.base)$('win-total').append(create('small','micro','和了点 '+r.base.toLocaleString('ja-JP')+'点＋本場・供託'));
     for(const [label,arr] of [['ドラ表示',r.dora],['裏ドラ表示',r.ura]]){
       if(!arr.length)continue;
-      const div=create('div','');div.append(create('small','',label),...arr.map(p=>tile(p)));$('win-indicators').append(div);
+      const div=create('div','');div.append(create('small','',label),...arr.map(indicatorTile));$('win-indicators').append(div);
     }
   }else $('win-total').textContent=r.rows.some(row=>row.change!==0)?'点数移動':'点数移動なし';
   $('win-scores').replaceChildren(...r.rows.map((row,i)=>{
@@ -591,9 +604,9 @@ function board(el,s,opts=[],display={}){
   counters.append(create('span','',s.honba+'本場'),create('span','','供託'+s.sticks));
   center.append(centerInfo);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
-  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));
+  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(indicatorTile(p));
   const middleDora=create('div','dora center-dora');middleDora.setAttribute('aria-label','中央のドラ表示牌');
-  for(const p of s.dora)middleDora.append(tile(p));
+  for(const p of s.dora)middleDora.append(indicatorTile(p));
   centerInfo.append(create('b','',s.round),counters,middleDora,create('span','center-wall','残り '+s.wall));
   info.append(create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
   paintRacks(table,s,display.show,display.view);
@@ -1280,7 +1293,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.8'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.9'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

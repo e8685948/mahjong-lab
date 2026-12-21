@@ -28,3 +28,33 @@
 @media(prefers-reduced-motion:reduce){
   .board .own .dora-shine::after{animation:none}
 }
+
+/* Shown indicators get a bright rim and star-shaped glints, never a tint over
+   the artwork. Keep the stars outside the glyph and within a few pixels of the rim. */
+.tile.dora-indicator-tile{position:relative}
+.dora-indicator-sparkle{
+  position:absolute;inset:0;z-index:1;
+  pointer-events:none;border-radius:inherit;
+  box-shadow:inset 0 0 0 1px #ffd66a,0 0 3px 1px #ffbf42c0,0 0 9px #ffbe4770;
+}
+[data-tilt=on] .board :is(.stage,.round-info) .dora-indicator-sparkle{
+  inset:0 var(--bevel-x,0px) var(--bevel-y,0px) 0
+}
+.dora-indicator-sparkle::before,.dora-indicator-sparkle::after{
+  content:"";position:absolute;width:clamp(5px,68%,10px);aspect-ratio:1;
+  background:radial-gradient(circle,#fff 0 21%,#fff0a5 42%,#ffbb38 82%);
+  clip-path:polygon(50% 0,64% 37%,100% 50%,64% 63%,50% 100%,36% 63%,0 50%,36% 37%);
+  top:-4px;right:-3px;
+  animation:indicator-twinkle 2.4s ease-in-out var(--indicator-phase,0ms) infinite;
+}
+.dora-indicator-sparkle::after{
+  top:auto;right:auto;bottom:-2px;left:-2px;width:clamp(4px,44%,7px);
+  animation-delay:calc(var(--indicator-phase,0ms) - 900ms);
+}
+@keyframes indicator-twinkle{
+  0%,100%{opacity:.68;transform:scale(.76)}
+  40%,55%{opacity:1;transform:scale(1)}
+}
+@media(prefers-reduced-motion:reduce){
+  .dora-indicator-sparkle::before,.dora-indicator-sparkle::after{animation:none}
+}
