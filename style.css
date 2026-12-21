@@ -291,3 +291,32 @@ button.brand:hover b{color:var(--gold)}
 .friend-share-link{display:inline-flex;align-items:center;border:1px solid #538f70;border-radius:8px;min-height:39px;padding:.2rem .6rem;color:#ceffdf;text-decoration:none;background:#1d4c38;font-weight:700}
 .friend-share-link:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #series-wait{flex-basis:100%}
+
+
+/* A compact score hub leaves a 2cqw gutter before every river. */
+.table .center.center-hub {
+  width:33cqw;height:33cqw;min-height:0;max-height:none;display:grid;place-items:center;
+  border-radius:8px;background:linear-gradient(155deg,#1f3a3f,#112935);
+}
+.table .center-hub-info {
+  display:grid;justify-items:center;align-content:center;gap:.45cqw;
+  width:67%;min-width:0;text-align:center;
+}
+.table .center-hub-info>b{font-size:clamp(.57rem,3.2cqw,1.1rem)}
+.table .center-hub-info .center-wall{font-size:clamp(.37rem,2.35cqw,.83rem)}
+.table .center-hub-info .center-counters{font-size:clamp(.32rem,2.14cqw,.74rem)}
+.table .center-hub-info .center-dora .tile{width:3.2cqw}
+.table .hub-bearing{position:absolute;inset:0;transform:rotate(var(--seat-rotation));pointer-events:none}
+.table .hub-bearing .seathead {
+  top:92%;width:70%;height:4.25cqw;gap:.50cqw;padding:0 .43cqw;
+  font-size:clamp(.38rem,2.43cqw,.86rem);border-radius:clamp(1px,1.05cqw,6px);line-height:1;box-shadow:none;
+}
+.table .hub-bearing .seathead.seat-active{box-shadow:0 0 0 1px #ffdf67,0 0 4px #ffdf6780}
+.table .hub-bearing .seathead .seat-name{min-width:0;max-width:none;flex:1 1 auto;text-align:left;font-size:inherit}
+.table .hub-bearing .seat-score{flex:none;font-weight:800;font-variant-numeric:tabular-nums}
+.table .hub-bearing .seat-wind{position:relative;flex:none;padding:.12em .24em;color:#f8f9ed;font-size:inherit}
+.table .hub-bearing .seat-wind[data-starter]{background:#876125;color:#fff4c9}
+.table .hub-bearing .seat-wind[data-riichi]{outline:1px solid #ff9b91}
+.table .river{top:68.75%}
+.table .river:not(.river-dense) .river-cell{height:4.17cqw}
+.table .river-dense .river-cell{height:calc(18.2cqw / var(--river-rows) - .35cqw)}

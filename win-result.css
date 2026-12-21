@@ -1,0 +1,57 @@
+#win-dialog{
+  --modal-w:var(--wide-w,100dvw);--modal-h:var(--wide-h,100dvh);
+  width:min(620px,calc(var(--modal-w) - 24px));max-width:none;max-height:none;
+  margin:auto;padding:0;border:1px solid #537176;border-radius:16px;overflow:hidden;
+  background:#17282c;color:var(--text);box-shadow:0 16px 70px #01080bc0;
+}
+[data-rotated=true] #win-dialog{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%) rotate(90deg)}
+#win-dialog::backdrop{background:#091319b5}
+.win-card{display:flex;flex-direction:column;max-height:calc(var(--modal-h) - 24px)}
+.win-header{padding:13px 15px 7px;border-bottom:1px solid #40555a}
+.win-header h2{font-size:clamp(1.25rem,4.8vw,1.65rem);line-height:1.15}
+.win-header .eyebrow{margin:0 0 3px}
+.win-content{min-height:0;overflow:auto;overscroll-behavior:contain;padding:9px 15px 12px}
+.win-who{font-weight:750;color:#f2eddb;line-height:1.25}
+.win-payer{color:var(--muted);font-size:.85rem}
+.win-hand{
+  display:flex;align-items:end;flex-wrap:wrap;gap:4px 2px;margin:7px 0;min-width:0;
+}
+.win-closed,.win-melds{display:inline-flex;align-items:end;min-width:0;gap:1px}
+.win-hand .tile,.win-indicators .tile{
+  display:inline-grid;width:var(--win-tile);min-width:0;max-width:100%;height:auto;
+  flex:0 1 var(--win-tile);margin:0 0 2px;padding:0;vertical-align:middle;
+}
+.win-hand{--win-tile:clamp(12px,calc((var(--modal-w) - 79px) / 14),30px)}
+.win-hand .win-drawn{margin-left:3px;border:2px solid #eb9a61;flex-shrink:0}
+.win-melds{gap:4px;flex-wrap:wrap}
+.win-melds .rack-meld{gap:1px}
+.win-melds .meld-called{position:relative;display:block;width:calc(var(--win-tile) * 4 / 3);height:var(--win-tile)}
+.win-melds .meld-called .tile{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(90deg);max-width:none}
+.win-yaku{margin:5px 0;padding:0;list-style:none;font-size:.84rem}
+.win-yaku li{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px dotted #456067}
+.win-yaku small{font-size:inherit;color:var(--muted);white-space:nowrap}
+.win-total{display:flex;align-items:baseline;flex-wrap:wrap;gap:3px 8px;margin:6px 0;font-size:.82rem;color:#d4dfdc}
+.win-total strong{font-size:1.24rem;color:#ffda8e}
+.win-total .micro{font-size:.67rem}
+.win-indicators{--win-tile:20px;display:flex;gap:4px 8px;flex-wrap:wrap;margin-top:6px}
+.win-indicators div{display:inline-flex;align-items:center;gap:2px}
+.win-indicators small{margin-right:3px}
+.win-scores{width:100%;margin-top:9px;border-collapse:collapse;table-layout:auto;font-size:.8rem;font-variant-numeric:tabular-nums}
+.win-scores :is(td,th){padding:4px 2px;border-bottom:1px solid #435a5e}
+.win-scores thead th{font-weight:450;color:var(--muted);font-size:.66rem;text-align:right;white-space:nowrap}
+.win-scores :is(td,th):first-child{text-align:left}
+.win-scores td{text-align:right;white-space:nowrap}
+.win-scores tbody th{font-weight:500;line-height:1.2;overflow-wrap:anywhere}
+.win-scores tr.win-you :is(th,td){font-weight:750;background:#264247}
+.win-scores td:last-child{font-weight:750}
+.win-positive{color:#8ce0bf}.win-negative{color:#ffaaa0}.win-zero{color:var(--muted)}
+.win-footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;flex-wrap:wrap;margin:0;padding:7px 15px max(8px,env(safe-area-inset-bottom));border-top:1px solid #40555a;color:var(--muted);font-size:.75rem}
+.win-footer button{min-width:5.25rem;min-height:39px}
+[data-layout=wide] #win-dialog{width:min(820px,calc(var(--modal-w) - 24px))}
+[data-layout=wide] .win-card{max-height:calc(var(--modal-h) - max(22px,var(--safe-top) + var(--safe-bottom) + 8px))}
+[data-layout=wide] .win-content{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:13px}
+[data-layout=wide] .win-scores{margin-top:0}
+[data-layout=wide] .win-hand{--win-tile:clamp(10px,calc((var(--modal-w) - 138px) / 25),24px)}
+[data-layout=wide] .win-header{padding-block:7px 5px}
+[data-layout=wide] .win-footer{padding-bottom:7px}
+@media(max-width:330px){.win-header,.win-content{padding-inline:10px}.win-scores{font-size:.75rem}}

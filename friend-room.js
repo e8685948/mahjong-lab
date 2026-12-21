@@ -1,3 +1,4 @@
+import { publicWinResult } from './win-result.js?v=0.12.0';
 const VERSION=1;
 const ROOM=/^ml-[a-f0-9]{32}$/;
 let library;
@@ -44,6 +45,13 @@ export function consumeChoice(pending,seat,payload){
   return true;
 }
 
+// Each guest can acknowledge only its own seat once, for this exact result.
+export function acknowledgeResult(gate,slot,token){
+  if(!gate||token!==gate.token||!gate.waiting.delete(slot))return false;
+  if(!gate.waiting.size)gate.done();
+  return true;
+}
+
 function getPeer(){
   if(window.peerjs?.Peer)return Promise.resolve(window.peerjs.Peer);
   return library??=new Promise((resolve,reject)=>{
@@ -65,7 +73,7 @@ async function peerInstance(id){
 export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
   const id=freshRoom(), peer=await peerInstance(id), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
-  let closed=false, phase='lobby', count=0, series=0;
+  let closed=false, phase='lobby', count=0, series=0, resultGate=null;
   const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
   const announce=()=>{
     const list=roster();
@@ -78,7 +86,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
     for(const m of members.values())send(m.conn,'end',{reason});
     for(const c of waiting)c.close();
     for(const p of pending.values())p.reply({});
-    pending.clear();
+    pending.clear();resultGate?.done();resultGate=null;
     setTimeout(()=>peer.destroy(),250);
   }
   const fail=reason=>{if(closed)return;close(reason);onEnd?.(reason);};
@@ -98,6 +106,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
       if(closed||!message(m))return;
       if(seat!=null){
         if(m.type==='choose'&&phase==='match')consumeChoice(pending,seat,m);
+        if(m.type==='win-ready'&&phase==='match')acknowledgeResult(resultGate,seat,m.token);
         if(m.type==='leave')conn.close();
         return;
       }
@@ -109,7 +118,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
-      members.set(seat,{conn,name:cleanName(m.name)});
+      members.set(seat,{conn,name:cleanName(m.name),winCard:m.winCard===true});
       send(conn,'welcome',{seat});announce();
     });
     const gone=()=>{
@@ -138,6 +147,26 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
       if(!send(members.get(seat)?.conn,'state',{view,turn:token,legal:legal.map(narrowAction)}))
         fail('友人に手番を送れなかったため、対局を終了したよ。');
     },
+    showWin(raw,viewers){
+      const result=publicWinResult(raw);
+      if(closed||phase!=='match'||!result)return null;
+      const recipients=[...members].filter(([slot,m])=>m.winCard&&result.rows.some(r=>r.id===viewers[slot]));
+      if(!recipients.length)return null;
+      const token=++count;
+      let done;
+      const wait=new Promise(resolve=>{done=resolve;});
+      resultGate={token,waiting:new Set(recipients.map(([slot])=>slot)),done};
+      for(const [slot,m] of recipients){
+        if(!send(m.conn,'win-result',{result,token,viewer:viewers[slot],number:series})){
+          fail('友人に和了結果を送れなかったため、対局を終了したよ。');break;
+        }
+      }
+      return {wait,clear(){
+        if(resultGate?.token!==token)return;
+        resultGate.done();resultGate=null;
+        for(const [,m] of recipients)send(m.conn,'win-clear',{token,number:series});
+      }};
+    },
     finish(result,detailsBySlot={}){
       if(closed)return;
       phase='finished';
@@ -162,7 +191,7 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd}={}){
     if(closed)return;
     onStatus?.('ホストに接続中…');
     conn=peer.connect(id,{reliable:true,serialization:'json',label:'mahjong-lab-v1'});
-    conn.on('open',()=>{if(!closed)send(conn,'hello',{name:cleanName(name)});});
+    conn.on('open',()=>{if(!closed)send(conn,'hello',{name:cleanName(name),winCard:true});});
     conn.on('data',m=>{
       if(closed||!message(m))return;
       if(m.type==='welcome'){accepted=true;clearTimeout(timer);}
@@ -176,5 +205,5 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd}={}){
     if(e?.type==='peer-unavailable')fail('部屋が見つからなかったよ。ホストに招待リンクを確認してね。');
     else if(!accepted)fail('友人卓に接続できなかったよ。同じWi‑Fiで試してね。');
   });
-  return {close,choose:(turn,key)=>send(conn,'choose',{turn,key})};
+  return {close,choose:(turn,key)=>send(conn,'choose',{turn,key}),readyForNext:token=>send(conn,'win-ready',{token})};
 }
