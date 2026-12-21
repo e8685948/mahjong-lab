@@ -1,4 +1,4 @@
-import { spatialFrames, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.0';
+import { spatialFrames, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF } from './spatial-table.js?v=0.17.5';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -85,7 +85,7 @@ function setup(){
   g.uniform1i(u.art,0);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
   g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
   const values=new Float32Array(30);
-  const raster=document.createElement('canvas');raster.width=150;raster.height=204;
+  const raster=document.createElement('canvas');raster.width=150;raster.height=Math.round(raster.width*TILE_LENGTH/TILE_WIDTH);
   const ctx=raster.getContext('2d'), textures=new Map();
   const blank=texture();
   function texture(source){

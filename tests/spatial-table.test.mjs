@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {worldTable,worldCamera,worldProject,BACK_FRACTION,TILE_WIDTH} from '../spatial-table.js';
+import {worldTable,worldCamera,worldProject,BACK_FRACTION,TILE_WIDTH,TILE_LENGTH} from '../spatial-table.js';
 
 const seat=(n)=>({river:Array.from({length:n},(_,i)=>({art:'face.svg',side:i===4})),rack:[{},{},{}],drawn:true,melds:[],riichi:true});
 test('the same world layout is projected differently near and far, with independent fixed tile dimensions',()=>{
@@ -10,6 +10,7 @@ test('the same world layout is projected differently near and far, with independ
   assert(gap(9)>gap(-9));
   assert.notEqual(worldCamera(330,330,world.pieces).distance,view.distance);
   assert.equal(BACK_FRACTION,.2);
+  assert.equal(TILE_WIDTH/TILE_LENGTH,300/400);
 });
 test('seat groups rotate around the center, hold public-only backs, and keep the player hand out of the mesh',()=>{
   const world=worldTable({seats:[seat(19),seat(19),seat(19),seat(19)]});
@@ -26,4 +27,18 @@ test('an opponent hand-discard gap reserves world width without drawing a concea
  const rack=worldTable(frame).pieces.filter(p=>p.seat===1&&p.type==='rack');
  assert.equal(rack.length,2);
  assert(Math.abs(rack[0].y-rack[1].y)>2*TILE_WIDTH);
+});
+
+test('each seat places open groups along its own right corner, separate from the centered rack',()=>{
+ const meld=[{side:true},{},{}], world=worldTable({seats:[0,1,2,3].map(()=>({
+  ...seat(13),melds:[meld,meld,meld,meld],
+ }))});
+ for(const [n,angle] of [0,-Math.PI/2,Math.PI,Math.PI/2].entries()){
+  const tiles=world.pieces.filter(p=>p.type==='meld'&&p.seat===n);
+  assert.equal(tiles.length,12);
+  const local=tiles.map(p=>[p.x*Math.cos(angle)+p.y*Math.sin(angle),p.y*Math.cos(angle)-p.x*Math.sin(angle)]);
+  assert(local.every(([x,y])=>x>6&&y>11&&x<14&&y<14));
+  assert(local[0][0]>local[3][0]);
+  assert(local[0][1]>local[6][1]);
+ }
 });

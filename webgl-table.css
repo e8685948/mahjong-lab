@@ -11,7 +11,6 @@
 }
 .board[data-webgl=on] :is(.table,.stage)::before{display:none}
 .board[data-webgl=on] .table-seat .tile{visibility:hidden}
-.board[data-webgl=on] .table-seat-0 .corner-melds .tile{visibility:visible}
 .board[data-webgl=on] .table .center.center-hub{
   top:var(--hub-y,50%);left:var(--hub-x,50%);width:var(--hub-width,33.5cqw);height:var(--hub-height,33.5cqw);
   background:#17382de8;

@@ -105,12 +105,19 @@ button.brand:hover b{color:var(--gold)}
 .table .center-wall{font-size:.9em}
 .table .river{top:60.75%;gap:clamp(1px,.35cqw,2px)}
 .table .seathead .seat-name{max-width:11.8cqw;overflow:hidden;text-overflow:ellipsis}
-.table .corner-melds{position:absolute;right:2.6%;bottom:3.1%;display:flex;flex-direction:column-reverse;align-items:flex-end;gap:.45cqw;max-width:19cqw}
+.table .corner-melds{
+  position:absolute;right:3%;bottom:3%;display:grid;grid-template-columns:repeat(2,max-content);
+  direction:rtl;justify-items:start;align-items:end;gap:.55cqw;
+}
+.table .corner-melds[data-count="1"]{grid-template-columns:max-content}
+.table .corner-melds:is([data-count="3"],[data-count="4"]) .rack-meld:nth-child(-n+2){grid-row:2}
+.table .corner-melds:is([data-count="3"],[data-count="4"]) .rack-meld:nth-child(n+3){grid-row:1}
+.table .corner-melds :is(.rack-meld,.tile){direction:ltr}
 /* Sizes and orientation are in the caller’s local seat plane. */
-.table .corner-melds{--meld-w:min(3.6cqw,23px)}
+.table .corner-melds{--meld-w:min(3.5cqw,23px)}
 .table .corner-melds .rack-meld{align-items:flex-end}
 .table .corner-melds .tile{width:var(--meld-w);margin:0}
-.table .corner-melds .meld-called{position:relative;display:block;flex:none;width:calc(var(--meld-w) * 4 / 3);height:calc(var(--meld-w) * 4 / 3)}
+.table .corner-melds .meld-called{position:relative;display:block;flex:none;width:calc(var(--meld-w) * 4 / 3);height:var(--meld-w)}
 .table .corner-melds .meld-called .tile{
   position:absolute;left:50%;top:calc(100% - var(--meld-w) / 2);
   transform:translate(-50%,-50%) rotate(90deg);
@@ -385,7 +392,6 @@ button.brand:hover b{color:var(--gold)}
   --river-tile-width:clamp(3.72cqw,calc(var(--river-tile-height) * .98),6cqw);
   top:71.2%;
 }
-[data-layout=wide] .table-seat-0 .corner-melds{right:10%}
 
 /* Treat taps as selection first and allow an explicit slide toward the table. */
 .own .hand .discard-gesture{touch-action:none;user-select:none;-webkit-user-select:none}

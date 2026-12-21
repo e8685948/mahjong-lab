@@ -1,4 +1,4 @@
-import { spatialFrames } from './spatial-table.js?v=0.17.0';
+import { spatialFrames } from './spatial-table.js?v=0.17.5';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps } from './opponent-hand-gap.js?v=0.17.0';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -301,10 +301,10 @@ function cacheSpatialFrame(root,s,show,view){
   const face=p=>({art:tileArt(p),glow:Boolean(doraForTile(p,doras))});
   spatialFrames.set(root,{seats:s.seats.map((seat,i)=>{
     const rack=i?opponentRack(s.opponents?.[i-1],{show,view,publicMelds:seat.melds}):null;
-    const melds=i?(seat.melds??[]).map(m=>{
+    const melds=(seat.melds??[]).map(m=>{
       const parts=layoutMeld(meldParts(m)), closed=parts.length===4&&parts.every(p=>!p.from);
       return parts.map((piece,j)=>({...(closed&&(j===0||j===3)?face(null):face(piece.p)),side:Boolean(piece.from)}));
-    }):[];
+    });
     return {riichi:seat.riichi,melds,
       river:seat.river.map((p,j)=>({...face(p),side:p.includes('*'),called:/[-+=]/.test(p),latest:latestRiverTile(s,i,j,p)})),
       rack:rack?[...rackSlots(rack.tiles,show&&view==='opening'?null:s.opponents?.[i-1]?.discardGap).map(p=>p===RACK_GAP?{gap:true}:face(p)),...(rack.draw?[face(rack.draw.face)]:[])]:[],
@@ -528,8 +528,6 @@ window.addEventListener('resize',alignHandActions,{passive:true});
 function board(el,s,opts=[],display={}){
   if(!s){if(el===$('board'))handActionsObserver?.disconnect();setBoardRoot(el);return;}
   const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
-  const showMeldRow=el===$('board')&&document.documentElement.dataset.screen==='table'&&
-    document.documentElement.dataset.layout==='wide'&&Boolean(s.seats[0].melds?.length);
   const center=create('div','center center-hub');center.setAttribute('aria-label','局・席順と持ち点');
   for(let n=0;n<4;n++){
     const p=s.seats[n], seat=create('section','table-seat table-seat-'+n), header=create('div','seathead'+(p.active?' seat-active':''));
@@ -572,7 +570,7 @@ function board(el,s,opts=[],display={}){
     bearing.append(header);center.append(bearing);
     seat.append(river);
     const melds=p.melds??[];
-    if(melds.length&&(n!==0||!showMeldRow)){const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);seat.append(corner);}
+    if(melds.length){const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);seat.append(corner);}
     if(n!==0)seat.append(create('div','opponent-rack'));
     table.append(seat);
   }
@@ -614,12 +612,7 @@ function board(el,s,opts=[],display={}){
     own.style.setProperty('--hand-count',hand.childElementCount);
     own.toggleAttribute('data-draw',Boolean(s.hand.draw));
   }
-  if(showMeldRow){
-    own.dataset.meldRow='true';
-    const row=create('div','own-tile-row'), melds=create('div','own-meld-row');
-    melds.setAttribute('aria-label','自分の副露牌');addMelds(melds,s.seats[0].melds,doras);
-    row.append(hand,melds);own.append(row);
-  }else own.append(hand);
+  own.append(hand);
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');stage.append(table);
   root.append(info,stage,own);setBoardRoot(el,root);
@@ -1085,7 +1078,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.2').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.5').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1274,7 +1267,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.4'});
+        const link=friendInviteURL(location.href,id,{revision:'0.17.5'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

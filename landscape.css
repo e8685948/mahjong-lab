@@ -147,22 +147,28 @@
 [data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .seathead {
   top:calc(82% + var(--seat-outset));
 }
-[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .corner-melds {
-  bottom:calc(3% - var(--seat-outset) - 7cqw);right:-.8%;
+[data-layout=wide][data-screen=table] #board .table .corner-melds{
+  --meld-w:min(calc(var(--tile-unit) * 17),4cqw);
 }
-[data-layout=wide][data-screen=table] #board .table-seat.table-seat-1 .corner-melds {
-  bottom:calc(3% - var(--seat-outset) - 10cqw);right:2%;
+[data-layout=wide][data-screen=table] #board .table .corner-melds[data-count="1"]{
+  --meld-w:min(calc(var(--tile-unit) * 19),5.2cqw);
 }
-[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-0,.table-seat-2) .corner-melds {
+[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-1,.table-seat-3) .corner-melds{
+  bottom:calc(3% + 10cqw - var(--seat-outset));
+}
+[data-layout=wide][data-screen=table] #board .table-seat:is(.table-seat-0,.table-seat-2) .corner-melds{
   right:calc(3% - var(--seat-outset));
 }
 /* Keep the normal six-column river, but reserve a wider slot for riichi. */
 [data-layout=wide][data-screen=table] #board .table .river {
   --ref-river-width:calc(var(--tile-unit) * 18);
   --ref-river-height:calc(var(--tile-unit) * 24);
-  --river-tile-height:min(var(--ref-river-height),calc((24cqw + var(--river-gap)) / var(--river-rows-used) - var(--river-gap)));
-  --river-tile-width:min(7cqw,var(--ref-river-width),calc(var(--river-tile-height) * .88));
-  --landscape-riichi-width:min(var(--river-tile-height),calc(var(--river-tile-width) + 1.85cqw));
+  /* All tile assets are 300 by 400. Fit one common length and derive its
+     width; the sideways riichi tile reserves that same length as a column. */
+  --river-tile-height:min(var(--ref-river-height),calc(var(--ref-river-width) * 4 / 3),
+    calc(7cqw * 4 / 3),calc((24cqw + var(--river-gap)) / var(--river-rows-used) - var(--river-gap)));
+  --river-tile-width:calc(var(--river-tile-height) * .75);
+  --landscape-riichi-width:var(--river-tile-height);
   /* A pinwheel creates more room for the rivers without the six-tile
      ends colliding with the next player's river. */
   top:68%;left:43.5%;
@@ -186,18 +192,9 @@
 }
 [data-layout=wide][data-screen=table] #board .river .reach {
   position:absolute;left:50%;top:50%;margin:0;
-  width:min(var(--river-tile-width),var(--river-tile-height));
-  height:var(--landscape-riichi-width);
+  width:var(--river-tile-width);height:var(--river-tile-height);
   transform:translate(-50%,-50%) rotate(90deg);
 }
-/* Enlarge the called tiles in every seat's own corner without crowding four melds. */
-[data-layout=wide][data-screen=table] #board .table .corner-melds {
-  --meld-w:min(calc(var(--tile-unit) * 19),7.1cqw);max-width:27cqw;gap:.65cqw;
-}
-[data-layout=wide][data-screen=table] #board .table .corner-melds:is([data-count="3"],[data-count="4"]) {
-  --meld-w:min(calc(var(--tile-unit) * 17),6.2cqw);
-}
-[data-layout=wide][data-screen=table] #board .table-seat-0 .corner-melds {bottom:13.5%}
 [data-layout=wide][data-screen=table] #board .table-seat-0 .seathead {top:93%}
 [data-layout=wide][data-screen=table] #board .table-seat-2 .opponent-rack {top:96.7%}
 [data-layout=wide][data-screen=table] #board .table-seat-2 .seathead {top:81%}
@@ -269,15 +266,6 @@
   font-variant-numeric:tabular-nums;
 }
 
-/* Keep the owner's melds to the right, inside the right rack's inner edge. */
-[data-layout=wide][data-screen=table] #board .table-seat.table-seat-0 .corner-melds{
-  right:calc(13.1% - var(--seat-outset,0px));align-items:flex-end;
-}
-[data-layout=wide][data-screen=table] #board .table-seat.table-seat-0 .corner-melds .rack-meld{
-  width:max-content;justify-content:flex-end;
-}
-
-
 [data-layout=wide][data-screen=table] #board .own{
   --hand-draw-space:0px;
   --hand-row-width:calc(var(--hand-count,14) * var(--hand-face) + (var(--hand-count,14) - 1) * var(--wide-tile-gap) + var(--hand-draw-space));
@@ -285,37 +273,4 @@
 [data-layout=wide][data-screen=table] #board .own[data-draw]{--hand-draw-space:clamp(12px,calc(var(--hand-face) * .5),25px)}
 [data-layout=wide][data-screen=table] #board .own .decision-clock{
   top:auto;bottom:calc(100% + 4px);right:max(7px,calc((100% - var(--hand-row-width)) / 2));
-}
-
-/* The viewer's called sets are docked at the lower right, not in the square
-   center plane with the neighbouring player's rack. */
-[data-layout=wide][data-screen=table] #board .own[data-meld-row]{
-  --meld-inline-pad:clamp(8px,calc(var(--usable-w) * .089),120px);
-  padding-inline:var(--meld-inline-pad);
-}
-[data-layout=wide][data-screen=table] #board .own-tile-row{
-  display:flex;align-items:end;justify-content:space-between;gap:10px;
-}
-[data-layout=wide][data-screen=table] #board .own-tile-row .hand{
-  width:auto;flex:none;justify-content:flex-start;
-}
-[data-layout=wide][data-screen=table] #board .own-meld-row{
-  --meld-face:calc(var(--hand-face) * .76);
-  --meld-height:calc(var(--meld-face) * 4 / 3);
-  display:flex;flex:none;align-items:end;justify-content:end;gap:clamp(3px,calc(var(--tile-unit) * 5),10px);
-  margin:0 0 2px;
-}
-[data-layout=wide][data-screen=table] #board .has-hand-charts .own-meld-row{margin-bottom:var(--chart-fall)}
-[data-layout=wide][data-screen=table] #board .own-meld-row .rack-meld{align-items:end;gap:1px}
-[data-layout=wide][data-screen=table] #board .own-meld-row .tile{
-  width:var(--meld-face);height:var(--meld-height);padding:0;flex:none;margin:0;
-}
-[data-layout=wide][data-screen=table] #board .own-meld-row .meld-called{
-  position:relative;display:block;flex:none;width:var(--meld-height);height:var(--meld-face);
-}
-[data-layout=wide][data-screen=table] #board .own-meld-row .meld-called .tile{
-  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(90deg);
-}
-[data-layout=wide][data-screen=table] #board .own[data-meld-row] .decision-clock{
-  right:auto;left:calc(var(--meld-inline-pad) + var(--hand-row-width));transform:translateX(-100%);
 }
