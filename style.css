@@ -285,3 +285,9 @@ button.brand:hover b{color:var(--gold)}
 @media(orientation:landscape) and (max-height:600px){
   [data-layout=wide] .table .seathead .seat-name-miai{font-size:clamp(.43rem,2.25cqw,.82rem)}
 }
+
+.candidate .prob{grid-column:2}
+.candidate-value{font-size:.76rem;min-width:3.2rem;text-align:right;font-variant-numeric:tabular-nums}
+.friend-share-link{display:inline-flex;align-items:center;border:1px solid #538f70;border-radius:8px;min-height:39px;padding:.2rem .6rem;color:#ceffdf;text-decoration:none;background:#1d4c38;font-weight:700}
+.friend-share-link:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#series-wait{flex-basis:100%}

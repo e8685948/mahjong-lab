@@ -24,3 +24,24 @@ test('network buttons do not send commands playable on the host',()=>{
   const action=narrowAction({kind:'dahai',key:'dm1',label:'打 一萬',p:'m1',reply:{dapai:'m1'},private:true});
   assert.deepEqual(action,{kind:'dahai',key:'dm1',label:'打 一萬',p:'m1'});
 });
+
+test('LINE shares a clickable invite with the private room fragment intact',async()=>{
+  const {friendInviteURL,lineShareURL,freshRoom}=await import('../friend-room.js');
+  const invite=friendInviteURL('https://example.github.io/lab/?tracking=discard#old',freshRoom());
+  const url=new URL(invite);
+  assert.equal(url.searchParams.get('openExternalBrowser'),'1');
+  assert.equal(url.searchParams.has('tracking'),false);
+  assert.match(url.hash,/^#room=ml-[0-9a-f]{32}$/);
+  const share=new URL(lineShareURL(invite));
+  assert.equal(share.origin,'https://line.me');
+  assert.equal(share.pathname,'/R/share');
+  assert.ok(share.searchParams.get('text').endsWith('\n'+invite));
+});
+
+test('a full room can begin its first match or a rematch, but not one in progress',async()=>{
+  const {canStartFriendMatch}=await import('../friend-room.js');
+  assert.equal(canStartFriendMatch('lobby',3,3),true);
+  assert.equal(canStartFriendMatch('finished',3,3),true);
+  assert.equal(canStartFriendMatch('finished',3,2),false);
+  assert.equal(canStartFriendMatch('match',3,3),false);
+});

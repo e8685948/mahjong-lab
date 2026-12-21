@@ -9,6 +9,19 @@ export const roomFromURL=(value=location.href)=>{
     return isRoomId(id)?id:null;
   }catch{return null;}
 };
+export function friendInviteURL(page,id) {
+  if(!isRoomId(id))throw Error('招待番号を確認してね。');
+  const url=new URL(page);
+  url.search='';url.searchParams.set('openExternalBrowser','1');
+  url.hash='room='+id;
+  return url.href;
+}
+export function lineShareURL(invite) {
+  return 'https://line.me/R/share?text='+encodeURIComponent('Mahjong Labで麻雀しよう！\n'+invite);
+}
+export function canStartFriendMatch(phase,seats,connected) {
+  return (phase==='lobby'||phase==='finished')&&seats>0&&connected===seats;
+}
 export function cleanName(value){
   return Array.from((typeof value==='string'?value:'').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim()).slice(0,16).join('')||'友人';
 }
@@ -52,7 +65,7 @@ async function peerInstance(id){
 export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
   const id=freshRoom(), peer=await peerInstance(id), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
-  let closed=false, phase='lobby', count=0;
+  let closed=false, phase='lobby', count=0, series=0;
   const roster=()=>wanted.map(seat=>({seat,name:members.get(seat)?.name??null}));
   const announce=()=>{
     const list=roster();
@@ -74,7 +87,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
   peer.on('error',e=>{
     if(closed)return;
     if(!peer.open&&phase==='lobby'&&members.size===0)fail('友人卓に接続できなかったよ。通信を確認してね。');
-    else if(e?.type==='disconnected'&&phase==='lobby'&&!peer.destroyed)peer.reconnect();
+    else if(e?.type==='disconnected'&&phase!=='match'&&!peer.destroyed)peer.reconnect();
   });
   peer.on('connection',conn=>{
     if(closed){conn.close();return;}
@@ -90,9 +103,9 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
       }
       if(m.type!=='hello')return;
       const openSeat=wanted.find(s=>!members.has(s));
-      if(phase!=='lobby'||openSeat==null){
+      if(phase==='match'||openSeat==null){
         clearTimeout(expires);
-        send(conn,'reject',{reason:phase!=='lobby'?'対局が始まっているよ。':'友人席が埋まっているよ。'});
+        send(conn,'reject',{reason:phase==='match'?'対局が始まっているよ。':'友人席が埋まっているよ。'});
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
@@ -105,16 +118,18 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
       const name=members.get(seat).name;
       members.delete(seat);
       if(phase==='match')fail(name+'との接続が切れたため、対局を終了したよ。');
-      else if(phase==='lobby')announce();
+      else announce();
     };
     conn.on('close',gone);conn.on('error',gone);
   });
   return {
     id,roster,close,
-    begin(config){if(closed||phase!=='lobby'||members.size!==wanted.length)return null;
-      phase='match';
-      for(const m of members.values())send(m.conn,'start',{config});
-      return Object.fromEntries([...members].map(([s,m])=>[s,m.name]));},
+    begin(config){
+      if(closed||!canStartFriendMatch(phase,wanted.length,members.size))return null;
+      phase='match';const number=++series;
+      for(const m of members.values())send(m.conn,'start',{config,number});
+      return {names:Object.fromEntries([...members].map(([s,m])=>[s,m.name])),number};
+    },
     state(seat,view){if(!closed&&view&&phase==='match'&&!pending.has(seat))send(members.get(seat)?.conn,'state',{view});},
     ask(seat,view,legal,reply){
       if(closed||phase!=='match'){reply({});return;}
@@ -126,7 +141,7 @@ export async function hostRoom(seats,{onReady,onChange,onEnd}={}){
     finish(result){
       if(closed)return;
       phase='finished';
-      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat]});
+      for(const [seat,m] of members)send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series});
     },
   };
 }

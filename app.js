@@ -1,5 +1,5 @@
 import { layoutMeld } from './meld-layout.js';
-import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName } from './friend-room.js';
+import { hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL } from './friend-room.js?v=0.10.4';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, handParts, meldParts, tileName } from './game-adapter.js?v=0.8.0';
@@ -15,7 +15,7 @@ const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
 const safeP=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])/.test(p);
 const classOf=p=>p[1]==='0'?5:p[1];
 let library=[], game=null, current=null, pending=null, ptr=0, selected='', review=false, riichi=false, session=0;
-let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames={}, roomConfig=null;
+let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames={}, roomConfig=null, friendRound=0;
 try{const a=JSON.parse(localStorage.getItem(LS)||'[]');if(Array.isArray(a))library=a.filter(x=>x?.id&&Array.isArray(x.moments));}catch{}
 const status=s=>{$('status').textContent=s;};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
@@ -203,7 +203,7 @@ function advice(el,list,snapshot){
     const prob=Math.min(1,Math.max(0,a.prob));
     fill.style.width=(prob*100)+'%';bar.append(fill);
     bar.setAttribute('role','img');bar.setAttribute('aria-label','Miai推奨度 '+displayProbability(prob));
-    row.append(create('span','',a.label),bar);el.append(row);
+    row.append(create('span','',a.label),bar,create('strong','candidate-value',displayProbability(prob)));el.append(row);
   }
   if(breakdown.length){
     const efficiency=create('section','discard-efficiency');
@@ -412,7 +412,14 @@ function setPrivateMode(active){
 }
 function lobbyStatus(list){
   $('room-seats').replaceChildren(...list.map(({seat,name})=>create('li','',positions[seat]+'：'+(name||'参加待ち'))));
-  $('room-start').disabled=$('room-start').dataset.busy==='1'||!list.length||list.some(x=>!x.name);
+  const missing=!list.length||list.some(x=>!x.name),busy=$('room-start').dataset.busy==='1';
+  $('room-start').disabled=busy||missing;
+  const next=$('next-room-match');
+  if(next){
+    next.disabled=busy||missing;
+    const notice=$('series-wait');
+    if(notice)notice.textContent=missing?'空いた席があるよ。「招待リンク」で、同じ部屋に友人を呼べる。':'部屋はそのまま。ホストが次の対局を始められるよ。';
+  }
 }
 function failRoom(message){
   goHome();status(message);
@@ -420,15 +427,18 @@ function failRoom(message){
 async function showHost(config){
   const attempt=++session;
   const seats=config.cpus.flatMap((x,i)=>x==='friend'?[i+1]:[]);
-  roomConfig=config;disableSetup(true);
+  roomConfig=config;friendRound=0;disableSetup(true);
   $('start-pane').hidden=true;$('friend-lobby').hidden=false;
-  $('invite-link').value='';$('invite-copy').disabled=true;$('lobby-status').textContent='部屋を作成中…';
+  $('invite-link').value='';$('invite-copy').disabled=true;$('invite-line').hidden=true;$('invite-line').removeAttribute('href');$('lobby-status').textContent='部屋を作成中…';
+  $('room-start').textContent='対局開始';
   lobbyStatus(seats.map(seat=>({seat,name:null})));
   try {
     const room=await hostRoom(seats,{
       onReady(id){if(attempt!==session)return;
-        const url=new URL(location.href);url.search='';url.hash='room='+id;
-        $('invite-link').value=url.href;$('invite-copy').disabled=false;$('lobby-status').textContent='友人の参加を待っているよ。';},
+        const link=friendInviteURL(location.href,id);
+        $('invite-link').value=link;$('invite-copy').disabled=false;
+        $('invite-line').href=lineShareURL(link);$('invite-line').hidden=false;
+        $('lobby-status').textContent='友人の参加を待っているよ。';},
       onChange(list){if(attempt===session)lobbyStatus(list);},
       onEnd(reason){if(lobby?.id&&lobby.id===room.id)failRoom(reason);}
     });
@@ -437,8 +447,8 @@ async function showHost(config){
   }catch(e){if(attempt===session){goHome();status(e.message);}}
 }
 $('invite-copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('invite-link').value);$('lobby-status').textContent='招待リンクをコピーしたよ。';}
-  catch{$('invite-link').focus();$('invite-link').select();$('lobby-status').textContent='リンクを長押ししてコピーしてね。';}
+  try{await navigator.clipboard.writeText($('invite-link').value);$('lobby-status').textContent='コピーしたよ。LINEのトークに貼り付けてね。';}
+  catch{$('invite-link').focus();$('invite-link').select();$('invite-link').setSelectionRange(0,$('invite-link').value.length);$('lobby-status').textContent='リンクをコピーして、LINEのトークに貼ってね。';}
 };
 $('lobby-exit').onclick=()=>goHome();
 $('room-start').onclick=()=>{if(lobby&&roomConfig)void startMatch(roomConfig,lobby);};
@@ -484,10 +494,11 @@ function handleGuestMessage(m){
     $('join-status').textContent='友人席 '+m.list.filter(x=>x?.name).length+' / '+m.list.length+' 人。ホストの開始を待っている。';
   }
   if(m.type==='start'){
+    friendRound=Number.isSafeInteger(m.number)&&m.number>0?m.number:1;
     guestMatch=true;setPrivateMode(true);pending=null;latestSnapshot=null;guestRoundKey=null;handOrder=[];riichi=false;auto.tsumogiri=false;paintAuto();
     const f=matchFormat(m.config?.format),rule=rulePreset(m.config?.rule);
-    $('format-badge').textContent='友人卓 · '+f.label+' · '+ruleLabel(rule);
-    current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:'友人卓 · '+f.label+' · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),format:f.id,rule,friends:true,moments:[]};
+    $('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(rule);
+    current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:'友人卓 '+friendRound+'戦目 · '+f.label+' · '+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'}),format:f.id,rule,friends:true,moments:[]};
     $('friend-join').hidden=true;$('live').hidden=false;$('turn-text').textContent='対局を準備中…';$('match-message').textContent='';
     status('友人卓 · 対局中');tab(false);return;
   }
@@ -535,8 +546,11 @@ class FriendSeat extends Seat {
 async function startMatch(config,host=null){
   const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),cpus=config.cpus.slice(),speed=cpuSpeed(config.speed);
   if(host&&$('room-start').dataset.busy==='1')return;
-  const out=host?$('lobby-status'):$('start-status');
-  if(host){$('room-start').dataset.busy='1';$('room-start').disabled=true;}
+  const out=host?($('live').hidden?$('lobby-status'):$('match-message')):$('start-status');
+  if(host){
+    if(host.roster().some(x=>!x.name)){out.textContent='友人席がそろってから始めてね。';return;}
+    $('room-start').dataset.busy='1';lobbyStatus(host.roster());out.textContent='友人卓を準備中…';
+  }
   disableSetup(true);
   let loading='Miai';
   try {
@@ -553,8 +567,9 @@ async function startMatch(config,host=null){
     if(s!==session)return;
     if(host){
       loading='友人卓';
-      friendNames=host.begin({format:f.id,rule:preset});
-      if(!friendNames)throw Error('まだ友人席がそろっていないよ。');
+      const series=host.begin({format:f.id,rule:preset});
+      if(!series)throw Error('まだ友人席がそろっていないよ。');
+      friendNames=series.names;friendRound=series.number;
     }
   }catch(e){
     if(s!==session)return;
@@ -569,9 +584,9 @@ async function startMatch(config,host=null){
   delete $('room-start').dataset.busy;
   setPrivateMode(Boolean(host));status(host?'友人卓 · 対局中':'対局中');selected='';ptr=0;
   startHands=[];handOrder=[];latestSnapshot=null;pending=null;riichi=false;auto.tsumogiri=false;paintAuto();formatLabel(f);
-  if(host)$('format-badge').textContent='友人卓 · '+f.label+' · '+ruleLabel(preset);
+  if(host)$('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(preset);
   $('live-hand-view').value='current';paintLiveOpponents();
-  current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,speed,friends:Boolean(host),moments:[]};
+  current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,speed,friends:Boolean(host),moments:[]};
   const warned=new Set();
   const ui={
     resultPause:1200,snapshot,cancelled:()=>s!==session,ask(p){if(s!==session)return;pending=p;liveRender(p.snapshot);scheduleAuto();},
@@ -620,16 +635,34 @@ async function startMatch(config,host=null){
   game.model.player=['あなた',...cpus.map((c,i)=>friendNames[i+1]||cpuSeatLabel(c,i+1))];game.dwell=0;game.wait=0;game.kaiju();
 }
 function endScreen(rank,score){
-  $('turn-text').textContent='対局終了 · あなたは '+rank+' 位（'+score+' 点）';
-  const b=create('button','primary','この対局を検討');b.type='button';b.onclick=()=>{selected=current.id;ptr=0;tab(true);};
-  const replay=create('button','','タイトルに戻る');replay.type='button';replay.onclick=()=>goHome();
-  $('actions').replaceChildren(b,replay);if(review)study();
+  $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点）';
+  const reviewButton=create('button',lobby?'':'primary','この対局を検討');
+  reviewButton.type='button';reviewButton.onclick=()=>{selected=current.id;ptr=0;tab(true);};
+  const exit=create('button','','タイトルに戻る');exit.type='button';exit.onclick=()=>goHome();
+  const choices=[reviewButton,exit];
+  if(lobby&&roomConfig){
+    const next=create('button','primary','同じ部屋で次の対局');next.id='next-room-match';next.type='button';
+    next.onclick=()=>{if(lobby&&roomConfig)void startMatch(roomConfig,lobby);};
+    const invite=create('button','','招待リンク');invite.type='button';invite.onclick=()=>{
+      if(!lobby)return;
+      $('live').hidden=true;$('friend-lobby').hidden=false;$('room-start').textContent='次の対局を始める';
+      $('lobby-status').textContent='同じ招待リンクを使えるよ。';lobbyStatus(lobby.roster());
+    };
+    const note=create('span','micro');note.id='series-wait';
+    if(playingFriends)$('match-message').textContent='';
+    choices.unshift(next,invite);
+    $('actions').replaceChildren(...choices,note);lobbyStatus(lobby.roster());
+  }else{
+    if(guest&&playingFriends)$('match-message').textContent='この部屋のまま、ホストが次の対局を始められるよ。';
+    $('actions').replaceChildren(...choices);
+  }
+  if(review)study();
 }
 function goHome(){
   ++session;clearTimeout(autoTimer);
   const old=pending;pending=null;
   if(game){game.stop();game=null;old?.reply({});}
-  lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;
+  lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;friendRound=0;
   closePxr();resetWorker(Error('対局を終了しました'));
   latestSnapshot=null;gameSeats=null;riichi=false;handOrder=[];
   $('live').hidden=true;$('start-pane').hidden=false;$('friend-lobby').hidden=true;$('friend-join').hidden=true;
