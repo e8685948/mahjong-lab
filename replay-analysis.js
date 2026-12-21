@@ -1,0 +1,162 @@
+import { assistantId, dennoRecommendation, pxrRecommendation } from './assistant-ai.js';
+import { Seat, Bridge, adviceFor, handParts } from './game-adapter.js?v=0.13.0';
+import { matchFormat, matchRules, rulePreset } from './match-settings.js?v=0.12.1';
+import { openPxr } from './pxr-client.js';
+import { afterRiichi } from './play-options.js?v=0.13.1';
+
+const winds='東南西北';
+const inputKeys=['qipai','zimo','dapai','fulou','gang','gangzimo','kaigang','hule','pingju'];
+const fail=()=>Error('この牌譜は再分析できないよ。完了したCPU・AI卓の牌譜が必要。');
+
+class ReplaySeat extends Seat {
+  constructor(){super(0,{},{},'off');}
+  answer(legal=[]){this.options=legal;}
+  step(msg){
+    this.options=[];
+    // Capture candidates from the same callback point as live play, before
+    // the player's one-turn furiten flags are updated for the next action.
+    Majiang.Player.prototype.action.call(this,msg,()=>{});
+    return this.options;
+  }
+}
+function mask(raw,wind){
+  const key=inputKeys.find(k=>raw?.[k]&&typeof raw[k]==='object');
+  if(!key)return null;
+  const e=raw[key];
+  if(key==='qipai'){
+    if(!Array.isArray(e.shoupai)||e.shoupai.length!==4||!e.shoupai[wind])throw fail();
+    return {qipai:{zhuangfeng:e.zhuangfeng,jushu:e.jushu,changbang:e.changbang,lizhibang:e.lizhibang,
+      defen:[...e.defen],baopai:e.baopai,shoupai:e.shoupai.map((h,i)=>i===wind?h:'')}};
+  }
+  if(key==='zimo'||key==='gangzimo')return {[key]:{l:e.l,p:e.l===wind?e.p:''}};
+  // Winning and tenpai hands are never sent to the assistant in replay.
+  // Only the observer's model needs a result marker; the next qipai starts
+  // from its own rule, counters, and scoreboard.
+  if(key==='hule')return null;
+  if(key==='pingju')return {pingju:{name:e.name,shoupai:['','','',''],fenpei:e.fenpei}};
+  if(key==='dapai')return {dapai:{l:e.l,p:e.p}};
+  if(key==='fulou'||key==='gang')return {[key]:{l:e.l,m:e.m}};
+  return {kaigang:{baopai:e.baopai}};
+}
+// The core can append the kaigang record after the triggering action in the
+// replay log while notifying players of the indicator *before* their action.
+// Preserve the live order for legality and the visible dora in that frame.
+function* delivered(hand){
+  for(let i=0;i<hand.length;i++){
+    const e=hand[i], next=hand[i+1];
+    if(next?.kaigang&&(e?.dapai||e?.gang||e?.gangzimo)){yield next;i++;}
+    yield e;
+  }
+}
+function signature(view){
+  if(!view?.hand||!Array.isArray(view.hand.tiles)||view.seats?.length!==4)return null;
+  return JSON.stringify([view.round,view.honba,view.sticks,view.wall,view.dora,
+    [...view.hand.tiles].sort(),view.hand.draw??null,view.hand.melds??[],
+    view.seats.map(s=>[s.wind,Boolean(s.active),s.river??[]])]);
+}
+function observerSignature(seat){
+  const b=seat.model;
+  return signature({round:(winds[b.zhuangfeng]||'東')+(b.jushu+1)+'局',
+    honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,dora:b.shan.baopai,hand:handParts(seat.shoupai),
+    seats:[0,1,2,3].map(i=>{
+      const n=(seat._menfeng+i)%4;
+      return {wind:winds[n],active:b.lunban===n,river:b.he[n]._pai};
+    })});
+}
+export function projectReplay(entry){
+  const p=entry?.paipu, list=entry?.moments;
+  if(entry?.friends||entry?.finished!==true||!Array.isArray(p?.log)||!p.log.length||
+      !Number.isInteger(p.qijia)||p.qijia<0||p.qijia>3||!Array.isArray(list)||!list.length)throw fail();
+  const seat=new ReplaySeat(), bridge=new Bridge(0), moments=list.map(x=>signature(x.snapshot)), plan=[];
+  const f=matchFormat(entry.format);
+  const start={kaiju:{id:0,rule:matchRules(f,rulePreset(entry.rule)),qijia:p.qijia,
+    player:['あなた','下家','対面','上家'],title:'牌譜検討'}};
+  function append(msg){
+    const legal=seat.step(msg);
+    const events=bridge.events(msg,seat.model);
+    let index=-1;
+    if(legal.length&&seat.model.shan){
+      const sig=observerSignature(seat);
+      // Exact seat/river/draw snapshot, then recorded legal action. Scan for
+      // the first matching frame ahead of the previous marker, never back.
+      const found=moments.findIndex((signature,i)=>i>=cursor&&signature===sig&&legal.some(a=>a.key===list[i].key));
+      if(found>=0){index=found;cursor=found+1;}
+    }
+    plan.push({msg,events,index,legal:index>=0&&legal.length>=2&&!afterRiichi(list[index].snapshot)?legal:[]});
+  }
+  let cursor=0;
+  append(start);
+  for(const hand of p.log){
+    const q=hand?.[0]?.qipai;
+    if(!q||!Array.isArray(hand)||!Number.isInteger(q.jushu))continue;
+    const wind=(8-p.qijia-q.jushu)%4;
+    for(const raw of delivered(hand)){
+      const msg=mask(raw,wind);
+      if(msg)append(msg);
+      // A ron terminates this hand, so no later advice can use the hand.
+      else if(raw?.hule)break;
+    }
+  }
+  const matched=plan.filter(x=>x.index>=0).length;
+  if(!matched)throw Error('記録された判断と牌譜を照合できなかったよ。');
+  return {plan,matched,total:list.length,eastOnly:f.eastOnly};
+}
+
+function miaiReplay(){
+  const worker=new Worker(new URL('./miai-worker.js',import.meta.url),{type:'module'});
+  let current, count=0, closed;
+  const close=(reason=Error('Miaiの再分析を終了したよ。'))=>{
+    if(closed)return;
+    closed=reason;worker.terminate();
+    if(current){clearTimeout(current.timer);current.reject(reason);current=null;}
+  };
+  worker.onmessage=({data})=>{
+    if(!current||data.id!==current.id)return;
+    const {resolve,reject,timer}=current;clearTimeout(timer);current=null;
+    if(data.error)reject(Error(data.error));else resolve(data.data);
+  };
+  worker.onerror=()=>close(Error('Miaiを起動できなかったよ。'));
+  const request=(q,ms)=>new Promise((resolve,reject)=>{
+    if(closed){reject(closed);return;}
+    const id=++count,timer=setTimeout(()=>close(Error('Miaiの応答が時間内になかったよ。')),ms);
+    current={id,resolve,reject,timer};worker.postMessage({id,...q});
+  });
+  return {init:eastOnly=>request({op:'init',eastOnly},140000),feed:events=>request({op:'feed',seat:0,events},25000),close};
+}
+const breathe=()=>new Promise(resolve=>setTimeout(resolve,0));
+
+export async function analyzeReplay(entry,engine,{signal,onProgress}={}){
+  const id=assistantId(engine), out=new Map();
+  if(id==='off')return out;
+  const {plan,matched,total,eastOnly}=projectReplay(entry);
+  const check=()=>{if(signal?.aborted)throw signal.reason??new DOMException('再分析を停止したよ。','AbortError');};
+  check();
+  let model, denno, done=0;
+  const progress=phase=>onProgress?.({done,total,matched,phase});
+  const abort=()=>model?.close();
+  signal?.addEventListener('abort',abort,{once:true});
+  try{
+    progress('loading');
+    if(id==='miai'){model=miaiReplay();await model.init(eastOnly);}
+    else if(id==='pxr'){model=openPxr();await model.init();}
+    else if(id==='denno')denno=new DennoPlayer();
+    check();progress('analysis');
+    for(const {msg,events,index,legal} of plan){
+      check();let result;
+      if(id==='denno')result=dennoRecommendation(denno,msg,legal);
+      if(id==='pxr'&&events.length)result=await pxrRecommendation(model,events,legal);
+      if(id==='miai'&&events.length)result=await model.feed(events);
+      check();
+      if(index<0)continue;
+      out.set(index,legal.length?adviceFor(result,legal):[]);
+      done++;progress('analysis');
+      if(done===matched)break;
+      // Let the UI paint and cancel a local Denno replay between decisions.
+      if(id==='denno')await breathe();
+    }
+    return out;
+  } finally{
+    signal?.removeEventListener('abort',abort);
+    model?.close();
+  }
+}

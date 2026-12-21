@@ -1,0 +1,17 @@
+.review-report{display:grid;gap:8px;padding:10px 12px;border:1px solid #395358;border-radius:10px;background:#14282d;margin:0 0 10px}
+.review-model-bar{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;font-size:.79rem}
+.review-model-bar label{color:var(--muted);white-space:nowrap}
+.review-model-bar :is(select,button){padding:.34rem .52rem;min-height:36px;font-size:.78rem}
+.review-progress{font-size:.74rem;color:var(--gold)}
+.review-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0}
+.review-metric{display:grid;justify-items:start;min-width:0;border:1px solid #405b60;border-radius:7px;padding:4px 6px;background:#192f35}
+.review-metric dt{font-size:.70rem;color:var(--muted)}
+.review-metric dd{margin:0;font-weight:780;color:var(--gold);font-variant-numeric:tabular-nums;font-size:clamp(1rem,3.9vw,1.37rem);white-space:nowrap}
+.review-rubric{font-size:.71rem;color:var(--muted)}
+.review-rubric summary{cursor:pointer;color:var(--mint)}
+.review-judgment{font-size:.74rem;margin-top:.3rem;color:var(--muted)}
+.review-judgment[data-grade=match]{color:var(--mint)}
+.review-judgment[data-grade=bad]{color:#ffaaa0}
+[data-layout=wide] .review-report{padding:5px 8px;gap:4px;margin-bottom:5px}
+[data-layout=wide] .review-metric{display:flex;align-items:baseline;justify-content:space-between;gap:3px}
+[data-layout=wide] .review-metric dd{font-size:.95rem}

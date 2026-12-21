@@ -1,3 +1,4 @@
+import { summarizeReview } from './review-metrics.js?v=0.14.0';
 import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.13.0';
 import { buildWinResult, limitName, publicWinResult, scoreChange } from './win-result.js?v=0.12.0';
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
@@ -395,11 +396,103 @@ function choose(a){
   if(!pending)return;
   clearTimeout(autoTimer);
   const p=pending;pending=null;riichi=false;
-  current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key});
+  current.moments.push({snapshot:p.snapshot,advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
   p.reply(a.reply,a.key);
 }
+const REPLAY_CACHE_KEY='mahjonglab-reanalysis-v1';
+const replayCache=new Map();
+try{
+  const saved=JSON.parse(localStorage.getItem(REPLAY_CACHE_KEY)||'[]');
+  if(Array.isArray(saved))for(const [key,rows] of saved.slice(-6)){
+    if(typeof key==='string'&&Array.isArray(rows))replayCache.set(key,new Map(rows));
+  }
+}catch{}
+function rememberReplay(key,outcome){
+  replayCache.set(key,outcome);
+  while(replayCache.size>6)replayCache.delete(replayCache.keys().next().value);
+  const data=Array.from(replayCache,([k,v])=>[k,[...v]]);
+  // This optional cache must not push the original snapshots out of storage.
+  while(data.length){
+    const payload=JSON.stringify(data);
+    if(payload.length<=280000){
+      try{localStorage.setItem(REPLAY_CACHE_KEY,payload);return;}catch{}
+    }
+    data.shift();
+  }
+}
+let replayEntryId='',replayEngine='recorded',replayJob=null,replayError='';
+const replayKey=(entry,engine)=>JSON.stringify([entry.id,engine]);
+const canReplay=entry=>Boolean(entry?.finished&&!entry.friends&&entry.paipu?.log?.length);
+function cancelReplay(){
+  const job=replayJob;
+  replayJob=null;
+  job?.controller.abort();
+}
+function configureReplayEntry(entry){
+  if(replayEntryId===(entry?.id||''))return;
+  cancelReplay();
+  replayEntryId=entry?.id||'';
+  replayEngine='recorded';replayError='';
+}
+function replayChoice(entry){
+  const recorded=replayEngine==='recorded';
+  const engine=recorded?assistantId(entry.assistant):assistantId(replayEngine);
+  const map=!recorded?replayCache.get(replayKey(entry,engine)):null;
+  return {recorded,engine,map,forIndex:i=>entry.friends?[]:recorded?entry.moments[i]?.advice:map?.get(i)};
+}
+function renderReplayReport(entry,data,summary){
+  const select=$('review-engine'), m=entry.moments.length;
+  select.value=replayEngine;
+  select.options[0].textContent='対局時のAI（'+(entry.friends?'なし':assistantLabel(assistantId(entry.assistant)))+'）';
+  for(let i=1;i<select.options.length;i++)select.options[i].disabled=!canReplay(entry);
+  select.disabled=entry.friends||!canReplay(entry);
+  $('review-run').hidden=data.recorded||Boolean(data.map)||!canReplay(entry)||Boolean(replayJob);
+  $('review-run').disabled=Boolean(game||guestMatch);
+  $('review-cancel').hidden=!replayJob;
+  const checked=summary.checked;
+  $('review-match-rate').textContent=checked?statPercent(summary.matches,checked):'—';
+  $('review-bad-rate').textContent=summary.scored?statPercent(summary.bad,summary.scored):'—';
+  $('review-points').textContent=summary.points==null?'—':summary.points.toFixed(1)+' / 100';
+  $('review-progress').textContent=replayError||
+    (replayJob?'解析中… '+replayJob.done+' / '+(replayJob.total||m)+'手確認':
+      entry.friends?'友人卓は対局中のヒントも再解析も対象外だよ。':
+      !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
+      !data.recorded&&!data.map?game||guestMatch?'対局を終えてから解析できるよ。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
+      checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
+      '集計できる候補がないよ。別のAIで解析してみてね。');
+}
+async function runReplay(){
+  const entry=library.find(x=>x.id===selected);
+  if(!canReplay(entry)||game||guestMatch||replayEngine==='recorded')return;
+  const engine=assistantId(replayEngine), key=replayKey(entry,engine);
+  if(replayCache.has(key)||replayJob)return;
+  const controller=new AbortController(), job={controller,done:0,total:0};
+  replayError='';replayJob=job;study();
+  try{
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.14.0');
+    const outcome=await analyzeReplay(entry,engine,{signal:controller.signal,onProgress:({done,total,matched,phase})=>{
+      if(replayJob!==job)return;
+      job.done=done;job.total=matched||total;
+      if(review&&selected===entry.id)$('review-progress').textContent=phase==='loading'?assistantLabel(engine)+'を準備中…':'解析中… '+done+' / '+job.total+'手確認';
+    }});
+    if(replayJob!==job)return;
+    rememberReplay(key,outcome);
+  }catch(e){
+    if(replayJob!==job)return;
+    replayError=e?.name==='AbortError'?'解析を中止したよ。':'解析できなかったよ。'+(e?.message||'もう一度試してね。');
+  }finally{
+    if(replayJob===job){replayJob=null;if(review)study();}
+  }
+}
+$('review-engine').onchange=event=>{
+  cancelReplay();replayError='';
+  replayEngine=event.target.value==='recorded'?'recorded':assistantId(event.target.value);
+  study();
+};
+$('review-run').onclick=()=>void runReplay();
+$('review-cancel').onclick=()=>{cancelReplay();replayError='解析を中止したよ。';study();};
 function study(){
   const list=$('matches'), previous=selected;
   list.replaceChildren();
@@ -407,27 +500,37 @@ function study(){
   if(library.some(x=>x.id===previous))list.value=previous;
   selected=list.value;
   const entry=library.find(x=>x.id===selected), m=entry?.moments||[];
-  $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length;
+  configureReplayEntry(entry);
+  $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length;$('review-report').hidden=!m.length;
   if(!m.length){refreshTopOptions();return;}
+  const data=replayChoice(entry), assistant=data.engine, name=assistantLabel(assistant), numeric=reportsProbabilities(assistant);
+  const summary=summarizeReview(m,data.forIndex,{probabilistic:numeric,reevaluated:!data.recorded});
+  renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
-  const frame=m[ptr];$('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
+  const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot), grade=summary.grades.get(ptr);
+  $('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';$('chosen').textContent=frame.chosen;
-  const locked=afterRiichi(frame.snapshot), assistant=assistantId(entry.assistant), name=assistantLabel(assistant);
+  $('review-judgment').hidden=!grade;
+  if(grade){
+    $('review-judgment').dataset.grade=grade.match?'match':grade.bad?'bad':'different';
+    $('review-judgment').textContent=(grade.match?name+'の第1候補と一致':grade.bad?grade.outside?'候補外 · 悪手判定':'悪手判定':name+'の第1候補とは異なる')+
+      (grade.points==null?'':' · '+grade.points.toFixed(1)+'点');
+  }
   $('review-candidates').hidden=locked;
   $('review-assistant-title').textContent=entry.friends||assistant==='off'?'打牌ヒント':name+'の候補';
-  $('review-assistant-note').textContent=entry.friends||assistant==='off'?'':(reportsProbabilities(assistant)?
+  $('review-assistant-note').textContent=entry.friends||assistant==='off'?'':(numeric?
     '推奨度はMiaiがその手を選ぶ確率。':'このAIは推奨打牌のみ表示し、確率は出さないよ。')+
     ' 牌の下の3本は公開情報から計算した危険度の目安で、実測の放銃率ではないよ。';
-  if(!locked&&!entry.friends&&assistant!=='off'&&frame.advice?.[0]?.key===frame.key)$('chosen').textContent+=' · '+name+'の第1候補と一致';
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends));
   $('review-hand-view').disabled=!show;
-  const graph=!locked&&!entry.friends&&assistant!=='off'&&frame.snapshot&&hasDiscardAdvice(frame.advice)?chartForHand(frame.snapshot,frame.advice):null;
+  const graph=!locked&&!entry.friends&&assistant!=='off'&&frame.snapshot&&hasDiscardAdvice(frameAdvice)?chartForHand(frame.snapshot,frameAdvice):null;
   board($('review-board'),frame.snapshot,[],{show,view:$('review-hand-view').value,graph,assistant});
   if(locked)$('review-advice').replaceChildren();
   else if(entry.friends)$('review-advice').replaceChildren(create('p','micro','友人卓では打牌ヒントは記録しないよ。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
-  else advice($('review-advice'),frame.advice,frame.snapshot,assistant);
+  else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant);
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
@@ -844,6 +947,7 @@ class FriendSeat extends Seat {
   }
 }
 async function startMatch(config,host=null){
+  cancelReplay();
   const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed);
   if(host&&$('room-start').dataset.busy==='1')return;
   const out=host?($('live').hidden?$('lobby-status'):$('match-message')):$('start-status');
