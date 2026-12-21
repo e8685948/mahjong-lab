@@ -1,0 +1,34 @@
+/* Felt and tile backs, shared by flat mode and the CSS fallback. */
+.board{
+  background:linear-gradient(145deg,#253d2d,#12281e 64%,#102218);
+  border-color:#567562;box-shadow:0 6px 15px #07160eaa;
+}
+.board .table{
+  background:radial-gradient(ellipse at 42% 35%,#366b4d 0%,#24533e 55%,#163a29 100%);
+  border-color:#66826a;
+  box-shadow:inset 0 0 0 4px #193b2c,inset 0 0 0 6px #95b29b4d,inset 0 0 27px #0a2c1c99;
+}
+.board .table::before{border-color:#acccab43}
+[data-tilt=on] .board .table{
+  background:radial-gradient(ellipse at 42% 35%,#42825c,#28563f 54%,#193e2b);
+  box-shadow:inset 0 0 0 4px #214230,inset 0 0 0 6px #aac1a24d,0 9px 0 #142f22,0 13px 13px #081a10a0;
+}
+[data-layout=wide][data-screen=table] #live .board,
+[data-layout=wide][data-tilt=on][data-screen=table] #live .board{
+  background:radial-gradient(ellipse at 46% 38%,#39724f 0%,#27563c 56%,#173c2b 100%);
+  border-color:#68886e;box-shadow:inset 0 0 0 3px #1a382a,inset 0 0 0 5px #99b69a4d,inset 0 0 32px #112e20aa;
+}
+[data-layout=wide][data-screen=table] #live #board .table{
+  background:none;border-color:transparent;box-shadow:none;
+}
+[data-layout=wide][data-screen=table] #live .stage::before{border-color:#142f2699;box-shadow:0 0 0 1px #acc6a344}
+.board .tile.tile-back,.board .opponent-rack .tile.tile-back{
+  background:linear-gradient(to bottom,#ffd66d 0%,#edb53b 49%,#fff9e6 51%,#e8ddbb 100%);
+  border-color:#cbb474;border-top-color:#fff0a8;box-shadow:0 2px 0 #907642,0 3px 3px #102e1baa;
+}
+[data-tilt=on] .board .tile.tile-back{
+  --tile-face:linear-gradient(to bottom,#ffdb6c 0 56%,#fff8db 57% 100%);
+  --tile-top-border:#ffe3a0;--tile-side:#e7b541;--tile-end:#f7f0dc;
+  background:none;border-color:transparent;box-shadow:none;
+}
+[data-tilt=on] .board .opponent-rack .tile.tile-back{background:none;border-color:transparent;box-shadow:none}

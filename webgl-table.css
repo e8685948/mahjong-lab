@@ -1,0 +1,18 @@
+/* Apply only after successful initialization. DOM faces remain controls and
+   labels; WebGL draws the visual board and existing public glyphs. */
+.board[data-webgl=on]{position:relative;isolation:isolate}
+.board[data-webgl=on]>.table-webgl{
+  position:absolute;inset:0;width:100%;height:100%;display:block;z-index:0;pointer-events:none;border-radius:inherit;
+}
+.board[data-webgl=on]>.stage,.board[data-webgl=on]>.round-info{position:relative;z-index:1}
+[data-layout=wide][data-screen=table] #live .board[data-webgl=on]>.stage{position:absolute}
+.board[data-webgl=on]>.own{position:relative;z-index:2}
+[data-layout=wide][data-screen=table] #board .board[data-webgl=on]>.own{position:absolute}
+.board[data-webgl=on] .table{transform:none!important;background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+.board[data-webgl=on] :is(.table,.stage)::before{display:none!important}
+.board[data-webgl=on] :is(.table-seat,.own) .tile{border-color:transparent!important;background:none!important;box-shadow:none!important}
+.board[data-webgl=on] :is(.table-seat,.own) .tile>img{opacity:0}
+.board[data-webgl=on] :is(.table-seat,.own) .tile::before,.board[data-webgl=on] :is(.table-seat,.own) .tile::after{content:none!important}
+.board[data-webgl=on] :is(.table-seat,.own) .tile.dora-glow{outline:1px solid #f7c065;outline-offset:-2px}
+.board[data-webgl=on] :is(.table-seat,.own) .tile.recommended{outline:1px solid #a0ffd5;outline-offset:-2px}
+.board[data-webgl=on] :is(.table-seat,.own) .tile.recommended-riichi{outline-color:#ffd76f}
