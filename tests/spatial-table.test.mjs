@@ -137,3 +137,19 @@ test('bonus indicators are centered atop the panel, not rendered as glowing dora
  const sticks=result.pieces.filter(p=>p.type==='stick');
  assert(sticks.every(p=>p.base===HUB_TOP));
 });
+
+test('long rivers keep clearance between rows including sideways declarations',()=>{
+  for(const count of [24,25,30,31,36]){
+    const {pieces}=worldTable({seats:[seat(count)]});
+    const river=pieces.filter(p=>p.type==='river');
+    assert.equal(river.length,count);
+    const half=p=>(p.side?TILE_WIDTH:TILE_LENGTH)*p.scale/2;
+    for(const [i,p] of river.entries()){
+      if(count===24)assert.equal(p.scale,1);
+      if(i>=6){
+        const prev=river.slice(6*(Math.floor(i/6)-1),6*Math.floor(i/6));
+        assert(prev.every(q=>q.y+half(q)<p.y-half(p)));
+      }
+    }
+  }
+});

@@ -24,17 +24,20 @@ export function worldTable(frame,now=performance.now()){
       const [wx,wy]=turn(x,y,angle);
       pieces.push({...data,...extra,seat:n,x:wx,y:wy,angle:angle+(extra?.turn??0)});
     };
+    // Keep normal rivers full size. Fit all rows inside the same footprint on long turns.
+    const rows=Math.ceil(seat.river.length/6);
+    const pitch=Math.min(1.40,(rowRiverEnd-rowRiverStart)/Math.max(1,rows-1));
+    const scale=pitch/1.40;
     for(let begin=0;begin<seat.river.length;begin+=6){
       const row=seat.river.slice(begin,begin+6);
       const widths=row.map(x=>x.side?TILE_LENGTH:TILE_WIDTH);
       // Four aligned banks wrap around the raised panel. Six tiles per
       // row with a stable leading edge; a riichi tile keeps its full width.
-      let x=-HUB_HALF+.31;
-      const y=rowRiverStart+Math.floor(begin/6)*Math.min(1.40,
-        (rowRiverEnd-rowRiverStart)/Math.max(1,Math.ceil(seat.river.length/6)-1));
+      let x=(-HUB_HALF+.31)*scale;
+      const y=rowRiverStart+Math.floor(begin/6)*pitch;
       row.forEach((tile,i)=>{
-        place(tile,x+widths[i]/2,y+(tile.side?.12:0),{turn:tile.side?Math.PI/2:0,type:'river'});
-        x+=widths[i]+GAP;
+        place(tile,x+widths[i]*scale/2,y+(tile.side?.12:0)*scale,{scale,turn:tile.side?Math.PI/2:0,type:'river'});
+        x+=(widths[i]+GAP)*scale;
       });
     }
     if(seat.riichi)place({},0,HUB_HALF-.35,{type:'stick',base:HUB_TOP});

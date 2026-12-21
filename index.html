@@ -1,17 +1,17 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.17.10"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.11.0"><link rel="stylesheet" href="./win-result.css?v=0.15.2"><link rel="stylesheet" href="./review-analysis.css?v=0.14.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.17.11"></head>
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.17.10"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.11.0"><link rel="stylesheet" href="./win-result.css?v=0.15.2"><link rel="stylesheet" href="./review-analysis.css?v=0.14.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.17.11"><link rel="stylesheet" href="./mobile.css?v=0.18.0"></head>
 <body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
-  <nav class="tabs" aria-label="画面"><button id="compact-home" type="button" aria-label="Mahjong Labのタイトルへ" hidden>雀</button><button id="screen-switch" type="button" hidden>分析・設定</button><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><button id="stats-tab" type="button" aria-pressed="false">成績</button><span id="status" role="status"></span><button id="tilt-toggle" type="button" aria-pressed="false" hidden>立体卓</button><button id="layout-toggle" type="button" aria-pressed="false" hidden>横画面</button></nav>
+  <nav class="tabs" aria-label="画面"><button id="compact-home" type="button" aria-label="Mahjong Labのタイトルへ" hidden>雀</button><button id="screen-switch" type="button" hidden>分析・設定</button><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><button id="stats-tab" type="button" aria-pressed="false">成績</button><span id="status" role="status"></span><button id="tilt-toggle" type="button" aria-pressed="false" hidden>立体卓</button><button id="layout-toggle" type="button" aria-pressed="false" hidden>横画面</button><div id="mobile-scores" aria-label="持ち点"></div></nav>
   <div id="view-options" class="top-view-options" hidden>
-    <div id="live-view-options" hidden><div class="hint-controls" id="live-hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> <span id="live-hints-label">Miaiの候補・グラフ</span></label></div><section class="opponent-panel" id="live-opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家3人の牌を表向きにする</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section></div>
+    <div id="live-view-options" hidden><div class="hint-controls" id="live-hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> <span id="live-hints-label">Miaiの候補・グラフ</span></label></div><section class="opponent-panel" id="live-opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家の手牌を表示</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section></div>
     <section class="opponent-panel" id="review-opponent-panel" aria-label="検討用の他家の手牌" hidden><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="review-reveal" checked> 他家3人の牌を表向きにする</label><label for="review-hand-view" class="sr">検討で表示する牌</label><select id="review-hand-view"><option value="current">この時点の手牌</option><option value="opening">配牌</option></select></div></section>
 
   </div>
   <section id="play-page">
-    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>相手とルールを選んで練習。対局後は、自分の選択とアシスタントAIの候補を比較できる。</p>
+    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>対局後にAIの推奨打牌と比較できます。</p>
     <div class="setup-options" id="setup-options">
       <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
       <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option><option value="saikouisen">最高位戦</option><option value="jpml">連盟公式</option></select></label>
@@ -20,10 +20,10 @@
         <option value="denno">電脳麻将 AI</option><option value="off">なし</option>
       </select></label>
       <label>CPUの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
-      <label>打牌・鳴きの制限時間<select id="decision-limit"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option><option value="999">999秒</option></select></label>
-      <fieldset id="cpu-setup"><legend>対戦相手（席順は毎回ランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
+      <label>打牌・鳴きの持ち時間<select id="decision-limit"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option><option value="999">999秒</option></select></label>
+      <fieldset id="cpu-setup"><legend>対戦相手（席順はランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
       <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
-    </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">Miaiは初回約50 MB、pxrは約60 MB。選んだAIだけ読み込むよ。ログイン・APIキー不要。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button> <button type="button" data-relay-open>友人卓の中継設定</button></section>
+    </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回の通信量はMiaiが約50 MB、pxrが約60 MBです。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button> <button type="button" data-relay-open>友人卓の中継設定</button></section>
     <section class="welcome friend-panel" id="friend-lobby" hidden>
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓</h1>
       <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。ホストはこの画面を開いたまま待っていてね。</p>
@@ -39,7 +39,7 @@
       <div class="friend-inline"><button type="button" class="primary" id="join-start">参加する</button><button type="button" id="join-exit">戻る</button></div>
       <p id="join-status" role="status"></p><p class="micro" id="join-diagnostic" hidden></p><button type="button" data-relay-open>別回線でつながらないときの中継設定</button>
     </section>
-    <div id="live" hidden><span id="decision-clock" role="timer" class="decision-clock" hidden><span id="decision-seconds"></span></span><div id="board"><div id="round-announcement" class="round-announcement" role="status" aria-live="polite" aria-atomic="true" hidden></div></div><section class="controls" id="controls" aria-label="操作"><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p>
+    <div id="live" hidden><span id="decision-clock" role="timer" class="decision-clock" hidden><span id="decision-seconds"></span></span><div id="board"><div id="round-announcement" class="round-announcement" role="status" aria-live="polite" aria-atomic="true" hidden></div></div><section class="controls" id="controls" aria-label="操作"><div id="selected-tile" role="status"></div><div id="turn-text" role="status">対局を準備中</div><div id="actions"></div><p id="match-message"></p>
     <div id="hand-actions" role="group" aria-label="手番の操作" hidden><button type="button" id="reach-action" aria-label="立直する" aria-pressed="false" hidden>立直</button><div id="turn-choices"></div></div>
     <div id="auto-controls" class="auto-controls" role="group" aria-label="対局中の操作設定" hidden>
       <button type="button" data-auto="sort" aria-label="自動理牌" title="自動理牌">理</button><button type="button" data-auto="noCalls" aria-label="鳴きなし" title="鳴きなし">鳴</button>
@@ -48,7 +48,7 @@
   </section>
   <section id="study-page" hidden>
     <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div><label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>JSON保存</button></div></div>
-    <p id="empty-study">対局で選んだ手がここに記録されるよ。</p>
+    <p id="empty-study">対局を終えると、ここで一手ずつ振り返れます。</p>
     <section class="review-report" id="review-report" aria-label="牌譜の採点" hidden>
       <div class="review-model-bar">
         <label for="review-engine">検討するAI</label>
@@ -112,4 +112,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.17.11"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.18.0"></script></body></html>

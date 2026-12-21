@@ -1,4 +1,4 @@
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.17.11';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.18.0';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -54,7 +54,7 @@ function positionLabels(board,stage,view,world,w,h){
     const at=worldProject(anchor.x,anchor.y,anchor.z,view,w,h);
     const halfW=tag.offsetWidth/2,halfH=tag.offsetHeight/2;
     tag.style.left=Math.max(halfW+4,Math.min(w-halfW-4,at.x))+'px';
-    tag.style.top=Math.max(halfH+3,Math.min(h-halfH-3,at.y+(tag.dataset.seat==='2'?0:halfH+5)))+'px';
+    tag.style.top=Math.max(halfH+3,Math.min(h-halfH-3,at.y+(tag.dataset.seat==='2'?-halfH-3:halfH+5)))+'px';
   }
   const rotated=document.documentElement.dataset.rotated==='true',rect=stage.getBoundingClientRect();
   for(let seat=1;seat<4;seat++){
@@ -209,11 +209,12 @@ function setup(){
     for(const p of world.pieces){
       if(p.type!=='stick'){
         const s=p.scale??1;
-        const corners=deck(.13,.15,(p.base??0)+.005,(p.side?1.65:1.5)*s,(p.standing?1.02:1.83)*s)
-          .map(([x,y,z])=>{const [a,b]=rotate(x,y,p.angle);return [p.x+a,p.y+b,z];});
-        quad(corners,[.029,.074,.044],4,blank,.44);
+        // p.angle already includes the seat rotation and any sideways call.
+        const footprint=(w,h,z,dx=0,dy=0)=>deck(0,0,z,w*s,h*s)
+          .map(([x,y,z])=>{const [a,b]=rotate(x,y,p.angle);return [p.x+a+dx,p.y+b+dy,z];});
+        quad(footprint(1.5,p.standing?1.02:1.83,(p.base??0)+.005,.13*s,.15*s),[.029,.074,.044],4,blank,.44);
+        if(p.glow&&!p.called)quad(footprint(1.16,p.standing?TILE_THICKNESS+.16:1.53,.017),[.95,.72,.24],0,blank,.88);
       }
-      if(p.glow&&!p.called)quad(deck(p.x,p.y,.017,p.side?1.53:1.16,p.side?1.16:1.53),[.95,.72,.24],0,blank,.88);
     }
     g.depthMask(true);
     for(const p of world.pieces.filter(p=>!p.called))piece(p);

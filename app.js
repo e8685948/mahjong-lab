@@ -1,4 +1,4 @@
-import { spatialFrames } from './spatial-table.js?v=0.17.11';
+import { spatialFrames } from './spatial-table.js?v=0.18.0';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -47,7 +47,7 @@ function recordFinished(entry){
   library=library.slice(0,10);cacheResults([entry]);persist();
   if(statsOpen)paintStats();
 }
-const status=s=>{$('status').textContent=s;};
+const status=s=>{const el=$('status');el.textContent=s;el.toggleAttribute('data-playing',s==='対局中'||s==='友人卓 · 対局中');};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
 function tileArt(p){
   if(!safeP(p))return null;
@@ -424,11 +424,13 @@ function discardButton(el,a,slot,turn){
   const selected=()=>armedDiscard?.turn===turn&&armedDiscard.key===key;
   const paint=(button,on)=>{
     button.classList.toggle('discard-armed',on);
+    if(on)$('selected-tile').textContent=(riichi?'立直 · ':'')+button.dataset.tileName+' を選択中　再タップで打牌';
     button.setAttribute('aria-pressed',String(on));
   };
   const confirm=()=>{
     if(valid())choose(a,slot);
   };
+  el.dataset.tileName=tileName(a.p);
   el.classList.add('discard-gesture');paint(el,selected());
   let gesture=null,suppressClick=false;
   const rotated=()=>document.documentElement.dataset.rotated==='true';
@@ -540,6 +542,18 @@ window.addEventListener('resize',alignHandActions,{passive:true});
 function board(el,s,opts=[],display={}){
   if(!s){if(el===$('board'))handActionsObserver?.disconnect();setBoardRoot(el);return;}
   const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
+  if(el===$('board')){
+    const scores=$('mobile-scores');
+    const round=create('span','wide-round',s.round+' · 残り'+s.wall);
+    const indicators=create('span','wide-indicators');
+    indicators.setAttribute('aria-label','ドラ表示牌');
+    for(const p of s.dora)indicators.append(tile(p));
+    scores.replaceChildren(round,indicators,...s.seats.map((seat,i)=>{
+      const item=create('span',i?'':'my-score',seat.wind+' '+seat.score.toLocaleString('ja-JP'));
+      if(seat.active)item.setAttribute('aria-current','true');
+      return item;
+    }));
+  }
   const center=create('div','center center-hub');center.setAttribute('aria-label','局・席順と持ち点');
   for(let n=0;n<4;n++){
     const p=s.seats[n], seat=create('section','table-seat table-seat-'+n), header=create('div','seathead'+(p.active?' seat-active':''));
@@ -599,7 +613,7 @@ function board(el,s,opts=[],display={}){
   const middleDora=create('div','dora center-dora');middleDora.setAttribute('aria-label','中央のドラ表示牌');
   for(const p of s.dora)middleDora.append(tile(p));
   centerInfo.append(create('b','',s.round),counters,middleDora,create('span','center-wall','残り '+s.wall));
-  info.append(create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
+  info.append(create('strong','mobile-round',s.round+'  残り'+s.wall),create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
   paintRacks(table,s,display.show,display.view);
   cacheSpatialFrame(root,s,display.show,display.view);
   const own=create('div','own');
@@ -1086,6 +1100,7 @@ function paintAuto(){for(const button of autoButtons){
   const on=auto[button.dataset.auto];
   button.setAttribute('aria-pressed',String(on));
   button.dataset.state=on?'ON':'OFF';
+  button.dataset.caption=({sort:'自動理牌',noCalls:on?'鳴きなし':'鳴きあり',win:'自動和了',tsumogiri:'ツモ切り'})[button.dataset.auto];
   if(button.dataset.auto==='noCalls')button.title='鳴きなし：'+(on?'オン':'オフ');
 }}
 function resetRoundOptions(){Object.assign(auto,ROUND_AUTO_DEFAULTS);paintAuto();}
@@ -1114,7 +1129,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.17.11').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.18.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1303,7 +1318,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.17.11'});
+        const link=friendInviteURL(location.href,id,{revision:'0.18.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
