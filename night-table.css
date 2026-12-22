@@ -17,7 +17,7 @@
 #board .river .tile.same-discard{outline:2px solid #56fff0;outline-offset:-1px;filter:drop-shadow(0 0 4px #11f4ef);background-color:#96ffe8}
 #board .own .hand .reach-blocked{filter:brightness(.53) saturate(.5)}
 #board .own .discard-gesture:not(.discard-drag){transition:translate .11s ease-out}
-#board .own .discard-armed:not(.discard-drag){translate:0 -9px;outline:2px solid #ffde80;box-shadow:0 3px 0 #cca447,0 0 13px #ffe78caa}
+#board .own .discard-armed:not(.discard-drag){translate:0 -9px}
 #board .own .auto-controls button{border-radius:7px 13px 7px 13px;background:linear-gradient(#1b374ede,#0b1b31ed);color:#cadce8;border-color:#68839a;box-shadow:0 2px 4px #06182466}
 #board .own .auto-controls button[aria-pressed=true]{background:linear-gradient(#307775,#164951);border-color:#8cf4db;color:#edfffa}
 #board .own .auto-controls button[data-auto=noCalls][aria-pressed=true]{background:#793849;color:#fff2df;border-color:#ffaf93}
