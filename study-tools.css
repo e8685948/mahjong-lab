@@ -11,3 +11,28 @@
 #study-list button:disabled{opacity:.8}
 #study-note{margin:2px 0 8px;font-size:12px;line-height:1.45}
 #analysis-page{scroll-margin-top:6px}
+
+/* Keep both switches next to the replay timeline while inspecting a hand. */
+#review-display{display:flex;gap:4px}
+#review-display button{min-height:44px;padding:4px 8px;white-space:nowrap;font-size:13px}
+#review-display button[aria-pressed=true]{color:#aff3d7;background:#20453e;border-color:#76b399}
+[data-layout=stacked] #study-page #seek{width:calc(100% - 151px);vertical-align:middle;margin:0 4px 0 0}
+[data-layout=stacked] #review-display{display:inline-flex;vertical-align:middle}
+[data-layout=wide] #analysis-page .review-main{
+  display:grid;grid-template-columns:auto minmax(40px,1fr) auto;align-content:start;align-items:center;gap:4px;
+}
+[data-layout=wide] #analysis-page .pager{margin:0;gap:3px;flex-wrap:nowrap;font-size:13px}
+[data-layout=wide] #analysis-page .pager button{padding:4px 6px;white-space:nowrap;font-size:13px}
+[data-layout=wide] #analysis-page #seek{width:100%;min-width:0;margin:0}
+[data-layout=wide] #analysis-page :is(#study-actions,#study-note,#compare-panel,#review-board){grid-column:1/-1;min-width:0}
+[data-layout=wide] #analysis-page #review-board{grid-row:2}
+[data-layout=wide] #study-page #analysis-page #review-board .board .table{
+  width:min(100%,440px,max(166px,calc(var(--wide-h) - 180px - var(--safe-top) - var(--safe-bottom))));
+}
+[data-layout=wide] #analysis-page .review-side{max-height:calc(var(--wide-h) - 16px - var(--safe-top) - var(--safe-bottom))}
+@media(max-width:740px) and (orientation:landscape),(max-height:740px) and (orientation:portrait){
+  [data-layout=wide] #analysis-page .review-main{grid-template-columns:minmax(0,1fr) auto}
+  [data-layout=wide] #analysis-page #seek{grid-row:2;grid-column:1/-1;height:18px}
+  [data-layout=wide] #analysis-page #review-board{grid-row:3}
+  [data-layout=wide] #analysis-page :is(.pager button,#review-display button){padding:3px;font-size:12px}
+}

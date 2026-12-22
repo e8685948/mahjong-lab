@@ -1310,6 +1310,7 @@ function study(){
   configureReplayEntry(entry);
   $('study-tools').hidden=$('review-jumps').hidden=!m.length;
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length;$('review-report').hidden=!m.length;
+  updateLayout();
   if(!m.length){refreshTopOptions();return;}
   const data=replayChoice(entry), assistant=data.engine, name=engineLabel(assistant,data.bot), numeric=reportsProbabilities(assistant);
   const summary=summarizeReview(m,data.forIndex,{probabilistic:numeric,reevaluated:!data.recorded});
@@ -1419,7 +1420,8 @@ function showStats(){
   $('play-page').hidden=true;$('study-page').hidden=true;$('stats-page').hidden=false;
   $('play-tab').setAttribute('aria-pressed','false');$('study-tab').setAttribute('aria-pressed','false');
   $('stats-tab').setAttribute('aria-pressed','true');
-  cacheResults(library);refreshTopOptions();paintStats();scrollSurface();
+  if(!game&&!guestMatch)releaseOrientation();
+  updateLayout();cacheResults(library);refreshTopOptions();paintStats();scrollSurface();
 }
 function refreshTopOptions(replayVisible=false){
   syncScreen();
@@ -1433,8 +1435,9 @@ function tab(toStudy){
   if(toStudy&&roundCueWait)return;
   statsOpen=false;$('stats-page').hidden=true;$('stats-tab').setAttribute('aria-pressed','false');
   analysisOpen=toStudy||analysisOpen;
+  if(review&&!toStudy&&!game&&!guestMatch)releaseOrientation();
   review=toStudy;$('play-page').hidden=review;$('study-page').hidden=!review;
-  $('play-tab').setAttribute('aria-pressed',String(!review));$('study-tab').setAttribute('aria-pressed',String(review));if(review)study();else refreshTopOptions();
+  $('play-tab').setAttribute('aria-pressed',String(!review));$('study-tab').setAttribute('aria-pressed',String(review));if(review)study();else{updateLayout();refreshTopOptions();}
 }
 $('play-tab').onclick=()=>tab(false);$('study-tab').onclick=()=>tab(true);$('stats-tab').onclick=showStats;
 for(const id of statFilters)$(id).onchange=()=>{statsLimit=20;paintStats();};
@@ -1533,17 +1536,36 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.29.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
-$('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
+const tiltButtons=[$('tilt-toggle'),$('review-tilt')];
+const layoutButtons=[$('layout-toggle'),$('review-layout')];
+function updateTilt(){
+  if(tilt)void import('./webgl-table.js?v=0.29.0').catch(()=>{});
+  document.documentElement.dataset.tilt=tilt?'on':'off';
+  for(const button of tiltButtons){
+    button.setAttribute('aria-pressed',String(tilt));
+    button.textContent=tilt?'平面卓':'立体卓';
+  }
+}
+for(const button of tiltButtons)button.onclick=()=>{
+  tilt=!tilt;savePrefs();updateTilt();
+  if(review)focusReviewBoard();
+};
+updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
 const compactLandscape=window.matchMedia('(orientation: landscape) and (max-height: 600px)');
 let analysisOpen=false, openedFullscreen=false, orientationRequest=0;
 const surface=$('app-surface');
+const reviewingBoard=()=>review&&!$('analysis-page').hidden;
+function focusReviewBoard(){
+  requestAnimationFrame(()=>{
+    if(reviewingBoard())$('analysis-page').scrollIntoView({block:'start',behavior:'instant'});
+  });
+}
 function syncScreen(){
   const html=document.documentElement;
   const inMatch=!$('live').hidden;
-  const showMatchTools=inMatch&&Boolean(game||guestMatch)&&!review&&!statsOpen;
+  const showMatchTools=reviewingBoard()||(inMatch&&Boolean(game||guestMatch)&&!review&&!statsOpen);
   $('layout-toggle').hidden=!showMatchTools;$('tilt-toggle').hidden=!showMatchTools;
   const split=html.dataset.layout==='wide'&&(inMatch||review||statsOpen);
   const mode=split?(review||statsOpen||analysisOpen?'analysis':'table'):'regular';
@@ -1577,13 +1599,15 @@ function savePrefs(){
   try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,sound:soundSetting.checked,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
-  const useWide=Boolean(game||guestMatch)&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
+  const useWide=Boolean(game||guestMatch||reviewingBoard())&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
   const html=document.documentElement;
   html.dataset.layout=useWide?'wide':'stacked';
   html.dataset.rotated=String(useWide&&!landscape.matches);
-  $('layout-toggle').setAttribute('aria-pressed',String(useWide));
-  $('layout-toggle').textContent=useWide?'縦画面':'横画面';
-  $('layout-toggle').setAttribute('aria-label',useWide?'縦画面レイアウトに切り替え':'横画面レイアウトに切り替え');
+  for(const button of layoutButtons){
+    button.setAttribute('aria-pressed',String(useWide));
+    button.textContent=useWide?'縦画面':'横画面';
+    button.setAttribute('aria-label',button.textContent+'レイアウトに切り替え');
+  }
   syncScreen();
 }
 async function lockLandscape(n){
@@ -1607,16 +1631,18 @@ function releaseOrientation(){
   if(openedFullscreen&&document.fullscreenElement)void document.exitFullscreen().catch(()=>{});
   openedFullscreen=false;
 }
-$('layout-toggle').onclick=()=>{
+for(const button of layoutButtons)button.onclick=()=>{
   const enable=document.documentElement.dataset.layout!=='wide', n=++orientationRequest;
   layoutPreference=enable?'wide':'stacked';analysisOpen=false;
   if(enable)void lockLandscape(n);else releaseOrientation();
-  savePrefs();updateLayout();refreshLayoutContent();scrollSurface();
+  savePrefs();updateLayout();refreshLayoutContent();
+  if(review)focusReviewBoard();else scrollSurface();
 };
 let layoutFrame;
 for(const mq of [landscape,compactLandscape]){
   const onChange=()=>{cancelAnimationFrame(layoutFrame);layoutFrame=requestAnimationFrame(()=>{
     updateLayout();refreshLayoutContent();
+    if(review)focusReviewBoard();
   });};
   if(mq.addEventListener)mq.addEventListener('change',onChange);else mq.addListener(onChange);
 }
