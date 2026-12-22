@@ -36,3 +36,32 @@
   [data-layout=wide] #analysis-page #review-board{grid-row:3}
   [data-layout=wide] #analysis-page :is(.pager button,#review-display button){padding:3px;font-size:12px}
 }
+
+.name-field,#player-review{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0;font-size:14px}
+.name-field input,#review-player{min-width:0;flex:1;font-size:16px;padding:8px 10px;min-height:44px;background:#10272e;color:#fff;border:1px solid #517479;border-radius:10px}
+#player-note{flex-basis:100%;line-height:1.4;color:#a8cec9}
+.friend-panel .share-review{display:flex;align-items:center;gap:9px;padding:10px;background:#153439;border-radius:10px;font-size:14px;line-height:1.55}
+.friend-panel .share-review input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#78ddc3}
+.table .river .tile :is(.hand-mark,.draw-mark){position:absolute;z-index:4;pointer-events:none}
+.table .river .tile .hand-mark{inset:0 auto auto 0;width:36%;height:27%;background:#f55006;clip-path:polygon(0 0,100% 0,0 100%)}
+.table .river .tile .draw-mark{inset:0;background:linear-gradient(#0070b8,#0070b8) center top/58% 11% no-repeat,#26a8eb2b}
+.board .stage>.discard-tag{position:absolute;z-index:5;left:5px;top:5px;pointer-events:none;display:grid;align-items:center;justify-items:center;font-size:11px;line-height:1.4;background:#071921ed;color:#fff;border:1px solid var(--cue);border-radius:7px;overflow:hidden}
+.discard-tag.from-hand{--cue:#ff994f}
+.discard-tag.from-draw{--cue:#7dd9ff}
+.discard-tag b{background:var(--cue);color:#071a26;padding:1px 5px;font-size:12px;text-align:center;width:100%}
+.discard-tag span{padding:1px 4px}
+#review-board .hand:has(>.micro){justify-content:center}
+
+/* Keep declared waits out of the third row of the river. */
+#live #board .own .wait-strip.riichi-waits{
+  position:static;translate:none;margin:4px 0 0 auto;max-width:100%;padding:4px 7px;gap:5px;
+}
+[data-screen=table] #live #board .stage>.riichi-waits{
+  position:absolute;inset:46% max(6px,var(--safe-right)) auto auto;
+  translate:0 -50%;display:flex;flex-direction:column;gap:4px;align-items:center;
+  max-width:18%;max-height:65%;padding:5px 7px;z-index:6;font-size:12px;
+}
+#live #board .stage>.riichi-waits .wait-list{
+  flex-direction:column;min-height:0;overflow:auto;gap:3px;overscroll-behavior:contain;
+}
+#live #board .stage>.riichi-waits .wait-warning{font-size:11px;white-space:normal;text-align:center}

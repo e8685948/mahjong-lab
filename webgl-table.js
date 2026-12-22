@@ -25,7 +25,14 @@ varying vec2 v;
 uniform vec3 tint; uniform int kind; uniform sampler2D art; uniform float opacity;
 void main(){
   vec3 c=tint;
-  if(kind==1){vec4 t=texture2D(art,v,-0.35);c=mix(c,t.rgb,t.a);}
+  if(kind==1||kind==6||kind==7){
+    vec4 t=texture2D(art,v,-0.35);c=mix(c,t.rgb,t.a);
+    if(kind==6&&v.x+v.y*1.36<.36)c=vec3(.96,.31,.025);
+    if(kind==7){
+      c=mix(c,vec3(.15,.66,.92),.17);
+      if(v.y<.115&&abs(v.x-.5)<.29)c=vec3(.0,.44,.72);
+    }
+  }
   else if(kind==2){c=mix(c,vec3(.93,.69,.23),1.0-smoothstep(.19,.205,v.y));}
   else if(kind==3){
     vec2 d=v-.5;
@@ -172,7 +179,7 @@ function setup(){
       quad([top[i],top[j],base[j],base[i]],color.map(v=>v*s),0,blank,opacity);
     }
     if(drawBase)polygon(base,uv,color.map(v=>v*.88),0,blank,opacity);
-    polygon(top,uv,color,art?1:pattern,art??blank,opacity);
+    polygon(top,uv,color,art?(pattern||1):pattern,art??blank,opacity);
   }
   function piece(p){
     // Standing racks turn around their own horizontal axis before seat rotation.
@@ -198,7 +205,7 @@ function setup(){
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,TILE_THICKNESS-a,TILE_THICKNESS,yellow,options);
     }else{
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,{...options,drawBase:p.standing});
-      cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art});
+      cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art,pattern:p.type==='river'?(p.fromHand?6:7):0});
       if((p.latest||p.match)&&!p.called){
         const edge=.11,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
         for(const [cx,cy,w,h] of [[0,-y,TILE_WIDTH,edge],[0,y,TILE_WIDTH,edge],

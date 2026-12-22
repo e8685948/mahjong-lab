@@ -226,7 +226,7 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
-      members.set(seat,{conn,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
+      members.set(seat,{conn,views:m.views===true,share:m.share===true,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
       send(conn,'welcome',{seat});announce();
     });
     const gone=()=>{
@@ -240,7 +240,7 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
     conn.on('close',gone);conn.on('error',gone);
   });
   return {
-    id,roster,close,
+    id,roster,close,shares:slot=>members.get(slot)?.share===true,
     begin(config){
       if(closed||!canStartFriendMatch(phase,wanted.length,members.size))return null;
       phase='match';limit=config.clockSeconds==null?null:clockLimit(config.clockSeconds);const number=++series;
@@ -309,17 +309,25 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
       for(const [seat,m] of members){
         const details=detailsBySlot[seat];
         for(const part of m.reviewParts?splitReview(details?.review):[])if(!send(m.conn,'review-part',{number:series,...part}))break;
-        send(m.conn,'finished',{score:result.defen[seat],rank:result.rank[seat],number:series,
+        const players=[];
+        if(m.views)for(const {offset,name,review} of details?.players??[]){
+          players.push({offset,name});
+          if(review)for(const part of splitReview(review)){
+            if(!send(m.conn,'seat-part',{number:series,offset,...part}))break;
+          }
+        }
+        send(m.conn,'finished',{players,score:result.defen[seat],rank:result.rank[seat],number:series,
           handStats:details?.handStats,cpus:details?.cpus,point:details?.point});
       }
     },
   };
 }
 
-export async function joinRoom(id,name,{onStatus,onMessage,onEnd,onDiagnostic,relay}={}){
+export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onDiagnostic,relay}={}){
   if(!isRoomId(id))throw Error('招待リンクを確認してね。');
   const peer=await peerInstance(null,relay);
   const badge='（部屋番号 '+roomBadge(id)+'）';
+  const shared=new Map();
   let conn,closed=false,accepted=false,missing=0,retryTimer=null,matchNumber=null,receiver=null;
   const discardConnection=()=>{
     const old=conn;
@@ -360,19 +368,32 @@ export async function joinRoom(id,name,{onStatus,onMessage,onEnd,onDiagnostic,re
     if(!attempt){retryMissing();return;}
     conn=attempt;
     const current=()=>!closed&&conn===attempt;
-    attempt.on('open',()=>{if(current())send(attempt,'hello',{name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
+    attempt.on('open',()=>{if(current())send(attempt,'hello',{views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
     attempt.on('data',m=>{
       if(!current()||!message(m))return;
       if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
       if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。',m.type);return;}
       if(!accepted)return;
-      if(m.type==='start'){matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='start'){shared.clear();matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='seat-part'){
+        if(receiver&&m.number===matchNumber&&[1,2,3].includes(m.offset)){
+          if(!shared.has(m.offset))shared.set(m.offset,reviewReceiver());
+          shared.get(m.offset).push(m);
+        }
+        return;
+      }
       if(m.type==='review-part'){
         if(m.number===matchNumber)receiver?.push(m);
         return;
       }
       if(m.type==='finished'&&m.number===matchNumber){
-        m={...m,review:receiver?.finish()};receiver=null;matchNumber=null;
+        const players=[];
+        if(Array.isArray(m.players))for(const {offset,name} of m.players.slice(0,3).filter(Boolean)){
+          if([1,2,3].includes(offset)&&!players.some(x=>x.offset===offset))
+            players.push({offset,name:cleanName(name),review:shared.get(offset)?.finish()??null});
+        }
+        shared.clear();
+        m={...m,players,review:receiver?.finish()};receiver=null;matchNumber=null;
       }
       onMessage?.(m);
     });

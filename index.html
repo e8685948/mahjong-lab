@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.17.10"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.15.2"><link rel="stylesheet" href="./review-analysis.css?v=0.22.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.21.0"><link rel="stylesheet" href="./night-table.css?v=0.23.0"><link rel="stylesheet" href="./table-aids.css?v=0.24.0"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.30.0">
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.17.10"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.15.2"><link rel="stylesheet" href="./review-analysis.css?v=0.22.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.21.0"><link rel="stylesheet" href="./night-table.css?v=0.23.0"><link rel="stylesheet" href="./table-aids.css?v=0.24.0"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.31.0">
 </head>
 <body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
@@ -13,6 +13,7 @@
   </div>
   <section id="play-page">
     <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>卓の中央をタップすると、点差と逆転条件を確認できます。</p>
+    <label class="name-field">自分の名前<input id="player-name" maxlength="16" placeholder="あなた" autocomplete="nickname"></label>
     <div class="setup-options" id="setup-options">
       <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
       <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option><option value="saikouisen">最高位戦</option><option value="jpml">連盟公式</option></select></label>
@@ -41,6 +42,7 @@
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓</h1>
       <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。ホストはこの画面を開いたまま待っていてね。</p>
       <label for="invite-link">招待リンク</label><div class="friend-inline"><input id="invite-link" readonly placeholder="部屋を作成中…"><button type="button" id="invite-copy" disabled>リンクをコピー</button><a id="invite-line" class="friend-share-link" target="_blank" rel="noopener noreferrer" hidden>LINEで送る</a></div>
+    <label class="share-review"><input type="checkbox" id="host-share"> この部屋で各対局の終了後、自分の手牌・ツモを参加者の牌譜に共有する</label>
       <p id="room-connection" class="micro" role="status"></p><ul id="room-seats"></ul><p id="lobby-status" role="status"></p>
       <div class="friend-inline"><button type="button" id="room-start" class="primary" disabled>対局開始</button><button type="button" id="lobby-exit">戻る</button></div>
       <p class="micro"><strong id="friend-mode-label"></strong>　他家の手牌は非公開です。対局中は画面を開いたままにしてください。</p>
@@ -49,6 +51,7 @@
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓に入る</h1>
       <label for="join-code">招待リンク</label><input id="join-code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
       <label for="join-name">卓での表示名</label><input id="join-name" maxlength="16" placeholder="友人" autocomplete="off">
+    <label class="share-review"><input type="checkbox" id="guest-share"> この部屋で各対局の終了後、自分の手牌・ツモを参加者の牌譜に共有する</label>
       <div class="friend-inline"><button type="button" class="primary" id="join-start">参加する</button><button type="button" id="join-exit">戻る</button></div>
       <p id="join-status" role="status"></p><p class="micro" id="join-diagnostic" hidden></p><button type="button" data-relay-open>別回線でつながらないときの中継設定</button>
     </section>
@@ -61,6 +64,7 @@
   </section>
   <section id="study-page" hidden>
     <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div><label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>JSON保存</button></div></div>
+    <div id="player-review" hidden><label for="review-player">検討する人</label><select id="review-player"></select><small id="player-note"></small></div>
     <p id="empty-study">対局を終えると、ここで一手ずつ振り返れます。</p>
     <section class="review-report" id="review-report" aria-label="牌譜の採点" hidden>
       <div class="review-model-bar">
@@ -96,7 +100,7 @@
         <div class="compare-head"><strong id="compare-state"></strong><button type="button" id="compare-next">意見が分かれた手</button></div>
         <div id="compare-grid"></div><p class="micro" id="compare-help"></p>
       </section>
-      <div id="review-board"></div></div><aside class="review-side" aria-label="判断の比較"><div class="comparison"><section class="panel"><h2>自分の選択</h2><p id="chosen" class="chosen"></p><p id="review-judgment" class="review-judgment" hidden></p></section><section class="panel" id="review-candidates"><h2 id="review-assistant-title">Miaiの候補</h2><p class="micro" id="review-assistant-note"></p><div id="review-advice"></div></section></div></aside>
+      <div id="review-board"></div></div><aside class="review-side" aria-label="判断の比較"><div class="comparison"><section class="panel"><h2 id="choice-heading">自分の選択</h2><p id="chosen" class="chosen"></p><p id="review-judgment" class="review-judgment" hidden></p></section><section class="panel" id="review-candidates"><h2 id="review-assistant-title">Miaiの候補</h2><p class="micro" id="review-assistant-note"></p><div id="review-advice"></div></section></div></aside>
     </div>
   </section>
   <section id="stats-page" class="stats-page" hidden>
@@ -154,4 +158,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.30.0"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.31.0"></script></body></html>

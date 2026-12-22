@@ -1,5 +1,6 @@
+import { recordDiscard, passedTiles } from './defense.js?v=0.26.0';
 import { assistantId, dennoRecommendation, pxrRecommendation } from './assistant-ai.js';
-import { Seat, Bridge, adviceFor, handParts } from './game-adapter.js?v=0.15.0';
+import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.15.0';
 import { matchFormat, matchRules, rulePreset } from './match-settings.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
 import { afterRiichi } from './play-options.js?v=0.13.1';
@@ -63,6 +64,57 @@ function observerSignature(seat){
       return {wind:winds[n],active:b.lunban===n,river:b.he[n]._pai};
     })});
 }
+// Build the selected player's actual discards from a finished, masked log.
+// Without consent only rotate public information, never infer a concealed hand.
+export function friendPerspective(entry,player){
+  if(!entry.friends||!entry.finished||![1,2,3].includes(player.offset))return null;
+  const shared=!!player.review,log=player.review||entry.friendReview;
+  if(!log?.log?.length)return null;
+  const seat=new ReplaySeat(),base=entry.moments[0].snapshot.seats;
+  const names=base.map((_,i)=>base[(player.offset+i)%4].name);
+  names[0]=player.name;
+  const offset=shared?0:player.offset;
+  const moments=[];
+  seat.step({kaiju:{id:0,rule:matchRules(matchFormat(entry.format),rulePreset(entry.rule)),qijia:log.qijia,
+    player:names,title:'友人卓'}});
+  for(const hand of log.log){
+    const me=(8-log.qijia-hand[0].qipai.jushu)%4,target=(me+offset)%4;
+    let options=[],last=null;
+    for(const event of delivered(hand)){
+      if(event.hule||event.pingju)break;
+      const msg=mask(event,me);
+      if(!msg)continue;
+      const b=seat.model,d=msg.dapai;
+      if(d?.l===target){
+        const reach=d.p.includes('*'),p=d.p.replace('*','');
+        const action=options.find(a=>a.reply.dapai===d.p);
+        const snapshot={round:winds[b.zhuangfeng]+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,
+          wall:b.shan.paishu,dora:[...b.shan.baopai],lastDiscard:last,
+          hand:shared?handParts(seat.shoupai):{tiles:[],melds:[],draw:null},
+          seats:names.map((name,i)=>{
+            const l=(target+i)%4,id=b.player_id[l],h=b.shoupai[l];
+            return {name,wind:winds[l],playerId:i,starter:id===b.qijia,score:b.defen[id],active:l===b.lunban,
+              riichi:h.lizhi,river:[...b.he[l]._pai],passed:passedTiles(b.he[l]),melds:[...h._fulou]};
+          })};
+        moments.push({snapshot,advice:[],chosen:(reach?'立直 · ':'打 ')+tileName(p),
+          key:(reach?'r':'d')+p,forced:!shared||!action||options.length<2,
+          canReach:shared&&options.some(a=>a.kind==='reach'),
+          discards:shared?options.filter(a=>a.kind==='dahai').map(a=>a.p):[]});
+      }
+      const legal=seat.step(msg);
+      if(!msg.kaigang)options=legal;
+      if(msg.fulou)last=null;
+      if(d){
+        recordDiscard(b.he,d);
+        last={seat:(d.l-target+4)%4,index:b.he[d.l]._pai.length-1};
+      }
+    }
+  }
+  if(!moments.length)return null;
+  return {id:entry.id+'-seat-'+player.offset,label:entry.label+' · '+player.name,format:entry.format,rule:entry.rule,
+    perspective:player.name,publicOnly:!shared,friends:true,finished:true,assistant:'off',moments,friendReview:player.review||null};
+}
+
 export function projectReplay(entry){
   const p=entry?.friends?entry?.friendReview:entry?.paipu, list=entry?.moments;
   if(entry?.finished!==true||!Array.isArray(p?.log)||!p.log.length||
