@@ -33,7 +33,7 @@
         <small id="friend-assist-note"></small>
       </label>
       <details id="miai-guide"><summary>Miaiのタイプの違い</summary><p>A はトップ重視、B は順位差を均等に評価、C と H はラス回避重視です。現在の四麻モデルでは C と H は同じ順位配点です。対局ルールの得点計算は変わりません。</p></details>
-      <label class="toggle"><input type="checkbox" id="sound-setting"> 対局の効果音</label>
+      <label class="toggle"><input type="checkbox" id="sound-setting"> 対局の効果音・ボイス</label>
       <label class="toggle" id="quick-label"><input type="checkbox" id="quick-discard"> 1タップで打牌（通常は2タップ）</label>
       <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
     </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回の通信量はMiaiが約50 MB、pxrが約60 MBです。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button> <button type="button" data-relay-open>友人卓の中継設定</button></section>
@@ -136,7 +136,7 @@
   <p id="points-round"></p>
   <div id="points-list"></div>
   <p class="points-note">次の和了で相手を上回る最低打点。直撃はその相手から、他家ロンは別の人から。ツモは子／親の支払い、親番はオール表示。条件には本場・供託を反映し、打点は加算前。単独和了・役満まで、同点は起家順。</p>
-  <footer><label class="toggle"><input type="checkbox" id="sound-live"> 効果音</label><span id="points-clock"></span></footer>
+  <footer><label class="toggle"><input type="checkbox" id="sound-live"> 効果音・ボイス</label><span id="points-clock"></span></footer>
 </dialog>
 <dialog id="win-dialog" aria-labelledby="win-title">
   <div class="win-card">
@@ -151,4 +151,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.27.0"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.28.0"></script></body></html>

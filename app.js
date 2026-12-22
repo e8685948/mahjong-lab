@@ -3,7 +3,7 @@ import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
 import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
-import { sound, enableSound } from './table-sound.js?v=0.24.0';
+import { sound, enableSound, stopSounds } from './table-sound.js?v=0.28.0';
 import {comparisonAt,cachedTypes,splitIndices} from './miai-compare.js?v=0.22.0';
 import { miaiTypes, miaiType, engineOf, botOf, miaiOption, sessionBots, analysisKey } from './miai-types.js?v=0.21.0';
 import { spatialFrames } from './spatial-table.js?v=0.19.1';
@@ -216,7 +216,7 @@ function clearRoundCue(showResult){
 }
 function announceRound(title,kind){
   resetRoundOptions();stopOwnReflow();clearSeatDeclarations();analysisOpen=false;tab(false);scrollSurface();
-  points.close();sound(kind);
+  points.close();if(kind!=='draw')sound(kind);
   roundCue.dataset.result=kind;roundCue.hidden=false;
   roundCue.replaceChildren(create('span','',title));
   if(document.documentElement.dataset.layout!=='wide')
@@ -1288,6 +1288,7 @@ function finishPractice(){
 }
 async function practiceHand(entry,index){
   if(game||guestMatch||guest||lobby||replayJob)return;
+  enableSound(soundSetting.checked);
   try{
     const target=locateDecision(entry,index);
     const config={...setupChoice(),format:entry.format,rule:entry.rule,cpus:Array(3).fill('standard'),assistant:'off'};
@@ -1449,7 +1450,7 @@ soundSetting.checked=soundLive.checked=prefs.sound===true;
 for(const toggle of [soundSetting,soundLive])toggle.onchange=()=>{
   soundSetting.checked=soundLive.checked=toggle.checked;
   enableSound(toggle.checked);savePrefs();
-  if(toggle.checked)sound('chi');
+  if(toggle.checked)sound('discard');
 };
 for(const id of ['start','join-start','room-start'])$(id).addEventListener('click',()=>enableSound(soundSetting.checked));
 $('quick-discard').checked=prefs.quickDiscard===true;
@@ -1823,7 +1824,7 @@ function handleGuestMessage(m){
   if(m.type==='win-clear'&&m.number===friendRound&&m.token===guestWinToken){dismissWin();return;}
   if(m.type==='state'&&m.view?.hand&&Array.isArray(m.view.seats)&&m.view.seats.length===4){
     const round=m.view.round+'/'+m.view.honba;
-    if(guestRoundKey!==round){guestRoundKey=round;resetRoundOptions();handOrder=[];stopOwnReflow();clearSeatDeclarations();}
+    if(guestRoundKey!==round){sound('shuffle');guestRoundKey=round;resetRoundOptions();handOrder=[];stopOwnReflow();clearSeatDeclarations();}
     const view=receiveOpponentGaps.apply(withGuestOrder(m.view));riichi=false;
     const valid=Number.isSafeInteger(m.turn)&&Array.isArray(m.legal)&&m.legal.length;
     const ms=Number.isSafeInteger(m.remainingMs)&&m.remainingMs>=0&&m.remainingMs<=999000?m.remainingMs:null;
@@ -1992,7 +1993,7 @@ async function startMatch(config,host=null,practice=null){
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot,api,ui,assistant):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:assistant));
   const hostRender=()=>{if(!seeking&&!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
-    kaiju(){},redraw(){if(s!==session)return;resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
+    kaiju(){},redraw(){if(s!==session)return;if(!seeking)sound('shuffle');resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
       if(s!==session)return;
       if(seeking){trackDiscard(gameSeats[0].model,ev);return;}
       playEvent(ev);trackDiscard(gameSeats[0].model,ev);
@@ -2081,6 +2082,7 @@ function endScreen(rank,score,point){
   if(review)study();
 }
 function goHome(){
+  stopSounds();
   points.close();++session;clearTimeout(autoTimer);clearTimeout(rackGapTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
   const old=pending;pending=null;armedDiscard=null;previewKey=null;previewTouch=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}
