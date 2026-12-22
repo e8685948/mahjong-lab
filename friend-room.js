@@ -247,6 +247,10 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
       for(const m of members.values())send(m.conn,'start',{config,number});
       return {names:Object.fromEntries([...members].map(([s,m])=>[s,m.name])),number};
     },
+    advance(player,index){
+      if(closed||phase!=='match')return;
+      for(const m of members.values())send(m.conn,'discard-lead',{number:series,player,index});
+    },
     state(seat,view){if(!closed&&view&&phase==='match'&&!pending.has(seat))send(members.get(seat)?.conn,'state',{view});},
     ask(seat,view,legal,reply,advice=[]){
       if(closed||phase!=='match'){reply({});return;}

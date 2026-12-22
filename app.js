@@ -1,3 +1,4 @@
+import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.31.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,renderTools} from './study-tools.js?v=0.27.0';
@@ -21,7 +22,7 @@ import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDraw
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.31.0';
+import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.31.2';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.20.0';
@@ -426,6 +427,32 @@ function paintRacks(root,s,show,view){
 
   }
 }
+let outgoing=null;
+function advanceDiscard(player,index){
+  if(!rackMotion.matches||review||statsOpen||document.documentElement.dataset.screen==='analysis')return;
+  const root=$('board').querySelector('.board');
+  const seat=latestSnapshot?.seats?.findIndex(p=>p.playerId===player);
+  if(!root||!(seat>=0)||!Number.isInteger(index)||index<0||index>13)return;
+  let el;
+  if(seat===0){
+    const slot=outgoing?.slot??index;
+    el=handDomTiles(root)[slot];
+  }else{
+    if(!playingFriends&&$('live-reveal').checked&&$('live-hand-view').value==='opening')return;
+    const rack=root.querySelector('.table-seat-'+seat+' .rack-concealed');
+    el=rack?.children[index];
+    const item=spatialFrames.get(root)?.seats[seat]?.rack[index];
+    if(item){
+      item.advanceAt=performance.now();
+      root.dataset.advance=String(item.advanceAt);
+    }
+  }
+  if(!el?.animate)return;
+  const raised=seat===0&&outgoing?.raised;
+  el.style.zIndex='3';
+  el.animate([{translate:raised?'0 -9px':'0 0'},{translate:seat?'0 -52%':'0 -48%',offset:.8},{translate:seat?'0 -52%':'0 -48%'}],
+    {duration:ADVANCE_MS,easing:'ease-out',fill:'forwards'});
+}
 const HOLD_REFLOW=270, SLIDE_REFLOW=175;
 let ownReflow=null;
 function stopOwnReflow(){
@@ -786,13 +813,6 @@ function board(el,s,opts=[],display={}){
   if(graph)own.append(graphLegend(display.assistant));
   const stage=create('div','stage');
   stage.append(table);
-  const last=s.lastDiscard,source=s.seats[last?.seat],discard=source?.river[last?.index];
-  if(discard&&!/[-+=]/.test(discard)){
-    const drawn=discard.includes('_');
-    const tag=create('span','discard-tag '+(drawn?'from-draw':'from-hand'));
-    tag.append(create('b','',drawn?'ツモ切り':'手出し'),create('span','',source.wind+'家 · '+tileName(discard)));
-    stage.append(tag);
-  }
   if(display.controls){
     const waits=create('div','wait-strip');waits.hidden=true;waits.setAttribute('role','status');
     const locked=afterRiichi(s);
@@ -1038,6 +1058,10 @@ function refreshDecisionClock(){
   paintDecisionClock();
 }
 function liveRender(s){
+  if(outgoing&&s?.seats[0].river.length>outgoing.p.snapshot.seats[0].river.length){
+    const {p,a,slot}=outgoing;outgoing=null;
+    startOwnReflow(p,a,slot);
+  }
   const locked=afterRiichi(pending?.snapshot||s);
   const analysis=document.documentElement.dataset.screen==='analysis';
   const tableOnly=document.documentElement.dataset.screen==='table';
@@ -1122,7 +1146,12 @@ function choose(a,slot=null){
 function completeChoice(a,timedOut=false,slot=null){
   if(!pending)return;
   clearTimeout(autoTimer);
-  const p=pending;startOwnReflow(p,a,timedOut?null:slot??p.pickSlot);pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
+  const p=pending;
+  if(a.kind==='dahai'||a.kind==='reach'){
+    const index=discardSlot(p.snapshot.hand,a.p,timedOut?null:slot??p.pickSlot);
+    outgoing={p,a,slot:index>=0?index:null,raised:!!armedDiscard};
+  }
+  pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
   if(current.practice){
     current.practice.first=false;
     liveRender(p.snapshot);p.reply(a.reply,a.key);return;
@@ -1597,7 +1626,7 @@ let tilt=prefs.tilt===true;
 const tiltButtons=[$('tilt-toggle'),$('review-tilt')];
 const layoutButtons=[$('layout-toggle'),$('review-layout')];
 function updateTilt(){
-  if(tilt)void import('./webgl-table.js?v=0.31.0').catch(()=>{});
+  if(tilt)void import('./webgl-table.js?v=0.31.2').catch(()=>{});
   document.documentElement.dataset.tilt=tilt?'on':'off';
   for(const button of tiltButtons){
     button.setAttribute('aria-pressed',String(tilt));
@@ -1815,7 +1844,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.31.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.31.2'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1902,6 +1931,10 @@ function handleGuestMessage(m){
     status('友人卓 · 対局中');analysisOpen=false;tab(false);updateLayout();refreshTopOptions();return;
   }
   if(!guestMatch)return;
+  if(m.type==='discard-lead'){
+    if(m.number===friendRound)advanceDiscard(m.player,m.index);
+    return;
+  }
   if(m.type==='decision-applied'){
     if(pending?.remote&&pending.turn===m.turn){
       const choice=pending.legal.find(x=>x.key===m.action?.key);
@@ -2151,6 +2184,18 @@ async function startMatch(config,host=null,practice=null){
     };
   }
   opponentGaps=captureOpponentGaps(game,hand=>hand?handParts(hand):null);
+  // Commit the discard after its short lead-in. No reaction timer starts
+  // until the rules engine has actually placed the tile in the river.
+  const placeDiscard=game.dapai.bind(game);
+  game.dapai=discard=>{
+    if(ui.cancelled())return;
+    const model=game.model,wind=model.lunban,id=model.player_id[wind];
+    const index=discardSlot(handParts(model.shoupai[wind]),discard);
+    if(index<0||(!host&&!rackMotion.matches))return placeDiscard(discard);
+    host?.advance(id,index);
+    advanceDiscard(id,index);
+    setTimeout(()=>{if(!ui.cancelled())placeDiscard(discard);},ADVANCE_MS);
+  };
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
   game.model.player=[displayName(host?'ホスト':'あなた'),...cpus.map((c,i)=>{
     if(c!=='miai')return friendNames[i+1]||cpuSeatLabel(c,i+1);
@@ -2190,7 +2235,7 @@ function endScreen(rank,score,point){
   if(review)study();
 }
 function goHome(){
-  stopSounds();
+  outgoing=null;stopSounds();
   points.close();++session;clearTimeout(autoTimer);clearTimeout(rackGapTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
   const old=pending;pending=null;armedDiscard=null;previewKey=null;previewTouch=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}

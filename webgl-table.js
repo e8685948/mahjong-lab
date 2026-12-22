@@ -1,3 +1,4 @@
+import {advanceRack} from './discard-motion.js?v=0.31.2';
 import {tileSource,tilesReady} from './tile-art.js?v=0.29.0';
 import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.19.1';
 
@@ -218,6 +219,7 @@ function setup(){
   function frame(board,stage,data){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const now=performance.now(),world=worldTable(data,now),view=worldCamera(w,h);
+    for(const p of world.pieces)if(advanceRack(p,now))queue();
     if(data.seats.some(s=>s.rack.some(t=>t.gap&&Number.isFinite(t.slidesAt)&&now>=t.slidesAt&&now<t.expiresAt)))queue();
     // Native phone resolution, with a cap on color/depth/MSAA memory.
     const wide=document.documentElement.dataset.layout==='wide';
@@ -293,7 +295,7 @@ function queue(){if(!scheduled&&!denied){scheduled=true;requestAnimationFrame(dr
 tilesReady.then(ready=>{
   if(!ready)return;
   new MutationObserver(queue).observe(document.documentElement,{subtree:true,childList:true,attributes:true,
-  attributeFilter:['data-selected-family','hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
+  attributeFilter:['data-advance','data-selected-family','hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
   addEventListener('resize',queue);
   queue();
 });

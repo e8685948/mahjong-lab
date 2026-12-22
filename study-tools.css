@@ -45,11 +45,6 @@
 .table .river .tile :is(.hand-mark,.draw-mark){position:absolute;z-index:4;pointer-events:none}
 .table .river .tile .hand-mark{inset:0 auto auto 0;width:36%;height:27%;background:#f55006;clip-path:polygon(0 0,100% 0,0 100%)}
 .table .river .tile .draw-mark{inset:0;background:linear-gradient(#0070b8,#0070b8) center top/58% 11% no-repeat,#26a8eb2b}
-.board .stage>.discard-tag{position:absolute;z-index:5;left:5px;top:5px;pointer-events:none;display:grid;align-items:center;justify-items:center;font-size:11px;line-height:1.4;background:#071921ed;color:#fff;border:1px solid var(--cue);border-radius:7px;overflow:hidden}
-.discard-tag.from-hand{--cue:#ff994f}
-.discard-tag.from-draw{--cue:#7dd9ff}
-.discard-tag b{background:var(--cue);color:#071a26;padding:1px 5px;font-size:12px;text-align:center;width:100%}
-.discard-tag span{padding:1px 4px}
 #review-board .hand:has(>.micro){justify-content:center}
 
 /* Keep declared waits out of the third row of the river. */
