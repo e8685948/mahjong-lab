@@ -39,7 +39,7 @@ const W='東南西北';
 const safeP=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])/.test(p);
 const trainingEngine=value=>['miai','denno','pxr'].includes(value)?value:'off';
 const engineLabel=(engine,bot)=>engine==='miai'?'Miai '+miaiType(bot):assistantLabel(engine);
-const roomMode=(value,bot)=>trainingEngine(value)==='off'?'通常対局（推奨なし）':'練習対局 · '+engineLabel(value,bot);
+const roomMode=(value,bot)=>trainingEngine(value)==='off'?'通常対局 · 終局後にMiai '+miaiType(bot)+'で検討':'練習対局 · '+engineLabel(value,bot);
 function recordedEngine(entry){
   if(!entry.friends)return assistantId(entry.assistant);
   if(!entry.finished&&entry===current&&!$('live-hints').checked)return 'off';
@@ -1573,6 +1573,10 @@ function addMiaiTypes(select,prefix=''){
   base.replaceWith(...miaiTypes.map(bot=>new Option(prefix+'Miai '+bot,miaiOption(bot))));
 }
 for(const id of ['assistant-ai','review-engine','friend-assist'])addMiaiTypes($(id),id==='friend-assist'?'練習対局 · ':'');
+const normalReview=$('normal-review-ai');
+addMiaiTypes(normalReview);
+normalReview.value=miaiOption(prefs.normalReviewBot);
+normalReview.onchange=()=>{savePrefs();updatePxrNote();};
 function restoreAI(value,normalize){
   const engine=normalize(engineOf(value));
   return engine==='miai'?miaiOption(botOf(value)):engine;
@@ -1592,8 +1596,10 @@ function updatePxrNote(){
   $('setup-reveal').closest('label').hidden=withFriend;
   $('friend-assist-options').hidden=!withFriend;
   const engine=engineOf($(withFriend?'friend-assist':'assistant-ai').value);
-  $('miai-guide').hidden=engine!=='miai'&&!cpuInputs.some(x=>engineOf(x.value)==='miai');
-  $('friend-assist-note').textContent=engine==='off'?'対局中のヒントはオフ。ホスト側でMiai Bが裏で解析し、終局後に牌譜に反映します。初回のモデル読み込みは約52MBです。':'推奨表示をオフにしても、ホスト側で解析して対局後の牌譜に残します。';
+  const normal=withFriend&&engine==='off';
+  $('normal-review-options').hidden=!normal;
+  $('miai-guide').hidden=!normal&&engine!=='miai'&&!cpuInputs.some(x=>engineOf(x.value)==='miai');
+  $('friend-assist-note').textContent=engine==='off'?'対局中のヒントはオフ。ホスト側でMiai '+botOf(normalReview.value)+'が裏で解析し、終局後に牌譜に反映します。初回のモデル読み込みは約52MBです。':'推奨表示をオフにしても、ホスト側で解析して対局後の牌譜に残します。';
   $('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr')&&engine!=='pxr';
 }
 $('friend-assist').onchange=updatePxrNote;
@@ -1694,7 +1700,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,sound:soundSetting.checked,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({normalReviewBot:botOf(normalReview.value),clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,sound:soundSetting.checked,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const useWide=Boolean(game||guestMatch||reviewingBoard())&&(layoutPreference?layoutPreference==='wide':compactLandscape.matches);
@@ -1784,8 +1790,11 @@ function rpc(data){
   });
 }
 function setupChoice(){
-  return {format:$('match-format').value,rule:$('match-rule').value,trainingAI:trainingEngine(engineOf($('friend-assist').value)),
-    opponentBots:cpuInputs.map(x=>botOf(x.value)),assistantBot:botOf($(cpuInputs.some(x=>x.value==='friend')?'friend-assist':'assistant-ai').value),
+  const friendMode=$('friend-assist').value;
+  const assistant=cpuInputs.some(x=>x.value==='friend')
+    ?(friendMode==='off'?normalReview.value:friendMode):$('assistant-ai').value;
+  return {format:$('match-format').value,rule:$('match-rule').value,trainingAI:trainingEngine(engineOf(friendMode)),
+    opponentBots:cpuInputs.map(x=>botOf(x.value)),assistantBot:botOf(assistant),
     cpus:cpuInputs.map(x=>cpuType(engineOf(x.value))),assistant:assistantId(engineOf($('assistant-ai').value)),speed:cpuSpeed($('cpu-speed').value),clockSeconds:clockLimit($('decision-limit').value)};
 }
 function disableSetup(locked){
@@ -1855,7 +1864,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.32.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.32.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
