@@ -1,3 +1,4 @@
+import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,renderTools} from './study-tools.js?v=0.27.0';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
@@ -31,7 +32,7 @@ import { displayProbability, meldProbabilities } from './recommendation.js?v=0.1
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
-const W='東南西北', honors=['Ton','Nan','Shaa','Pei','Haku','Hatsu','Chun'];
+const W='東南西北';
 const safeP=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])/.test(p);
 const trainingEngine=value=>['miai','denno','pxr'].includes(value)?value:'off';
 const engineLabel=(engine,bot)=>engine==='miai'?'Miai '+miaiType(bot):assistantLabel(engine);
@@ -68,14 +69,15 @@ function recordFinished(entry){
 }
 const status=s=>{const el=$('status');el.textContent=s;el.toggleAttribute('data-playing',s==='対局中'||s==='友人卓 · 対局中');};
 const create=(tag,c,s)=>{const x=document.createElement(tag);if(c)x.className=c;if(s!=null)x.textContent=s;return x;};
-function tileArt(p){
-  if(!safeP(p))return null;
-  const src=p[0]==='z'?honors[+p[1]-1]:({m:'Man',p:'Pin',s:'Sou'}[p[0]]+classOf(p)+(p[1]==='0'?'-Dora':''));
-  return 'assets/tiles/'+src+'.svg';
+// Do not hold up a game on a slow or offline connection.
+async function prepareTiles(){
+  let timer;
+  await Promise.race([tilesReady,new Promise(resolve=>{timer=setTimeout(resolve,1500);})]);
+  clearTimeout(timer);
 }
 function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
   const el=create(click?'button':'span','tile '+cls),src=tileArt(p);if(!src){el.textContent='?';return el;}
-  const img=create('img');img.src=src;img.alt=tileName(p);img.draggable=false;el.append(img);
+  const img=tileImage(src,tileName(p));el.append(img);
   const label=tileName(p)+(p.includes('_')?' ツモ切り':'');
   if(click){el.type='button';el.setAttribute('aria-label',label);el.onclick=click;}
   if(dora){
@@ -182,8 +184,7 @@ function showWaits(root){
   if(data.warning)bar.append(create('b','wait-warning',data.warning));
   const list=create('span','wait-list');
   for(const {p,count} of data.waits){
-    const item=create('span',count?'':'wait-empty'),img=create('img');
-    img.src=tileArt(p);img.alt=tileName(p);
+    const item=create('span',count?'':'wait-empty'),img=tileImage(tileArt(p),tileName(p));
     item.append(img,document.createTextNode('×'+count));list.append(item);
   }
   bar.append(list,create('b','wait-count','計'+data.total+'枚'));
@@ -1056,7 +1057,7 @@ function liveRender(s){
       const group=create('span','call-tiles');
       group.setAttribute('aria-hidden','true');
       for(const p of consumed){
-        const img=create('img');img.alt='';img.src=tileArt(p);group.append(img);
+        group.append(tileImage(tileArt(p)));
       }
       b.replaceChildren(create('b','',a.label.split(' · ')[0]),group);
       b.setAttribute('aria-label',a.label);
@@ -1270,7 +1271,7 @@ function renderComparison(data,moments,locked){
     const face=create('span','compare-face');
     const discard=/^([dr])([mpsz]\d)_?$/.exec(a?.key);
     if(discard){
-      const img=create('img');img.src=tileArt(discard[2]);img.alt='';
+      const img=tileImage(tileArt(discard[2]));
       face.append(img,create('span','',(discard[1]==='r'?'立直 ':'打 ')+tileName(discard[2])));
     }else face.textContent=a?.label||'—';
     button.append(face,create('strong','',a?displayProbability(a.prob):'—'));
@@ -1532,7 +1533,7 @@ for(const button of autoButtons)button.onclick=()=>{
 };
 paintAuto();
 let tilt=prefs.tilt===true;
-function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.24.1').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
+function updateTilt(){if(tilt)void import('./webgl-table.js?v=0.29.0').catch(()=>{});document.documentElement.dataset.tilt=tilt?'on':'off';$('tilt-toggle').setAttribute('aria-pressed',String(tilt));$('tilt-toggle').textContent=tilt?'平面卓':'立体卓';}
 $('tilt-toggle').onclick=()=>{tilt=!tilt;savePrefs();updateTilt();};updateTilt();
 let layoutPreference=['wide','stacked'].includes(prefs.layout)?prefs.layout:null;
 const landscape=window.matchMedia('(orientation: landscape)');
@@ -1764,6 +1765,8 @@ $('join-start').onclick=async()=>{
   prefs.joinName=name;savePrefs();
   $('join-start').disabled=true;$('join-diagnostic').hidden=true;$('join-status').textContent='接続を準備中…';
   try{
+    await prepareTiles();
+    if(attempt!==session)return;
     const connection=await joinRoom(id,name,{
       relay:relaySettings,
       onStatus(value){if(attempt===session)$('join-status').textContent=value;},
@@ -1906,6 +1909,9 @@ async function startMatch(config,host=null,practice=null){
       pxr=openPxr(message=>{if(s===session)out.textContent='pxr：'+message+'…';});
       await pxr.init();
     }
+    if(s!==session)return;
+    out.textContent='牌を準備中…';
+    await prepareTiles();
     if(s!==session)return;
     if(host){
       loading='友人卓';

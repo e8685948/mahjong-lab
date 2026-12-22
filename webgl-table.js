@@ -1,3 +1,4 @@
+import {tileSource,tilesReady} from './tile-art.js?v=0.29.0';
 import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.19.1';
 
 // Optional live scene. This renderer receives only the already-public visual
@@ -130,27 +131,20 @@ function setup(){
     return t;
   }
   function glyph(path){
-    if(!path||!ctx)return null;
+    if(!path)return null;
     if(textures.has(path))return textures.get(path);
-    textures.set(path,null);
-    const img=new Image();
-    img.onload=()=>{
-      if(g.isContextLost())return;
-      try{
-        const iw=img.naturalWidth,ih=img.naturalHeight;
-        if(!iw||!ih)return;
-        const aw=raster.width,ah=aw*TILE_LENGTH/TILE_WIDTH;
-        const scale=Math.min(aw*.97/iw,ah*.97/ih),w=iw*scale,h=ih*scale;
-        // Composite before filtering so transparent pixels never bleed black.
-        ctx.setTransform(1,0,0,raster.height/ah,0,0);
-        ctx.fillStyle='#fcf7ea';ctx.fillRect(0,0,aw,ah);
-        ctx.drawImage(img,(aw-w)/2,(ah-h)/2,w,h);
-        textures.set(path,texture(raster));queue();
-      }catch{}
-    };
-    img.onerror=()=>textures.delete(path);
-    img.src=path;
-    return null;
+    // The first frame containing a face must also contain its artwork.
+    const img=tileSource(path);
+    const iw=img.naturalWidth,ih=img.naturalHeight;
+    const aw=raster.width,ah=aw*TILE_LENGTH/TILE_WIDTH;
+    const scale=Math.min(aw*.97/iw,ah*.97/ih),w=iw*scale,h=ih*scale;
+    // Composite before filtering so transparent pixels never bleed black.
+    ctx.setTransform(1,0,0,raster.height/ah,0,0);
+    ctx.fillStyle='#fcf7ea';ctx.fillRect(0,0,aw,ah);
+    ctx.drawImage(img,(aw-w)/2,(ah-h)/2,w,h);
+    const tex=texture(raster);
+    textures.set(path,tex);
+    return tex;
   }
   function polygon(points,uv,color,kind=0,tex=blank,opacity=1){
     const count=(points.length-2)*3, out=count===6?values:new Float32Array(count*5);
@@ -288,7 +282,11 @@ function draw(){
   }catch{fail();}
 }
 function queue(){if(!scheduled&&!denied){scheduled=true;requestAnimationFrame(draw);}}
-new MutationObserver(queue).observe(document.documentElement,{subtree:true,childList:true,attributes:true,
+// Keep the HTML table visible until the entire face set is available.
+tilesReady.then(ready=>{
+  if(!ready)return;
+  new MutationObserver(queue).observe(document.documentElement,{subtree:true,childList:true,attributes:true,
   attributeFilter:['data-selected-family','hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
-addEventListener('resize',queue);
-queue();
+  addEventListener('resize',queue);
+  queue();
+});
