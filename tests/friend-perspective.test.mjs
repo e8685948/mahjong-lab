@@ -1,3 +1,4 @@
+import {makeRecord} from '../tenhou.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../vendor/core.js';
@@ -32,7 +33,7 @@ test('friend discards rotate for all players without revealing concealed tiles b
   }
 });
 
-test('room transfers separate masked views only at finish and resets them for the next match',async t=>{
+for(const automatic of [true,false])test('room transfers views only at finish and resets for next match, automatic sharing '+automatic,async t=>{
   const {EventEmitter}=await import('node:events');
   const {hostRoom,joinRoom}=await import('../friend-room.js');
   let hostPeer;
@@ -64,12 +65,12 @@ test('room transfers separate masked views only at finish and resets them for th
 
   const messages=[];
   for(const share of [true,false]){
-    const guest=await joinRoom(host.id,share?'太郎':'葵',{share,onMessage:m=>messages.push(m)});
+    const guest=await joinRoom(host.id,share?'太郎':'葵',{share:automatic?undefined:share,onMessage:m=>messages.push(m)});
     t.after(()=>guest.close(false));
   }
   await new Promise(setImmediate);await new Promise(setImmediate);
   assert.equal(host.shares(1),true);
-  assert.equal(host.shares(2),false);
+  assert.equal(host.shares(2),automatic);
   const result={defen:[25000,25000,25000,25000],rank:[1,2,3,4]};
   const actors=Array.from({length:4},()=>({action(m,cb){cb?.({});}}));
   const paipu=new Majiang.Game(actors,()=>{},Majiang.rule({'場数':1,'連荘方式':0,'延長戦方式':0})).do_sync()._paipu;
@@ -77,8 +78,11 @@ test('room transfers separate masked views only at finish and resets them for th
   assert.equal(messages.some(m=>m.review||m.players),false);
   const own=[['own',[{key:'dm1',label:'打 1萬',prob:0.7}]]];
   const shared=[['shared',[{key:'ds1',label:'打 1索',recommended:true}]]];
+  const record=makeRecord(paipu,'east','soul');
+  assert.ok(record);
   host.finish(result,{1:{players:[{offset:1,name:'葵',rows:own}]},
-    2:{rows:own,review:playerReview(paipu,2),players:[{offset:3,name:'太郎',review:playerReview(paipu,1),rows:shared}]}});
+    2:{rows:own,review:playerReview(paipu,2),players:[{offset:3,name:'太郎',review:playerReview(paipu,1),rows:shared}]}},record);
+  for(const m of messages.slice(-2))assert.deepEqual(m.tenhou,automatic?record:null);
   assert.equal(messages.at(-2).players[0].rows,undefined);
   const end=messages.at(-1);
   assert.deepEqual(end.rows,own);
@@ -89,5 +93,6 @@ test('room transfers separate masked views only at finish and resets them for th
   host.finish(result,{2:{players:[{offset:3,name:'太郎'}]}});
   assert.equal(messages.at(-1).players[0].review,null);
   assert.equal(messages.at(-1).rows,undefined);
+  assert.equal(messages.at(-1).tenhou,null);
   assert.equal(messages.at(-1).players[0].rows,undefined);
 });

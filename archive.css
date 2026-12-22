@@ -1,0 +1,13 @@
+#archive-dialog{width:min(94vw,420px);max-height:90dvh;margin:auto;overflow:auto;padding:16px;border:1px solid #58787b;border-radius:16px;background:#10272d;color:#eefaf6;box-shadow:0 15px 55px #0008}
+#archive-dialog::backdrop{background:#021216bd}
+#archive-dialog form{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#archive-dialog h2{font-size:20px;margin:0}
+#archive-dialog :is(button,select,label){min-height:44px;font-size:15px}
+#archive-dialog :is(select,textarea){font-size:16px;width:100%;background:#081d21;color:inherit;border:1px solid #597e79;border-radius:8px;padding:8px}
+#archive-options{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#archive-dialog p,#archive-dialog small{font-size:13px;line-height:1.55;color:#bcdbd4;margin:6px 0}
+#archive-options label{display:flex;align-items:center;gap:8px;font-size:14px}
+#archive-options input{width:20px;height:20px;accent-color:#75d4ba}
+#archive-status{color:#94efce;font-size:14px}
+#archive-local{width:100%;margin-top:10px}
+[data-rotated=true] #archive-dialog{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%) rotate(90deg);width:min(92dvh,440px);max-height:92vw}

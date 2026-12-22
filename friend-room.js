@@ -1,3 +1,4 @@
+import {archiveReceiver} from './tenhou.js?v=0.33.0';
 import {reviewPackets,receiveReviewRows} from './review-book.js?v=0.32.0';
 import { clockLimit, timeoutChoice } from './decision-clock.js?v=0.16.0';
 import { splitReview, reviewReceiver } from './friend-review.js?v=0.15.0';
@@ -227,7 +228,7 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
-      members.set(seat,{conn,reviewAI:m.reviewAI===true,views:m.views===true,share:m.share===true,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
+      members.set(seat,{conn,archive:m.archive===true,reviewAI:m.reviewAI===true,views:m.views===true,share:m.share===true,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
       send(conn,'welcome',{seat});announce();
     });
     const gone=()=>{
@@ -307,12 +308,20 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
         for(const [,m] of recipients)send(m.conn,'win-clear',{token,number:series});
       }};
     },
-    finish(result,detailsBySlot={}){
+    finish(result,detailsBySlot={},record=null){
       if(closed)return;
       phase='finished';
       for(const p of pending.values())clearTimeout(p.timer);pending.clear();
+      // Old clients may still have private seats. Never send a full log in that case.
+      const shareAll=[...members.values()].every(m=>m.share);
       for(const [seat,m] of members){
         const details=detailsBySlot[seat];
+        let archive;
+        if(record&&shareAll&&m.archive){
+          const {title,name,rule,log}=record;
+          if(log.every((hand,index)=>send(m.conn,'archive-hand',{number:series,index,hand})))
+            archive={title,name,rule,count:log.length};
+        }
         for(const part of m.reviewParts?splitReview(details?.review):[])if(!send(m.conn,'review-part',{number:series,...part}))break;
         const sendRows=(offset,rows)=>{
           if(!m.reviewAI)return;
@@ -327,17 +336,18 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
             if(!send(m.conn,'seat-part',{number:series,offset,...part}))break;
           }
         }
-        send(m.conn,'finished',{players,score:result.defen[seat],rank:result.rank[seat],number:series,
+        send(m.conn,'finished',{archive,players,score:result.defen[seat],rank:result.rank[seat],number:series,
           handStats:details?.handStats,cpus:details?.cpus,point:details?.point});
       }
     },
   };
 }
 
-export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onDiagnostic,relay}={}){
+export async function joinRoom(id,name,{share=true,onStatus,onMessage,onEnd,onDiagnostic,relay}={}){
   if(!isRoomId(id))throw Error('招待リンクを確認してね。');
   const peer=await peerInstance(null,relay);
   const badge='（部屋番号 '+roomBadge(id)+'）';
+  let archive=null;
   const shared=new Map(),scores=new Map();
   let conn,closed=false,accepted=false,missing=0,retryTimer=null,matchNumber=null,receiver=null;
   const discardConnection=()=>{
@@ -379,13 +389,17 @@ export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onD
     if(!attempt){retryMissing();return;}
     conn=attempt;
     const current=()=>!closed&&conn===attempt;
-    attempt.on('open',()=>{if(current())send(attempt,'hello',{reviewAI:true,views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
+    attempt.on('open',()=>{if(current())send(attempt,'hello',{archive:true,reviewAI:true,views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
     attempt.on('data',m=>{
       if(!current()||!message(m))return;
       if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
       if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。',m.type);return;}
       if(!accepted)return;
-      if(m.type==='start'){scores.clear();shared.clear();matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='start'){archive=archiveReceiver();scores.clear();shared.clear();matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='archive-hand'){
+        if(m.number===matchNumber)archive?.push(m.index,m.hand);
+        return;
+      }
       if(m.type==='review-ai'){
         if(receiver&&m.number===matchNumber&&[0,1,2,3].includes(m.offset)){
           if(!scores.has(m.offset))scores.set(m.offset,[]);
@@ -412,7 +426,8 @@ export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onD
         }
         for(const player of players)if(player.review&&scores.has(player.offset))player.rows=scores.get(player.offset);
         shared.clear();
-        m={...m,players,rows:scores.get(0),review:receiver?.finish()};
+        m={...m,players,tenhou:archive?.finish(m.archive),rows:scores.get(0),review:receiver?.finish()};
+        archive=null;
         scores.clear();receiver=null;matchNumber=null;
       }
       onMessage?.(m);

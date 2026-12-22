@@ -1,3 +1,4 @@
+import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
 import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0';
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.31.0';
@@ -23,7 +24,7 @@ import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDraw
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.32.0';
+import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.33.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.20.0';
@@ -1364,7 +1365,7 @@ function reviewView(base){
   for(const x of players)menu.add(new Option(x.name+'（'+relation[x.offset]+'）',String(x.offset)));
   menu.value=String(viewOffset);
   const player=players.find(x=>x.offset===viewOffset);
-  $('player-note').textContent='手牌は本人が共有した対局のみ表示します。';
+  $('player-note').textContent='友人卓の手牌は対局終了後に自動共有されます。';
   if(!player)return base;
   if(!perspectives.has(base))perspectives.set(base,new Map());
   const cache=perspectives.get(base);
@@ -1765,13 +1766,42 @@ $('live-reveal').onchange=()=>{$('setup-reveal').checked=$('live-reveal').checke
 $('live-hand-view').onchange=paintLiveOpponents;
 $('review-reveal').onchange=study;$('review-hand-view').onchange=study;
 $('live-hints').onchange=()=>{if(playingFriends)prefs.friendHints=$('live-hints').checked;savePrefs();if((game||guestMatch)&&latestSnapshot)liveRender(pending?.snapshot||latestSnapshot);};
-$('export').onclick=()=>{
-  if(!activeReview)return;
-  // Export only the selected viewpoint.
-  const {players,...item}=activeReview;
-  const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,...item},null,2)],{type:'application/json'}));
-  const a=create('a');a.href=url;a.download='mahjong-lab-'+item.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
-};
+function downloadJSON(file,data){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+  const a=create('a');a.href=url;a.download=file+'.json';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+function openArchive(base,view=base){
+  if(!base)return;
+  const record=base.finished&&(base.tenhou||makeRecord(base.paipu,base.format,base.rule));
+  const dialog=$('archive-dialog'),select=$('archive-round'),note=$('archive-status'),manual=$('archive-manual');
+  const reset=()=>{note.textContent='';manual.hidden=true;manual.value='';};
+  reset();
+  $('archive-options').hidden=!record;
+  $('archive-missing').hidden=!!record;
+  $('archive-local').onclick=()=>{
+    const {players,tenhou,...item}=view;
+    downloadJSON('mahjong-lab-'+item.id,{version:1,...item});
+  };
+  if(record){
+    select.replaceChildren(new Option('全局（'+record.log.length+'局）','all'));
+    record.log.forEach(([[n,h]],i)=>select.add(new Option('東南西北'[Math.floor(n/4)]+(n%4+1)+'局 '+h+'本場',String(i))));
+    const anon=$('archive-anon');
+    anon.checked=false;anon.onchange=select.onchange=reset;
+    const output=()=>({...record,name:anon.checked?['東家','南家','西家','北家']:record.name,
+      log:select.value==='all'?record.log:[record.log[Number(select.value)]]});
+    $('archive-save').onclick=()=>downloadJSON('tenhou-'+base.id+'-'+select.value,output());
+    const copy=async text=>{
+      reset();
+      try{await navigator.clipboard.writeText(text);note.textContent='コピーしました。';}
+      catch{manual.hidden=false;manual.value=text;manual.focus();manual.select();note.textContent='下のテキストを選択してコピーしてください。';}
+    };
+    $('archive-naga').onclick=()=>copy(nagaLinks(output()));
+    $('archive-goku').onclick=()=>copy(JSON.stringify(output()));
+  }else $('archive-missing').textContent=base.finished?'全員分の記録がない過去の牌譜は外部解析用に変換できません。':'外部解析用の牌譜は対局終了後に保存できます。';
+  dialog.showModal();
+}
+$('export').onclick=()=>openArchive(reviewEntries().find(x=>x.id===selected),activeReview);
 let worker, req=0, requests=new Map(),gameSeats,pxr;
 function closePxr(reason){pxr?.close(reason);pxr=null;}
 function resetWorker(err) {
@@ -1854,7 +1884,6 @@ async function showHost(config){
   const attempt=++session;
   const seats=config.cpus.flatMap((x,i)=>x==='friend'?[i+1]:[]);
   $('friend-mode-label').textContent=roomMode(config.trainingAI,config.assistantBot);
-  $('host-share').checked=false;
   roomConfig=config;friendRound=0;disableSetup(true);
   $('start-pane').hidden=true;$('friend-lobby').hidden=false;
   $('invite-link').value='';$('invite-copy').disabled=true;$('invite-line').hidden=true;$('invite-line').removeAttribute('href');$('lobby-status').textContent='部屋を作成中…';
@@ -1864,7 +1893,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.32.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.33.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1888,11 +1917,10 @@ $('invite-copy').onclick=async()=>{
 $('lobby-exit').onclick=()=>goHome();
 $('room-start').onclick=()=>{if(lobby&&roomConfig)void startMatch(roomConfig,lobby);};
 function setJoining(busy){
-  for(const id of ['join-start','guest-share','join-name','join-code'])$(id).disabled=busy;
+  for(const id of ['join-start','join-name','join-code'])$(id).disabled=busy;
 }
 function showJoin(prefill=''){
   tab(false);$('start-pane').hidden=true;$('friend-join').hidden=false;
-  $('guest-share').checked=false;
   $('join-code').value=prefill;$('join-name').value=prefs.joinName??'';
   $('join-status').textContent='';$('join-diagnostic').hidden=true;setJoining(false);
 }
@@ -1909,7 +1937,6 @@ $('join-start').onclick=async()=>{
     await prepareTiles();
     if(attempt!==session)return;
     const connection=await joinRoom(id,name,{
-      share:$('guest-share').checked,
       relay:relaySettings,
       onStatus(value){if(attempt===session)$('join-status').textContent=value;},
       onDiagnostic(value){if(attempt===session&&!guestMatch){
@@ -1990,6 +2017,7 @@ function handleGuestMessage(m){
     if(competitionPreset(current.rule)&&typeof m.point==='number'&&Number.isFinite(m.point))current.result.point=m.point;
     current.handStats=validHandStats(m.handStats);
     if(m.review)current.friendReview=m.review;
+    if(m.tenhou)current.tenhou=m.tenhou;
     applyReview(current,m.rows,current.assistant==='off'?'miai':current.assistant,current.assistantBot);
     if(m.players?.length)current.players=m.players;
     if(Array.isArray(m.cpus))current.cpus=m.cpus.filter(x=>cpuTypes.includes(x));
@@ -2089,7 +2117,6 @@ async function startMatch(config,host=null,practice=null){
   if(practice)current.practice=practice;
   let seeking=!!practice;
   const walls=[];
-  const shareHost=host&&$('host-share').checked;
   const book=host?reviewBook():null;
   const match=current;
   const passive=host&&assistant==='off'?backgroundReview(
@@ -2190,11 +2217,11 @@ async function startMatch(config,host=null,practice=null){
     else current.friendReview=playerReview(paipu,0);
     current.handStats=statsFromPaipu(paipu);
     if(host){
-      // Only share a participant's own masked log, after the final result.
+      // Keep masked views for replay analysis. Export the complete table separately.
       const humans=[0,...cpus.flatMap((type,i)=>type==='friend'?[i+1]:[])];
       applyReview(current,book.rows(0),assistant==='off'?'miai':assistant,bots[0]);
       const playersFor=viewer=>humans.filter(id=>id!==viewer).map(id=>{
-        const shared=id===0?shareHost:host.shares(seating[id-1].slot);
+        const shared=id===0||host.shares(seating[id-1].slot);
         const review=shared?playerReview(paipu,id):null;
         return {name:paipu.player[id],offset:(id-viewer+4)%4,review,
           rows:review?book.rows(id):undefined};
@@ -2203,7 +2230,9 @@ async function startMatch(config,host=null,practice=null){
       const bySlot=Object.fromEntries(seating.flatMap(({slot},i)=>cpus[i]==='friend'?[[slot,{
         players:playersFor(i+1),rows:book.rows(i+1),review:playerReview(paipu,i+1),point:competitionPreset(preset)?Number(paipu.point[i+1]):undefined,handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
       }]]:[]));
-      host.finish(resultsByRoomSlot(seating,paipu),bySlot);
+      if(humans.every(id=>id===0||host.shares(seating[id-1].slot)))
+        current.tenhou=makeRecord(paipu,f.id,preset);
+      host.finish(resultsByRoomSlot(seating,paipu),bySlot,current.tenhou);
     }
     closePxr();recordFinished(current);game=null;endScreen(paipu.rank[0],paipu.defen[0],current.result.point);
   },rules,'Mahjong Lab · '+f.label);
@@ -2259,6 +2288,11 @@ function endScreen(rank,score,point){
   reviewButton.type='button';reviewButton.onclick=()=>{selected=current.id;ptr=0;tab(true);};
   const exit=create('button','','タイトルに戻る');exit.type='button';exit.onclick=()=>goHome();
   const choices=[reviewButton,exit];
+  if(current.tenhou||current.paipu){
+    const save=create('button','','牌譜保存');
+    save.type='button';save.onclick=()=>openArchive(current);
+    choices.splice(1,0,save);
+  }
   if(lobby&&roomConfig){
     const next=create('button','primary','同じ部屋で次の対局');next.id='next-room-match';next.type='button';
     next.onclick=()=>{if(lobby&&roomConfig)void startMatch(roomConfig,lobby);};
