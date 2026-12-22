@@ -1,3 +1,5 @@
+import {bookmarks,loadBookmarks,saveBookmarks,renderTools} from './study-tools.js?v=0.27.0';
+import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
 import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
@@ -51,7 +53,14 @@ function cacheResults(entries=[]){
     $('stats-save-warning').hidden=true;
   }catch{$('stats-save-warning').hidden=false;}
 }
+function reviewEntries(){
+  const older=[...bookmarks.values()].filter(row=>!library.some(x=>x.id===row.id));
+  return [...library,...older.map(row=>row.entry)];
+}
+loadBookmarks().then(()=>{if(review)study();}).catch(()=>{});
 function recordFinished(entry){
+  const saved=bookmarks.get(entry.id);
+  if(saved)saveBookmarks(entry,saved.indices).catch(()=>status('保存局面の牌譜を更新できなかったよ。'));
   entry.finishedAt=Date.now();
   if(!library.some(x=>x.id===entry.id)&&entry.moments?.length)library.unshift(entry);
   library=library.slice(0,10);cacheResults([entry]);persist();
@@ -1097,7 +1106,11 @@ function completeChoice(a,timedOut=false,slot=null){
   if(!pending)return;
   clearTimeout(autoTimer);
   const p=pending;startOwnReflow(p,a,timedOut?null:slot??p.pickSlot);pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
-  current.moments.push({discards:p.snapshot?.hand?.draw?undefined:p.legal.filter(x=>x.kind==='dahai').map(x=>x.p),snapshot:withoutOpponentGaps(p.snapshot),advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
+  if(current.practice){
+    current.practice.first=false;
+    liveRender(p.snapshot);p.reply(a.reply,a.key);return;
+  }
+  current.moments.push({canReach:p.legal.some(x=>x.kind==='reach'),canCall:p.legal.some(x=>['chi','pon','daiminkan'].includes(x.kind)),discards:p.snapshot?.hand?.draw?undefined:p.legal.filter(x=>x.kind==='dahai').map(x=>x.p),snapshot:withoutOpponentGaps(p.snapshot),advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   if(!library.some(x=>x.id===current.id))library.unshift(current);
   library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
   if(!p.remote)p.reply(a.reply,a.key);
@@ -1178,7 +1191,7 @@ function renderReplayReport(entry,data,summary){
       entry.friends&&data.recorded&&data.engine==='off'?'対局中のヒントはないよ。AIを選べば終了後に解析できるよ。':'集計できる候補がないよ。別のAIで解析してみてね。');
 }
 async function runReplay(){
-  const entry=library.find(x=>x.id===selected);
+  const entry=reviewEntries().find(x=>x.id===selected);
   if(!canReplay(entry)||game||guestMatch||replayEngine==='recorded')return;
   const engine=replayEngine==='compare'?'miai':assistantId(engineOf(replayEngine)), key=replayKey(entry,engine);
   const maps=replayEngine==='compare'?cachedTypes(replayCache,entry.id):null;
@@ -1265,15 +1278,35 @@ function renderComparison(data,moments,locked){
     return button;
   }));
 }
+function jumpReview(id,i){
+  selected=id;ptr=i;tab(true);
+  $('analysis-page').scrollIntoView({block:'start'});
+}
+function finishPractice(){
+  const {id,index}=current.practice;
+  current=null;goHome();jumpReview(id,index);
+}
+async function practiceHand(entry,index){
+  if(game||guestMatch||guest||lobby||replayJob)return;
+  try{
+    const target=locateDecision(entry,index);
+    const config={...setupChoice(),format:entry.format,rule:entry.rule,cpus:Array(3).fill('standard'),assistant:'off'};
+    await startMatch(config,null,{target,id:entry.id,index,first:true});
+  }catch(e){
+    if(current?.practice)finishPractice();
+    $('study-note').textContent='この局面は復元できないよ。別の判断を選んでね。';
+    console.warn(e);
+  }
+}
 function study(){
   const list=$('matches'), previous=selected;
   list.replaceChildren();
-  for(const x of library){const o=create('option','',x.label+(x.finished?'':'（途中）'));o.value=x.id;list.append(o);}
-  if(library.some(x=>x.id===previous))list.value=previous;
+  for(const x of reviewEntries()){const o=create('option','',x.label+(x.finished?'':'（途中）'));o.value=x.id;list.append(o);}
+  if(reviewEntries().some(x=>x.id===previous))list.value=previous;
   selected=list.value;
-  const entry=library.find(x=>x.id===selected), m=entry?.moments||[];
+  const entry=reviewEntries().find(x=>x.id===selected), m=entry?.moments||[];
   configureReplayEntry(entry);
-  $('review-jumps').hidden=!m.length;
+  $('study-tools').hidden=$('review-jumps').hidden=!m.length;
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length;$('review-report').hidden=!m.length;
   if(!m.length){refreshTopOptions();return;}
   const data=replayChoice(entry), assistant=data.engine, name=engineLabel(assistant,data.bot), numeric=reportsProbabilities(assistant);
@@ -1281,6 +1314,8 @@ function study(){
   renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   reviewJumps(m,summary.grades);
+  renderTools({entry,ptr,summary,data,blocked:game||guestMatch||guest||lobby||replayJob,
+    refresh:study,jump:jumpReview,retry:practiceHand});
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot), grade=summary.grades.get(ptr);
   renderComparison(data,m,locked);
   $('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
@@ -1359,7 +1394,7 @@ function paintStats(){
     '流局時聴牌率は荒牌流局のみ。打点は本場・供託を除くよ。';
   const empty=$('stats-empty');empty.hidden=Boolean(m);
   empty.textContent=results.length?'この条件に合う対局はないよ。':'対局を終えると、ここに成績がたまるよ。';
-  const reviewable=new Set(library.filter(x=>x.moments?.length).map(x=>x.id));
+  const reviewable=new Set(reviewEntries().filter(x=>x.moments?.length).map(x=>x.id));
   $('stats-results').replaceChildren(...list.slice(0,statsLimit).map(rec=>{
     const li=create('li','stats-result'), rank=create('span','stats-rank',rec.rank+'位'), details=create('div');
     rank.dataset.rank=String(rec.rank);
@@ -1473,7 +1508,7 @@ function paintAuto(){for(const button of autoButtons){
 function resetRoundOptions(){Object.assign(auto,ROUND_AUTO_DEFAULTS);paintAuto();}
 function scheduleAuto() {
   clearTimeout(autoTimer);
-  if(!pending||pending.sent||$('quit-dialog').open)return;
+  if(!pending||pending.sent||current?.practice?.first||$('quit-dialog').open)return;
   const p=pending,locked=afterRiichi(p.snapshot),a=automaticAction(humanOptions(p.legal,auto,locked),{...auto,locked});
   if(a)autoTimer=setTimeout(()=>{if(pending===p&&!$('quit-dialog').open)choose(a);},a.kind==='pass'?0:270);
 }
@@ -1599,7 +1634,7 @@ $('live-hand-view').onchange=paintLiveOpponents;
 $('review-reveal').onchange=study;$('review-hand-view').onchange=study;
 $('live-hints').onchange=()=>{if(playingFriends)prefs.friendHints=$('live-hints').checked;savePrefs();if((game||guestMatch)&&latestSnapshot)liveRender(pending?.snapshot||latestSnapshot);};
 $('export').onclick=()=>{
-  const item=library.find(x=>x.id===selected);if(!item)return;
+  const item=reviewEntries().find(x=>x.id===selected);if(!item)return;
   const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,...item},null,2)],{type:'application/json'}));
   const a=create('a');a.href=url;a.download='mahjong-lab-'+item.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 };
@@ -1845,7 +1880,7 @@ class FriendSeat extends Seat {
     this.room.ask(this.slot,view,options,reply,afterRiichi(view)?[]:adviceFor(result,options));
   }
 }
-async function startMatch(config,host=null){
+async function startMatch(config,host=null,practice=null){
   cancelReplay();
   const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed),clockSeconds=clockLimit(config.clockSeconds);
   if(host&&$('room-start').dataset.busy==='1')return;
@@ -1894,6 +1929,9 @@ async function startMatch(config,host=null){
   if(host)$('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(preset);
   $('live-hand-view').value='current';paintLiveOpponents();
   current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,assistant,assistantBot:bots[0],bots,speed,friends:Boolean(host),moments:[]};
+  if(practice)current.practice=practice;
+  let seeking=!!practice;
+  const walls=[];
   const warned=new Set();
   const roomViewers=Object.fromEntries(seating.map(({slot},i)=>[slot,i+1]));
   const resolveLocalReaction=()=>{
@@ -1913,7 +1951,7 @@ async function startMatch(config,host=null){
   const ui={
     snapshot,cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
-      if(timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
+      if(!practice&&timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
     },
@@ -1952,10 +1990,11 @@ async function startMatch(config,host=null){
     return Promise.resolve(null);
   }};
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot,api,ui,assistant):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:assistant));
-  const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
+  const hostRender=()=>{if(!seeking&&!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
       if(s!==session)return;
+      if(seeking){trackDiscard(gameSeats[0].model,ev);return;}
       playEvent(ev);trackDiscard(gameSeats[0].model,ev);
       hostRender();showSeatDeclaration(seatDeclaration(ev,gameSeats[0]._menfeng));
       if(ev?.hule){
@@ -1971,7 +2010,7 @@ async function startMatch(config,host=null){
     current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
     if(competitionPreset(preset))current.result.point=Number(paipu.point[0]);
     // A network table never persists the host's omniscient log.
-    if(!host)current.paipu=paipu;
+    if(!host){current.paipu=paipu;current.walls=walls;}
     else current.friendReview=playerReview(paipu,0);
     current.handStats=statsFromPaipu(paipu);
     if(host){
@@ -1987,6 +2026,21 @@ async function startMatch(config,host=null){
     if(pending&&!resolveLocalReaction()){liveRender(pending.snapshot);scheduleAuto();}
     if(host)for(const [slot,id] of Object.entries(roomViewers))host.prioritizeRon(Number(slot),game.ronPriority(id));
   });
+  let resume;
+  if(practice){
+    game.last=()=>{if(s===session)finishPractice();};
+    resume=seekGame(game,practice.target);
+    seeking=false;
+    $('format-badge').textContent='打ち直し · 成績対象外';
+    status('打ち直し · この局のみ');
+  }else if(!host){
+    const deal=game.qipai.bind(game);
+    game.qipai=()=>{
+      const shan=new Majiang.Shan(rules);
+      walls.push(shan._pai.slice());
+      deal(shan);
+    };
+  }
   opponentGaps=captureOpponentGaps(game,hand=>hand?handParts(hand):null);
   paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
   game.model.player=['あなた',...cpus.map((c,i)=>{
@@ -1994,7 +2048,7 @@ async function startMatch(config,host=null){
     const duplicate=cpus.some((other,j)=>i!==j&&other===c&&bots[j+1]===bots[i+1]);
     return engineLabel(c,bots[i+1])+(duplicate?String(i+1):'');
   })];
-  game.dwell=0;game.wait=0;updateLayout();refreshTopOptions();game.kaiju();
+  game.dwell=0;game.wait=0;updateLayout();refreshTopOptions();if(resume)resume();else game.kaiju();
 }
 function endScreen(rank,score,point){
   handDock.hidden=true;turnChoices.replaceChildren();
@@ -2045,9 +2099,10 @@ $('home').onclick=()=>{
   if(roundCueWait)return;
   if(game||guestMatch){
     if(quit.open)return;
-    $('quit-desc').textContent=playingFriends?'退出すると全員の対局が終了するよ。この対局の続きからは再開できない。':'ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。';
+    $('quit-desc').textContent=current?.practice?'打ち直しを終了して元の局面に戻るよ。':playingFriends?'退出すると全員の対局が終了するよ。この対局の続きからは再開できない。':'ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。';
+    quit.querySelector('[value="quit"]').textContent=current?.practice?'終了して牌譜へ':'終了してタイトルへ';
     quit.returnValue='stay';clearTimeout(autoTimer);quit.showModal();
   }else goHome();
 };
-quit.onclose=()=>{if(quit.returnValue==='quit')goHome();else scheduleAuto();};
+quit.onclose=()=>{if(quit.returnValue==='quit'){if(current?.practice)finishPractice();else goHome();}else scheduleAuto();};
 cacheResults(library);

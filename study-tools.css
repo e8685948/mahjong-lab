@@ -1,0 +1,13 @@
+#study-tabs,#study-actions{display:flex;gap:5px;margin:6px 0}
+#study-tabs button,#study-actions button,#study-list button{
+  min-height:44px;padding:6px 3px;flex:1;min-width:0;font-size:clamp(12px,3.3vw,14px);
+  line-height:1.45;white-space:normal;border-radius:10px;color:#e9f4ef;background:#163438;border:1px solid #42605f
+}
+#study-tabs button:first-child{flex:1.26}
+#study-tabs [aria-expanded=true],#study-star[aria-pressed=true]{color:#ffda89;border-color:#daaf64;background:#39352a}
+#study-actions #study-retry:enabled{background:#99e6c9;color:#10362d}
+#study-list{max-height:45dvh;overflow:auto;font-size:13px;color:#bcd3ce;padding:6px 2px;line-height:1.6}
+#study-list button{display:block;width:100%;margin:4px 0;text-align:left;padding:8px 12px;white-space:pre-line;font-variant-numeric:tabular-nums}
+#study-list button:disabled{opacity:.8}
+#study-note{margin:2px 0 8px;font-size:12px;line-height:1.45}
+#analysis-page{scroll-margin-top:6px}
