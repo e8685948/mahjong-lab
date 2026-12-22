@@ -1,3 +1,4 @@
+import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0';
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.31.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
@@ -22,7 +23,7 @@ import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDraw
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.31.2';
+import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.32.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.20.0';
@@ -39,7 +40,11 @@ const safeP=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])/.test(p);
 const trainingEngine=value=>['miai','denno','pxr'].includes(value)?value:'off';
 const engineLabel=(engine,bot)=>engine==='miai'?'Miai '+miaiType(bot):assistantLabel(engine);
 const roomMode=(value,bot)=>trainingEngine(value)==='off'?'通常対局（推奨なし）':'練習対局 · '+engineLabel(value,bot);
-const recordedEngine=entry=>entry.friends?trainingEngine(entry.assistant):assistantId(entry.assistant);
+function recordedEngine(entry){
+  if(!entry.friends)return assistantId(entry.assistant);
+  if(!entry.finished&&entry===current&&!$('live-hints').checked)return 'off';
+  return trainingEngine(entry.finished?entry.reviewAI??entry.assistant:entry.assistant);
+}
 const classOf=p=>p[1]==='0'?5:p[1];
 let library=[], game=null, current=null, pending=null, ptr=0, selected='', review=false, statsOpen=false, riichi=false, session=0;
 let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames={}, roomConfig=null, friendRound=0;
@@ -1130,7 +1135,7 @@ function liveRender(s){
   if(!note.hidden)note.textContent=playingFriends&&assistant==='off'?'通常対局では推奨打牌を表示しません。':
     assistant==='off'?'アシスタントAIなしで対局中だよ。':
     locked?'立直後は候補・グラフを表示しないよ。':
-    !$('live-hints').checked?'チェックを入れると候補・グラフが表示されるよ。':'自分の手番になったら候補を表示するよ。';
+    !$('live-hints').checked?(playingFriends?'候補は非表示。対局後の牌譜用に解析中です。':'チェックを入れると候補・グラフが表示されるよ。'):'自分の手番になったら候補を表示するよ。';
   refreshDecisionClock();
 }
 function choose(a,slot=null){
@@ -1214,7 +1219,7 @@ function renderReplayReport(entry,data,summary){
   const select=$('review-engine'), m=entry.moments.length;
   select.value=replayEngine;
   $('review-type-note').hidden=data.engine!=='miai';
-  select.options[0].textContent='対局時のAI（'+engineLabel(recordedEngine(entry),entry.assistantBot)+'）';
+  select.options[0].textContent=(entry.reviewAI?'自動解析（':'対局時のAI（')+engineLabel(recordedEngine(entry),entry.assistantBot)+'）';
   for(let i=1;i<select.options.length;i++)select.options[i].disabled=!canReplay(entry);
   select.disabled=!canReplay(entry);
   const ready=data.maps?data.maps.size===miaiTypes.length:Boolean(data.map);
@@ -1230,11 +1235,12 @@ function renderReplayReport(entry,data,summary){
   $('review-points').textContent=summary.points==null?'—':summary.points.toFixed(1)+' / 100';
   $('review-progress').textContent=entry.publicOnly?'手牌が非公開のため、打牌のみ確認できます。':replayError||
     (replayJob?'解析中… '+replayJob.done+' / '+(replayJob.total||m)+'手確認':
+      entry.friends&&!entry.finished&&entry===current&&data.engine==='off'?'対局終了後にAIの候補を表示します。':
       entry.friends&&!checked&&!canReplay(entry)?'この友人卓には再解析用の記録がないよ。更新後に最後まで対局すれば解析できるよ。':
       !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
       !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
       checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
-      entry.friends&&data.recorded&&data.engine==='off'?'対局中のヒントはないよ。AIを選べば終了後に解析できるよ。':'集計できる候補がないよ。別のAIで解析してみてね。');
+      entry.friends&&data.recorded&&data.engine==='off'?'AIの記録がありません。検討するAIを選んで再解析できます。':'集計できる候補がないよ。別のAIで解析してみてね。');
 }
 async function runReplay(){
   const entry=activeReview;
@@ -1363,7 +1369,11 @@ function reviewView(base){
   if(!perspectives.has(base))perspectives.set(base,new Map());
   const cache=perspectives.get(base);
   try{
-    if(!cache.has(viewOffset))cache.set(viewOffset,friendPerspective(base,player));
+    if(!cache.has(viewOffset)){
+      const view=friendPerspective(base,player);
+      if(view&&player.review)applyReview(view,player.rows,recordedEngine(base)==='off'?'miai':recordedEngine(base),base.assistantBot);
+      cache.set(viewOffset,view);
+    }
     const view=cache.get(viewOffset);
     if(view){
       $('player-note').textContent=view.publicOnly?'公開情報のみ · 手牌は非公開です。':'共有された手牌と打牌 · AIを選んで再解析できます。';
@@ -1420,8 +1430,9 @@ function study(){
   const graph=!locked&&assistant!=='off'&&frame.snapshot&&hasDiscardAdvice(frameAdvice)?chartForHand(frame.snapshot,frameAdvice):null;
   board($('review-board'),frame.snapshot,[],{publicOnly:entry.publicOnly,show,view:$('review-hand-view').value,graph,assistant});
   if(locked)$('review-advice').replaceChildren();
-  else if(entry.perspective&&data.recorded)$('review-advice').replaceChildren(create('p','micro','検討するAIを選んで「このAIで解析」を押してね。'));
-  else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','通常対局では打牌ヒントを記録しません。'));
+  else if(entry.friends&&!entry.finished&&entry===current&&assistant==='off')$('review-advice').replaceChildren();
+  else if(entry.perspective&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','検討するAIを選んで「このAIで解析」を押してね。'));
+  else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
   else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)));
@@ -1582,7 +1593,7 @@ function updatePxrNote(){
   $('friend-assist-options').hidden=!withFriend;
   const engine=engineOf($(withFriend?'friend-assist':'assistant-ai').value);
   $('miai-guide').hidden=engine!=='miai'&&!cpuInputs.some(x=>engineOf(x.value)==='miai');
-  $('friend-assist-note').textContent=engine==='off'?'全員の打牌ヒントはオフです。':'各自で推奨表示を切り替えられます。AIはホストの端末で動作します。';
+  $('friend-assist-note').textContent=engine==='off'?'対局中のヒントはオフ。ホスト側でMiai Bが裏で解析し、終局後に牌譜に反映します。初回のモデル読み込みは約52MBです。':'推奨表示をオフにしても、ホスト側で解析して対局後の牌譜に残します。';
   $('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr')&&engine!=='pxr';
 }
 $('friend-assist').onchange=updatePxrNote;
@@ -1844,7 +1855,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.31.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.32.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -1970,6 +1981,7 @@ function handleGuestMessage(m){
     if(competitionPreset(current.rule)&&typeof m.point==='number'&&Number.isFinite(m.point))current.result.point=m.point;
     current.handStats=validHandStats(m.handStats);
     if(m.review)current.friendReview=m.review;
+    applyReview(current,m.rows,current.assistant==='off'?'miai':current.assistant,current.assistantBot);
     if(m.players?.length)current.players=m.players;
     if(Array.isArray(m.cpus))current.cpus=m.cpus.filter(x=>cpuTypes.includes(x));
     refreshDecisionClock();recordFinished(current);
@@ -2003,12 +2015,14 @@ class FriendSeat extends Seat {
   async answer(legal=[]){
     const reply=this._callback;
     // Keep the per-seat model in sync even when the player has no choice.
-    const result=this.engine==='off'?null:await this.enqueue(this.current,legal);
+    const result=await this.enqueue(this.current,legal);
     if(this.ui.cancelled()||!legal.length){reply({});return;}
     const view=snapshot(this),priority=game?.ronPriority(this.seat);
     const options=reactionsAfterRon(humanOptions(legal,{},afterRiichi(view)),priority);
     if(!options.length||priority!=null&&options.every(a=>a.kind==='pass')){reply({});return;}
-    this.room.ask(this.slot,view,options,reply,afterRiichi(view)?[]:adviceFor(result,options));
+    const rows=afterRiichi(view)?[]:adviceFor(result,options);
+    this.ui.record(this.seat,view,rows);
+    this.room.ask(this.slot,view,options,reply,rows);
   }
 }
 async function startMatch(config,host=null,practice=null){
@@ -2067,6 +2081,13 @@ async function startMatch(config,host=null,practice=null){
   let seeking=!!practice;
   const walls=[];
   const shareHost=host&&$('host-share').checked;
+  const book=host?reviewBook():null;
+  const match=current;
+  const passive=host&&assistant==='off'?backgroundReview(
+    ()=>cpus.includes('miai')?null:rpc({op:'init',eastOnly:f.eastOnly,bots}),
+    (seat,events)=>rpc({op:'feed',seat,events}),
+    ()=>s===session&&current===match
+  ):null;
   const warned=new Set();
   const roomViewers=Object.fromEntries(seating.map(({slot},i)=>[slot,i+1]));
   const resolveLocalReaction=()=>{
@@ -2084,8 +2105,9 @@ async function startMatch(config,host=null,practice=null){
     return false;
   };
   const ui={
-    snapshot,cancelled:()=>s!==session,ask(p){
+    record:book?.record,snapshot,cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
+      book?.record(0,p.snapshot,p.advice);
       if(!practice&&timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
@@ -2120,6 +2142,11 @@ async function startMatch(config,host=null,practice=null){
     if(s!==session)return Promise.resolve(null);
     if(seat&&cpus[seat-1]==='pxr'&&pxr)return pxr.feed(seat,events,legal);
     const human=seat===0||cpus[seat-1]==='friend';
+    if(human&&passive){
+      const view=legal?.length?snapshot(gameSeats[seat]):null;
+      passive.push(seat,events,view?result=>book.record(seat,view,adviceFor(result,legal)):null);
+      return Promise.resolve(null);
+    }
     if(human&&assistant==='pxr'&&pxr)return pxrRecommendation(pxr,events,legal,seat);
     if(worker&&((human&&assistant==='miai')||cpus[seat-1]==='miai'))return rpc({op:'feed',seat,events});
     return Promise.resolve(null);
@@ -2140,8 +2167,13 @@ async function startMatch(config,host=null,practice=null){
     },summary(){}
   };
   const rules=matchRules(f,preset);
-  game=new Majiang.Game(gameSeats,paipu=>{
+  game=new Majiang.Game(gameSeats,async paipu=>{
     if(s!==session)return;
+    if(passive){
+      await passive.finish();
+      if(s===session&&current===match&&requests.size)resetWorker(Error('自動解析を終了しました'));
+    }
+    if(s!==session||current!==match)return;
     current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
     if(competitionPreset(preset))current.result.point=Number(paipu.point[0]);
     // A network table never persists the host's omniscient log.
@@ -2151,13 +2183,16 @@ async function startMatch(config,host=null,practice=null){
     if(host){
       // Only share a participant's own masked log, after the final result.
       const humans=[0,...cpus.flatMap((type,i)=>type==='friend'?[i+1]:[])];
-      const playersFor=viewer=>humans.filter(id=>id!==viewer).map(id=>({
-        name:paipu.player[id],offset:(id-viewer+4)%4,
-        review:(id===0?shareHost:host.shares(seating[id-1].slot))?playerReview(paipu,id):null
-      }));
+      applyReview(current,book.rows(0),assistant==='off'?'miai':assistant,bots[0]);
+      const playersFor=viewer=>humans.filter(id=>id!==viewer).map(id=>{
+        const shared=id===0?shareHost:host.shares(seating[id-1].slot);
+        const review=shared?playerReview(paipu,id):null;
+        return {name:paipu.player[id],offset:(id-viewer+4)%4,review,
+          rows:review?book.rows(id):undefined};
+      });
       current.players=playersFor(0);
       const bySlot=Object.fromEntries(seating.flatMap(({slot},i)=>cpus[i]==='friend'?[[slot,{
-        players:playersFor(i+1),review:playerReview(paipu,i+1),point:competitionPreset(preset)?Number(paipu.point[i+1]):undefined,handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
+        players:playersFor(i+1),rows:book.rows(i+1),review:playerReview(paipu,i+1),point:competitionPreset(preset)?Number(paipu.point[i+1]):undefined,handStats:statsFromPaipu(paipu,i+1),cpus:['friend',...cpus.filter((_,n)=>n!==i)]
       }]]:[]));
       host.finish(resultsByRoomSlot(seating,paipu),bySlot);
     }

@@ -1,3 +1,4 @@
+import {reviewPackets,receiveReviewRows} from './review-book.js?v=0.32.0';
 import { clockLimit, timeoutChoice } from './decision-clock.js?v=0.16.0';
 import { splitReview, reviewReceiver } from './friend-review.js?v=0.15.0';
 import { reactionsAfterRon } from './play-options.js?v=0.13.1';
@@ -226,7 +227,7 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
         setTimeout(()=>conn.close(),160);return;
       }
       clearTimeout(expires);waiting.delete(conn);seat=openSeat;
-      members.set(seat,{conn,views:m.views===true,share:m.share===true,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
+      members.set(seat,{conn,reviewAI:m.reviewAI===true,views:m.views===true,share:m.share===true,name:cleanName(m.name),winCard:m.winCard===true,drawCard:m.drawCard===true,reviewParts:m.reviewParts===true,decisionClock:m.decisionClock===true});
       send(conn,'welcome',{seat});announce();
     });
     const gone=()=>{
@@ -313,8 +314,14 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
       for(const [seat,m] of members){
         const details=detailsBySlot[seat];
         for(const part of m.reviewParts?splitReview(details?.review):[])if(!send(m.conn,'review-part',{number:series,...part}))break;
+        const sendRows=(offset,rows)=>{
+          if(!m.reviewAI)return;
+          for(const items of reviewPackets(rows))if(!send(m.conn,'review-ai',{number:series,offset,items}))break;
+        };
+        sendRows(0,details?.rows);
         const players=[];
-        if(m.views)for(const {offset,name,review} of details?.players??[]){
+        if(m.views)for(const {offset,name,review,rows} of details?.players??[]){
+          if(review)sendRows(offset,rows);
           players.push({offset,name});
           if(review)for(const part of splitReview(review)){
             if(!send(m.conn,'seat-part',{number:series,offset,...part}))break;
@@ -331,7 +338,7 @@ export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onD
   if(!isRoomId(id))throw Error('招待リンクを確認してね。');
   const peer=await peerInstance(null,relay);
   const badge='（部屋番号 '+roomBadge(id)+'）';
-  const shared=new Map();
+  const shared=new Map(),scores=new Map();
   let conn,closed=false,accepted=false,missing=0,retryTimer=null,matchNumber=null,receiver=null;
   const discardConnection=()=>{
     const old=conn;
@@ -372,13 +379,20 @@ export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onD
     if(!attempt){retryMissing();return;}
     conn=attempt;
     const current=()=>!closed&&conn===attempt;
-    attempt.on('open',()=>{if(current())send(attempt,'hello',{views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
+    attempt.on('open',()=>{if(current())send(attempt,'hello',{reviewAI:true,views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
     attempt.on('data',m=>{
       if(!current()||!message(m))return;
       if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
       if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。',m.type);return;}
       if(!accepted)return;
-      if(m.type==='start'){shared.clear();matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='start'){scores.clear();shared.clear();matchNumber=m.number;receiver=reviewReceiver();}
+      if(m.type==='review-ai'){
+        if(receiver&&m.number===matchNumber&&[0,1,2,3].includes(m.offset)){
+          if(!scores.has(m.offset))scores.set(m.offset,[]);
+          receiveReviewRows(scores.get(m.offset),m.items);
+        }
+        return;
+      }
       if(m.type==='seat-part'){
         if(receiver&&m.number===matchNumber&&[1,2,3].includes(m.offset)){
           if(!shared.has(m.offset))shared.set(m.offset,reviewReceiver());
@@ -396,8 +410,10 @@ export async function joinRoom(id,name,{share=false,onStatus,onMessage,onEnd,onD
           if([1,2,3].includes(offset)&&!players.some(x=>x.offset===offset))
             players.push({offset,name:cleanName(name),review:shared.get(offset)?.finish()??null});
         }
+        for(const player of players)if(player.review&&scores.has(player.offset))player.rows=scores.get(player.offset);
         shared.clear();
-        m={...m,players,review:receiver?.finish()};receiver=null;matchNumber=null;
+        m={...m,players,rows:scores.get(0),review:receiver?.finish()};
+        scores.clear();receiver=null;matchNumber=null;
       }
       onMessage?.(m);
     });

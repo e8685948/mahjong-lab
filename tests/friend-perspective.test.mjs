@@ -75,11 +75,19 @@ test('room transfers separate masked views only at finish and resets them for th
   const paipu=new Majiang.Game(actors,()=>{},Majiang.rule({'場数':1,'連荘方式':0,'延長戦方式':0})).do_sync()._paipu;
   host.begin({});
   assert.equal(messages.some(m=>m.review||m.players),false);
-  host.finish(result,{2:{review:playerReview(paipu,2),players:[{offset:3,name:'太郎',review:playerReview(paipu,1)}]}});
+  const own=[['own',[{key:'dm1',label:'打 1萬',prob:0.7}]]];
+  const shared=[['shared',[{key:'ds1',label:'打 1索',recommended:true}]]];
+  host.finish(result,{1:{players:[{offset:1,name:'葵',rows:own}]},
+    2:{rows:own,review:playerReview(paipu,2),players:[{offset:3,name:'太郎',review:playerReview(paipu,1),rows:shared}]}});
+  assert.equal(messages.at(-2).players[0].rows,undefined);
   const end=messages.at(-1);
+  assert.deepEqual(end.rows,own);
+  assert.deepEqual(end.players[0].rows,shared);
   assert.deepEqual(end.review,playerReview(paipu,2));
   assert.deepEqual(end.players[0].review,playerReview(paipu,1));
   host.begin({});
   host.finish(result,{2:{players:[{offset:3,name:'太郎'}]}});
   assert.equal(messages.at(-1).players[0].review,null);
+  assert.equal(messages.at(-1).rows,undefined);
+  assert.equal(messages.at(-1).players[0].rows,undefined);
 });
