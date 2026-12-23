@@ -16,7 +16,39 @@ export function limitName({yakuman,han,base,winner}){
   return han>=5||base>=(dealer?12000:8000)?'満貫':'';
 }
 
-// Narrow DTO: only the winning hand and public score data are shared with the room.
+// Resolve the actual 13-tile shape before the winning draw/discard. Only
+// revealed tiles and waits travel in a settlement, never the live game model.
+const validTile=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])$/.test(p);
+const family=p=>p.slice(0,2).replace('0','5');
+function settleHand(model,i,win,draw){
+  try{
+    const winning=i===win?.l;
+    const hand=winning?Majiang.Shoupai.fromString(win.shoupai):model.shoupai?.[i]?.clone();
+    if(!hand)return null;
+    const hit=winning?hand._zimo:null;
+    if(hit)hand.dapai(hit);
+    if(hand._zimo)return null;
+    const waits=Majiang.Util.xiangting(hand)===0?Majiang.Util.tingpai(hand):[];
+    const furiten=model.he?.[i]?._pai.some(p=>waits.includes(family(p)))??false;
+    const faces=[];
+    if(winning||draw&&waits.length){
+      const concealed=hand.toString().split(',')[0];
+      for(const [group] of concealed.matchAll(/[mpsz]\d+/g))
+        for(const n of group.slice(1))faces.push(group[0]+n);
+    }
+    return {waits,faces,hit,furiten};
+  }catch{return null;}
+}
+function publicRow(r){
+  const row={id:r.id,name:name(r.name),before:r.before,change:r.change};
+  const s=r.settlement;
+  if(s&&Array.isArray(s.waits)&&Array.isArray(s.faces)&&s.waits.length<=13&&s.faces.length<=13&&
+      s.waits.every(validTile)&&s.faces.every(validTile)){
+    row.settlement={waits:[...s.waits],faces:[...s.faces],hit:validTile(s.hit)?s.hit:null,furiten:s.furiten===true};
+  }
+  return row;
+}
+
 export function publicWinResult(result){
   if(!seat(result?.winner)||!point(result.base)||result.base<=0
       ||result.from!=null&&(!seat(result.from)||result.from===result.winner)
@@ -27,7 +59,7 @@ export function publicWinResult(result){
   return {winner:result.winner,from:result.from??null,base:result.base,hand,
     fu:int(result.fu,200),han:int(result.han,100),yakuman:int(result.yakuman,20),
     round:name(result.round),honba:int(result.honba,99),sticks:int(result.sticks,99),
-    dora:tiles(result.dora),ura:tiles(result.ura),rows:result.rows.map(r=>({id:r.id,name:name(r.name),before:r.before,change:r.change})),
+    dora:tiles(result.dora),ura:tiles(result.ura),rows:result.rows.map(publicRow),
     yaku:Array.isArray(result.yaku)?result.yaku.slice(0,30).map(y=>({name:name(y?.name),han:fans(y?.han)})).filter(y=>y.name&&y.han):[]};
 }
 export function buildWinResult(h,model,{nameFor,round}={}){
@@ -37,20 +69,20 @@ export function buildWinResult(h,model,{nameFor,round}={}){
     fu:h.fu,han:h.fanshu,yakuman:h.damanguan,round,honba:model.changbang,sticks:model.lizhibang,
     dora:model.shan?.baopai,ura:h.fubaopai,
     yaku:h.hupai?.map(y=>({name:y.name,han:y.fanshu})),
-    rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??rowNames[id],before:model.defen[id],change:h.fenpei[i]}))});
+    rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??rowNames[id],before:model.defen[id],change:h.fenpei[i],settlement:settleHand(model,i,h,false)}))});
 }
 
-// Draw settlements have no winner or concealed hands in the room payload.
+// Tenpai seats reveal their hands on a draw.
 export function publicDrawResult(result){
   if(result?.kind!=='draw'||!Array.isArray(result.rows)||result.rows.length!==4
       ||new Set(result.rows.map(r=>r?.id)).size!==4
       ||!result.rows.every(r=>seat(r?.id)&&point(r.before)&&point(r.change)))return null;
   return {kind:'draw',reason:name(result.reason),round:name(result.round),
     honba:int(result.honba,99),sticks:int(result.sticks,99),
-    rows:result.rows.map(r=>({id:r.id,name:name(r.name),before:r.before,change:r.change}))};
+    rows:result.rows.map(publicRow)};
 }
 export function buildDrawResult(draw,model,{nameFor,round}={}){
   if(!draw||!Array.isArray(model?.player_id)||!Array.isArray(draw.fenpei))return null;
   return publicDrawResult({kind:'draw',reason:draw.name,round,honba:model.changbang,sticks:model.lizhibang,
-    rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??model.player?.[id],before:model.defen[id],change:draw.fenpei[i]}))});
+    rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??model.player?.[id],before:model.defen[id],change:draw.fenpei[i],settlement:settleHand(model,i,null,true)}))});
 }

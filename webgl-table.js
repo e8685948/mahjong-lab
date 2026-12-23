@@ -184,9 +184,11 @@ function setup(){
   }
   function piece(p){
     // Standing racks turn around their own horizontal axis before seat rotation.
+    const tilt=p.tilt??(p.standing?Math.PI/2:0);
+    const sin=Math.sin(tilt),cos=Math.cos(tilt);
     const transform=(x,y,z)=>{
-      const across=p.standing?z-TILE_THICKNESS*.5:y;
-      const height=p.standing?TILE_LENGTH*.5-y:z;
+      const across=y*cos+(z-TILE_THICKNESS*.5)*sin;
+      const height=(TILE_LENGTH*.5-y)*sin+z*cos;
       const [dx,dy]=rotate(x,across,p.angle);
       const scale=p.scale??1;
       return [p.x+dx*scale,p.y+dy*scale,(p.base??0)+height*scale];
@@ -205,7 +207,7 @@ function setup(){
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,TILE_THICKNESS-a,ivory,options);
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,TILE_THICKNESS-a,TILE_THICKNESS,yellow,options);
     }else{
-      cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,{...options,drawBase:p.standing});
+      cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,{...options,drawBase:p.standing||p.tilt>0});
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art,pattern:p.type==='river'?(p.fromHand?6:7):0});
       if((p.latest||p.match)&&!p.called){
         const edge=.11,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
@@ -219,7 +221,14 @@ function setup(){
   function frame(board,stage,data){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
     const now=performance.now(),world=worldTable(data,now),view=worldCamera(w,h);
-    for(const p of world.pieces)if(advanceRack(p,now))queue();
+    for(const p of world.pieces){
+      if(advanceRack(p,now))queue();
+      if(p.fallAt!=null&&now<p.fallAt+420){
+        const t=Math.max(0,(now-p.fallAt)/420);
+        p.tilt=Math.PI/2*(1-t*t);
+        queue();
+      }
+    }
     if(data.seats.some(s=>s.rack.some(t=>t.gap&&Number.isFinite(t.slidesAt)&&now>=t.slidesAt&&now<t.expiresAt)))queue();
     // Native phone resolution, with a cap on color/depth/MSAA memory.
     const wide=document.documentElement.dataset.layout==='wide';

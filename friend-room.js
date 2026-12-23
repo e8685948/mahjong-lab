@@ -3,7 +3,7 @@ import {reviewPackets,receiveReviewRows} from './review-book.js?v=0.32.0';
 import { clockLimit, timeoutChoice } from './decision-clock.js?v=0.16.0';
 import { splitReview, reviewReceiver } from './friend-review.js?v=0.15.0';
 import { reactionsAfterRon } from './play-options.js?v=0.13.1';
-import { publicWinResult, publicDrawResult } from './win-result.js?v=0.15.0';
+import { publicWinResult, publicDrawResult } from './win-result.js?v=0.34.0';
 const VERSION=1;
 const ROOM=/^ml-[a-f0-9]{32}$/;
 let library;

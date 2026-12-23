@@ -20,11 +20,11 @@ import { discardSwipe, discardOffset } from './discard-input.js?v=0.16.0';
 import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
 import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.20.0';
-import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDrawResult, scoreChange } from './win-result.js?v=0.15.0';
+import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDrawResult, scoreChange } from './win-result.js?v=0.34.0';
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.33.0';
+import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.34.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.20.0';
@@ -215,7 +215,7 @@ function animateScores(rows){
   requestAnimationFrame(step);
 }
 const roundCue=$('round-announcement');
-const ROUND_CUE_MS=1000, DECLARATION_MS=500;
+const ROUND_CUE_MS=1450, DECLARATION_MS=500;
 let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
@@ -223,9 +223,63 @@ function clearRoundCue(showResult){
   roundCue.replaceChildren();
   if(wait){clearTimeout(wait.timer);wait.resolve(showResult);}
 }
-function announceRound(title,kind){
+function layDownHands(result,viewer){
+  const root=$('board').querySelector('.board');
+  if(!root)return;
+  clearTimeout(rackGapTimer);
+  const frame=spatialFrames.get(root);
+  const start=performance.now()+120;
+  for(const {id,settlement:s} of result.rows){
+    if(!s?.faces.length)continue;
+    const seat=(id-viewer+4)%4;
+    const line=root.querySelector(seat?'.table-seat-'+seat+' .rack-concealed':'.own .hand');
+    if(!line)continue;
+    const pieces=s.hit?[...s.faces,s.hit]:s.faces;
+    const melds=line.querySelector('.own-meld-line');
+    line.replaceChildren(...pieces.map((p,i)=>{
+      const hit=i===s.faces.length;
+      const face=tile(p,{cls:hit?'drawn winning-face':''});
+      face.style.setProperty('--fall-delay',(120+i*9)+'ms');
+      return face;
+    }));
+    if(melds)line.append(melds);
+    line.classList.remove('hand-with-charts');
+    line.classList.add('lay-down');
+    if(seat&&frame){
+      frame.seats[seat].drawn=!!s.hit;
+      frame.seats[seat].rack=pieces.map((p,i)=>({art:tileArt(p),latest:i===s.faces.length,
+        fallAt:rackMotion.matches?start+i*9:undefined}));
+    }
+  }
+}
+function paintWaits(result,viewer){
+  const list=$('win-waits');
+  list.replaceChildren();
+  list.hidden=!result.rows.some(row=>row.settlement);
+  if(list.hidden)return;
+  list.append(create('h3','','各家の待ち牌'));
+  result.rows.forEach(({name,id,settlement:s},i)=>{
+    const line=create('div','wait-row'+(viewer===id?' wait-self':''));
+    const label=create('b','',W[i]+' '+(name||'選手'));
+    label.title=label.textContent;
+    const faces=create('div','wait-faces');
+    if(!s?.waits.length)faces.append(create('small','',s?'ノーテン':'判定なし'));
+    else{
+      for(const p of s.waits){
+        const hit=s.hit&&tileFamily(s.hit)===tileFamily(p);
+        faces.append(tile(hit?s.hit:p,{cls:hit?'winning-face':'',annotation:hit?'和了牌':''}));
+      }
+      if(s.hit)faces.append(create('strong','',result.from==null?'ツモ':'ロン'));
+      if(s.furiten)faces.append(create('small','wait-warning','フリテン'));
+    }
+    line.append(label,faces);list.append(line);
+  });
+  list.append(create('p','micro','手牌の形で判定。役の有無・残り枚数は含みません。'));
+}
+function announceRound(title,kind,result,viewer){
   resetRoundOptions();stopOwnReflow();clearSeatDeclarations();analysisOpen=false;tab(false);scrollSurface();
   points.close();if(kind!=='draw')sound(kind);
+  layDownHands(result,viewer);
   roundCue.dataset.result=kind;roundCue.hidden=false;
   roundCue.replaceChildren(create('span','',title));
   if(document.documentElement.dataset.layout!=='wide')
@@ -246,7 +300,7 @@ async function showWinCard(r,viewer,{waiting=false}={}){
   const draw=r.kind==='draw', kind=draw?'draw':r.from==null?'tsumo':'ron';
   const title=draw?'流局':r.from==null?'ツモ':'ロン';
   if(quit.open)await new Promise(resolve=>quit.addEventListener('close',resolve,{once:true}));
-  if(generation!==winGeneration||!await announceRound(title,kind)||generation!==winGeneration)return false;
+  if(generation!==winGeneration||!await announceRound(title,kind,r,viewer)||generation!==winGeneration)return false;
   const dialog=$('win-dialog'), next=$('win-next'), who=$('win-who'),hand=$('win-hand');
   const nameAt=wind=>r.rows[wind].name||(r.rows[wind].id===viewer?'あなた':'友人');
   const winner=r.rows[r.winner];
@@ -286,6 +340,7 @@ async function showWinCard(r,viewer,{waiting=false}={}){
       const div=create('div','');div.append(create('small','',label),...arr.map(p=>tile(p)));$('win-indicators').append(div);
     }
   }else $('win-total').textContent=r.rows.some(row=>row.change!==0)?'点数移動':'点数移動なし';
+  paintWaits(r,viewer);
   $('win-scores').replaceChildren(...r.rows.map((row,i)=>{
     const tr=create('tr',row.id===viewer?'win-you':'');const th=create('th','',W[i]+' '+nameAt(i));th.scope='row';
     tr.append(th,create('td','',row.before.toLocaleString('ja-JP')),
@@ -1644,7 +1699,7 @@ let tilt=prefs.tilt===true;
 const tiltButtons=[$('tilt-toggle'),$('review-tilt')];
 const layoutButtons=[$('layout-toggle'),$('review-layout')];
 function updateTilt(){
-  if(tilt)void import('./webgl-table.js?v=0.31.2').catch(()=>{});
+  if(tilt)void import('./webgl-table.js?v=0.34.0').catch(()=>{});
   document.documentElement.dataset.tilt=tilt?'on':'off';
   for(const button of tiltButtons){
     button.setAttribute('aria-pressed',String(tilt));
@@ -1893,7 +1948,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.33.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.34.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

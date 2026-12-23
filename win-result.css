@@ -85,3 +85,39 @@
   .round-announcement span{animation:round-cue-in .18s ease-out both}
   @keyframes round-cue-in{from{transform:scale(.94);opacity:.65}to{transform:scale(1);opacity:1}}
 }
+
+/* Reveal the original racks before bringing up the score sheet. */
+#board .round-announcement{background:radial-gradient(ellipse at center,#08101e85,transparent 73%)}
+#board .winning-face,#win-waits .winning-face{outline:2px solid #ffca53;outline-offset:0;box-shadow:0 0 8px #ffbd3980}
+@media(prefers-reduced-motion:no-preference){
+  .lay-down>.tile{transform-origin:50% 100%;animation:lay-down-tile .48s var(--fall-delay) both}
+  @keyframes lay-down-tile{
+    0%{transform:perspective(160px) rotateX(-89deg);filter:brightness(.65)}
+    80%{transform:perspective(160px) rotateX(0deg);animation-timing-function:ease-out}
+    90%{transform:perspective(160px) rotateX(-7deg)}
+    100%{transform:perspective(160px) rotateX(0deg);filter:brightness(1)}
+  }
+}
+.win-summary{min-width:0}
+.win-summary .win-scores{width:100%}
+#win-waits{margin:8px 0 12px;background:#0d1f23;border:1px solid #39565a;border-radius:11px;padding:9px}
+#win-waits h3{font-size:14px;color:#f6d794;margin:0 0 5px}
+#win-waits .micro{font-size:11px;line-height:1.4;margin:6px 0 0;color:#b3c9c8}
+.wait-row{display:grid;grid-template-columns:minmax(0,31%) minmax(0,1fr);gap:6px;align-items:center;padding:4px 3px;min-height:34px;border-top:1px solid #264246}
+.wait-row b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wait-self{background:#193b3c;color:#9cf2db}
+.wait-faces{display:flex;gap:5px 4px;align-items:center;flex-wrap:wrap}
+#win-waits .tile{display:inline-grid;width:21px;min-width:0;margin:0 0 2px;padding:0}
+.wait-faces small{color:#adc1c0;font-size:12px}
+.wait-faces strong,.wait-faces .wait-warning{font-size:12px;margin-left:3px;color:#ffda7a}
+.wait-faces .wait-warning{color:#ffab9d}
+[data-layout=wide] #win-dialog[data-result=draw] .win-summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+[data-layout=wide] #win-waits{margin-top:0}
+@media(max-height:480px),(max-width:480px){
+  [data-layout=wide] #win-dialog[data-result=draw] #win-details{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+  [data-layout=wide] #win-dialog[data-result=draw] :is(.win-total,.win-who){margin:0;font-size:13px}
+  [data-layout=wide] #win-dialog[data-result=draw] #win-waits{padding:5px 8px}
+  [data-layout=wide] #win-dialog[data-result=draw] .wait-row{padding:2px 3px;min-height:30px}
+  [data-layout=wide] #win-dialog[data-result=draw] #win-waits .tile{width:18px}
+  [data-layout=wide] #win-dialog[data-result=draw] .wait-faces{gap:4px 3px}
+}
