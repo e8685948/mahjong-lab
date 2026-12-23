@@ -40,8 +40,12 @@ function result(request){
     request.onerror=()=>reject(request.error);
   });
 }
-export async function saveBookmarks(entry,indices){
+export async function saveBookmarks(entry,indices,temporary=false){
   const id=entry.id,row={id,entry,indices};
+  if(temporary){
+    if(indices.length)bookmarks.set(id,row);else bookmarks.delete(id);
+    return;
+  }
   const tx=db.transaction('games','readwrite'),store=tx.objectStore('games');
   if(indices.length)store.put(row);else store.delete(id);
   await new Promise((resolve,reject)=>{
@@ -71,22 +75,22 @@ function button(text,action){
   b.onclick=action;return b;
 }
 let panel='';
-export function renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh}){
+export function renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh,temporary}){
   const {groups,ranking}=trainingReport(entry,summary.grades,data.forIndex);
   const saved=bookmarks.get(entry.id)?.indices||[],star=el('study-star'),note=el('study-note');
   const favorites=[...bookmarks.values()].reverse().flatMap(x=>x.indices.map(i=>({entry:x.entry,i})));
   const active=saved.includes(ptr);
-  star.textContent=active?'★ 保存済み':'☆ お気に入り';
+  star.textContent=active?(temporary?'★ 仮保存':'★ 保存済み'):'☆ お気に入り';
   star.setAttribute('aria-pressed',String(active));star.disabled=!db;
   star.onclick=async()=>{
     star.disabled=true;
     try{
-      await saveBookmarks(entry,active?saved.filter(i=>i!==ptr):[ptr,...saved]);
+      await saveBookmarks(entry,active?saved.filter(i=>i!==ptr):[ptr,...saved],temporary);
       refresh();
     }catch{star.disabled=false;note.textContent='保存できなかったよ。ブラウザの空き容量を確認してね。';}
   };
   const f=entry.moments[ptr];
-  const reason=entry.friends?'友人卓は相手の手牌が非公開のため打ち直し対象外。':
+  const reason=temporary?'牌譜とお気に入りは、対局を最後まで終えると保存されます。':entry.friends?'友人卓は相手の手牌が非公開のため打ち直し対象外。':
     !entry.finished||!entry.paipu?'打ち直しは終了した一人対局で使えるよ。':
     blocked?'対局や解析が終わると打ち直せるよ。':
     f.snapshot.seats[0].riichi?'自分の立直前の判断を選んでね。':'';
@@ -98,7 +102,7 @@ export function renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh})
   const names=['悪手ランキング '+ranking.length,'判断別一致率','★ 保存局面 '+favorites.length];
   function select(n){
     panel=panel===n?'':n;
-    renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh});
+    renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh,temporary});
     tabs.children[n].focus({preventScroll:true});
   }
   tabs.replaceChildren(...names.map((name,n)=>{

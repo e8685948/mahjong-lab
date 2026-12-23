@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../vendor/core.js';
-import {trainingReport} from '../study-tools.js';
+import {trainingReport,bookmarks,saveBookmarks} from '../study-tools.js';
 import {summarizeReview} from '../review-metrics.js';
 import {seekGame,restoreWall,locateDecision} from '../retry.js';
 
@@ -49,4 +49,12 @@ test('seek restores a late decision and continues independently with both old an
     assert.deepEqual(hand,before);
   }
   assert.throws(()=>restoreWall(rules,hand,Array(136).fill('p0')));
+});
+
+test('live favorites can be toggled without touching persistent storage',async()=>{
+  const entry={id:'in-progress',moments:[{},{}]};
+  await saveBookmarks(entry,[1],true);
+  assert.deepEqual(bookmarks.get(entry.id).indices,[1]);
+  await saveBookmarks(entry,[],true);
+  assert.equal(bookmarks.has(entry.id),false);
 });

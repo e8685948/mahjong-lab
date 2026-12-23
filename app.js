@@ -4,7 +4,7 @@ import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.31.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
-import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks,renderTools} from './study-tools.js?v=0.36.0';
+import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks,renderTools} from './study-tools.js?v=0.36.1';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
@@ -64,14 +64,17 @@ function cacheResults(entries=[]){
   }catch{$('stats-save-warning').hidden=false;}
 }
 function reviewEntries(){
-  const older=[...bookmarks.values()].filter(row=>!library.some(x=>x.id===row.id));
-  return [...library,...older.map(row=>row.entry)];
+  // Keep the live replay in memory without consuming a saved history slot.
+  const live=current&&!current.finished&&!current.practice&&current.moments.length?current:null;
+  const older=[...bookmarks.values()].filter(row=>row.id!==live?.id&&!library.some(x=>x.id===row.id));
+  return [...(live?[live]:[]),...library,...older.map(row=>row.entry)];
 }
 const bookmarkReady=loadBookmarks().then(()=>{if(review)study();}).catch(()=>{});
 function recordFinished(entry){
+  if(!entry.finished)return;
+  entry.finishedAt=Date.now();
   const saved=bookmarks.get(entry.id);
   if(saved)saveBookmarks(entry,saved.indices).catch(()=>status('保存局面の牌譜を更新できなかったよ。'));
-  entry.finishedAt=Date.now();
   if(!library.some(x=>x.id===entry.id)&&entry.moments?.length)library.unshift(entry);
   library=library.slice(0,10);cacheResults([entry]);persist();
   if(statsOpen)paintStats();
@@ -1219,8 +1222,7 @@ function completeChoice(a,timedOut=false,slot=null){
     liveRender(p.snapshot);p.reply(a.reply,a.key);return;
   }
   current.moments.push({canReach:p.legal.some(x=>x.kind==='reach'),canCall:p.legal.some(x=>['chi','pon','daiminkan'].includes(x.kind)),discards:p.snapshot?.hand?.draw?undefined:p.legal.filter(x=>x.kind==='dahai').map(x=>x.p),snapshot:withoutOpponentGaps(p.snapshot),advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
-  if(!library.some(x=>x.id===current.id))library.unshift(current);
-  library=library.slice(0,10);persist();liveRender(p.snapshot);if(review)study();
+  liveRender(p.snapshot);if(review)study();
   if(!p.remote)p.reply(a.reply,a.key);
 }
 const REPLAY_CACHE_KEY='mahjonglab-reanalysis-v1';
@@ -1525,7 +1527,7 @@ function study(){
   $('choice-heading').textContent=entry?.perspective?entry.perspective+'の打牌':'自分の選択';
   configureReplayEntry(entry);
   $('study-tools').hidden=$('review-jumps').hidden=!m.length;
-  $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length;$('review-report').hidden=!m.length;
+  $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length||playingRecord(selected);$('review-report').hidden=!m.length;
   updateLayout();
   if(!m.length){refreshTopOptions();return;}
   const data=replayChoice(entry), assistant=data.engine, name=engineLabel(assistant,data.bot), numeric=reportsProbabilities(assistant);
@@ -1533,7 +1535,7 @@ function study(){
   renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   reviewJumps(m,summary.grades);
-  renderTools({entry,ptr,summary,data,blocked:game||guestMatch||guest||lobby||replayJob,
+  renderTools({entry,ptr,summary,data,temporary:playingRecord(selected),blocked:game||guestMatch||guest||lobby||replayJob,
     refresh:study,jump:jumpReview,retry:practiceHand});
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot), grade=summary.grades.get(ptr);
   renderComparison(data,m,locked);
@@ -2019,7 +2021,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.36.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.36.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2443,6 +2445,11 @@ function goHome(){
   points.close();++session;clearTimeout(autoTimer);clearTimeout(rackGapTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
   const old=pending;pending=null;armedDiscard=null;previewKey=null;previewTouch=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}
+  if(current&&!current.finished){
+    bookmarks.delete(current.id);
+    if(selected===current.id){selected='';ptr=0;activeReview=reviewBase=null;}
+    current=null;
+  }
   lobby?.close();lobby=null;guest?.close();guest=null;guestMatch=false;friendNames={};roomConfig=null;friendRound=0;
   closePxr();resetWorker(Error('対局を終了しました'));
   latestSnapshot=null;gameSeats=null;riichi=false;handOrder=[];opponentGaps=null;receiveOpponentGaps.clear();
@@ -2458,7 +2465,7 @@ $('home').onclick=()=>{
   if(roundCueWait)return;
   if(game||guestMatch){
     if(quit.open)return;
-    $('quit-desc').textContent=current?.practice?'打ち直しを終了して元の局面に戻るよ。':playingFriends?'退出すると全員の対局が終了するよ。この対局の続きからは再開できない。':'ここまでの牌譜は残るけど、この対局の続きからは再開できないよ。';
+    $('quit-desc').textContent=current?.practice?'打ち直しを終了して元の局面に戻るよ。':playingFriends?'退出すると全員の対局が終了します。今回の対局の牌譜とお気に入りは保存されません。':'途中で終了すると、今回の対局の牌譜とお気に入りは保存されません。';
     quit.querySelector('[value="quit"]').textContent=current?.practice?'終了して牌譜へ':'終了してタイトルへ';
     quit.returnValue='stay';clearTimeout(autoTimer);quit.showModal();
   }else goHome();
