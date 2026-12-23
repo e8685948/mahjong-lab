@@ -3,6 +3,7 @@
 <title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.31.1"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.34.0"><link rel="stylesheet" href="./review-analysis.css?v=0.22.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.31.1"><link rel="stylesheet" href="./night-table.css?v=0.31.1"><link rel="stylesheet" href="./table-aids.css?v=0.24.0"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.31.2">
 <link rel="stylesheet" href="./archive.css?v=0.33.0">
 <link rel="stylesheet" href="./portrait.css?v=0.35.0">
+<link rel="stylesheet" href="./review-history.css?v=0.36.0">
 </head>
 <body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
@@ -69,7 +70,10 @@
     </div><div id="live-advice" hidden></div><p id="live-advice-note" class="micro" hidden></p></section></div>
   </section>
   <section id="study-page" hidden>
-    <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div><label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>牌譜保存</button></div></div>
+    <div class="study-head"><div><p class="eyebrow">REVIEW TABLE</p><h1>牌譜検討</h1></div><div id="history-controls" hidden>
+      <label for="review-day">日付</label><select id="review-day"></select><button type="button" id="remove-review">牌譜削除</button>
+      <label for="matches">対局</label><select id="matches"></select><button type="button" id="export" hidden>牌譜保存</button>
+    </div></div>
     <div id="player-review" hidden><label for="review-player">検討する人</label><select id="review-player"></select><small id="player-note"></small></div>
     <p id="empty-study">対局を終えると、ここで一手ずつ振り返れます。</p>
     <section class="review-report" id="review-report" aria-label="牌譜の採点" hidden>
@@ -132,6 +136,13 @@
   </section>
   <footer><span>個人練習・対局後の検討専用。外部対局のリアルタイム補助には使わないでね。</span><div><a href="https://riichi.miai.moe/">Miai Mahjong by nanomena</a> · <a href="./licenses/Miai-Model-License.txt">モデルライセンス</a> · <a href="https://github.com/ryubosteri-art/mahjong-practice">素材の配布元</a> · <a href="./licenses/majiang-core.MIT.txt">対局ライブラリ</a> · <a href="https://github.com/kobalab/majiang-ai">電脳麻将 AI</a>（<a href="./licenses/majiang-ai.MIT.txt">MIT</a>） · <a href="./licenses/pxr-notice.html">pxr by Shintaro Minami（非商用）</a> · <a href="./licenses/peerjs.MIT.txt">PeerJS（友人卓）</a></div></footer>
 </main></div>
+<dialog id="remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-target remove-note">
+  <h2 id="remove-title">この対局の牌譜を削除しますか？</h2>
+  <p id="remove-target"></p>
+  <p id="remove-note">この端末から、この対局の全視点の牌譜・お気に入り・AI解析を削除します。成績と友人の端末の牌譜は残ります。削除は取り消せません。</p>
+  <p id="remove-error" role="alert"></p>
+  <div><button type="button" id="remove-cancel" autofocus>キャンセル</button><button type="button" id="remove-confirm">削除する</button></div>
+</dialog>
 <dialog id="archive-dialog" aria-labelledby="archive-title">
   <form method="dialog"><h2 id="archive-title">牌譜保存</h2><button>閉じる</button></form>
   <div id="archive-options">
@@ -182,4 +193,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.35.0"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.36.0"></script></body></html>

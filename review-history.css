@@ -1,0 +1,25 @@
+#study-page .study-head #history-controls{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:center;
+  flex:1 1 360px;min-width:0;width:100%;max-width:570px;
+}
+#study-page #history-controls select{
+  min-width:0;width:100%;min-height:44px;font-size:16px;padding:5px 7px;
+  color:#f3faf5;background:#0e2428;border:1px solid #42625f;border-radius:10px;text-overflow:ellipsis;
+}
+#history-controls button{min-height:44px;font-size:14px;padding:5px 9px}
+#remove-review{color:#ffb7af;border-color:#975b5a;background:#34282d}
+#remove-review:disabled{opacity:.5}
+#remove-dialog{
+  margin:auto;max-height:90dvh;overflow:auto;width:min(92vw,390px);padding:18px;
+  background:#122932;color:#edf9f6;border:1px solid #52787b;border-radius:16px
+}
+#remove-dialog::backdrop{background:#030f17ce}
+#remove-dialog h2{font-size:18px;line-height:1.5}
+#remove-dialog p{margin:12px 0;font-size:14px;line-height:1.6}
+#remove-target{font-weight:700;color:#ffdd9b;overflow-wrap:anywhere}
+#remove-note{color:#bed4d6}
+#remove-error{color:#ffb3a8}
+#remove-dialog>div{display:flex;gap:10px}
+#remove-dialog button{min-height:46px;flex:1}
+#remove-confirm{background:#b33e40;border-color:#e67c74;color:white}
+[data-rotated=true] #remove-dialog{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%) rotate(90deg);width:min(92dvh,430px);max-height:92vw}

@@ -1,9 +1,10 @@
+import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
 import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0';
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.31.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
-import {bookmarks,loadBookmarks,saveBookmarks,renderTools} from './study-tools.js?v=0.27.0';
+import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks,renderTools} from './study-tools.js?v=0.36.0';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
@@ -66,7 +67,7 @@ function reviewEntries(){
   const older=[...bookmarks.values()].filter(row=>!library.some(x=>x.id===row.id));
   return [...library,...older.map(row=>row.entry)];
 }
-loadBookmarks().then(()=>{if(review)study();}).catch(()=>{});
+const bookmarkReady=loadBookmarks().then(()=>{if(review)study();}).catch(()=>{});
 function recordFinished(entry){
   const saved=bookmarks.get(entry.id);
   if(saved)saveBookmarks(entry,saved.indices).catch(()=>status('保存局面の牌譜を更新できなかったよ。'));
@@ -1443,13 +1444,83 @@ function reviewView(base){
 $('review-player').onchange=()=>{
   viewOffset=Number($('review-player').value);ptr=0;study();
 };
+let filterDay='',deleting=false;
+const dateLabel=day=>day==='unknown'?'日付不明':day.replaceAll('-','/');
+function historyLabel(entry,includeDay){
+  const day=reviewDay(entry);
+  const label=String(entry.label||'対局').replace(/\d{4}\/\d{1,2}\/\d{1,2}\s*/,'');
+  return (includeDay?dateLabel(day)+'　':'')+label+(entry.finished?'':'（途中）');
+}
+const playingRecord=id=>Boolean((game||guestMatch)&&current&&matchId(current.id)===matchId(id));
+function paintHistory(){
+  const entries=reviewEntries(),{days,day,visible,entry}=historyList(entries,filterDay,selected);
+  const list=$('matches'),dates=$('review-day');
+  filterDay=day;
+  dates.replaceChildren(new Option('すべての日付（'+entries.length+'件）',''),
+    ...Array.from(days,([d,n])=>new Option(dateLabel(d)+'（'+n+'件）',d)));
+  dates.value=day;
+  list.replaceChildren(...visible.map(x=>new Option(historyLabel(x,!day),x.id)));
+  if(selected!==entry?.id)ptr=0;
+  selected=list.value=entry?.id||'';
+  $('history-controls').hidden=!entry;
+  $('remove-review').disabled=!entry||playingRecord(selected)||deleting;
+  return entry;
+}
+$('review-day').onchange=()=>{
+  filterDay=$('review-day').value;selected='';ptr=0;study();
+};
+const removeDialog=$('remove-dialog');
+$('remove-review').onclick=()=>{
+  if(!reviewBase||playingRecord(selected)||deleting)return;
+  const id=matchId(selected);
+  const target=reviewEntries().find(e=>e.id===id)||reviewBase;
+  $('remove-target').textContent=historyLabel(target,true);
+  $('remove-error').textContent='';
+  $('remove-confirm').onclick=()=>void removeReview(id);
+  removeDialog.showModal();
+};
+$('remove-cancel').onclick=()=>removeDialog.close();
+removeDialog.addEventListener('cancel',e=>{if(deleting)e.preventDefault();});
+async function removeReview(id){
+  if(deleting||playingRecord(id)||matchId(selected)!==id)return;
+  deleting=true;
+  $('remove-confirm').disabled=$('remove-cancel').disabled=true;
+  cancelReplay();
+  const keep=e=>matchId(e.id)!==id;
+  try{
+    await bookmarkReady;
+    // Remove only this match from storage, preserving other tabs' recordings.
+    const old=localStorage.getItem(LS),stored=JSON.parse(old||'[]');
+    const next=JSON.stringify(stored.filter(keep));
+    if(stored.some(e=>!keep(e)))localStorage.setItem(LS,next);
+    try{await removeBookmarks(id);}
+    catch(error){
+      if(old&&localStorage.getItem(LS)===next)localStorage.setItem(LS,old);
+      throw error;
+    }
+    library=library.filter(keep);
+    for(const key of replayCache.keys())if(belongsToMatch(key,id))replayCache.delete(key);
+    try{
+      const cache=JSON.parse(localStorage.getItem(REPLAY_CACHE_KEY)||'[]');
+      localStorage.setItem(REPLAY_CACHE_KEY,JSON.stringify(cache.filter(([key])=>!belongsToMatch(key,id))));
+    }catch{localStorage.removeItem(REPLAY_CACHE_KEY);}
+    if(current&&matchId(current.id)===id){
+      $('actions').querySelectorAll('[data-record]').forEach(b=>b.remove());
+      current=null;
+    }
+    selected='';ptr=0;viewOffset=0;
+    removeDialog.close();
+  }catch{
+    $('remove-error').textContent='削除できませんでした。ブラウザの保存設定を確認してね。';
+  }finally{
+    deleting=false;
+    $('remove-confirm').disabled=$('remove-cancel').disabled=false;
+    if(review)study();
+    if(statsOpen)paintStats();
+  }
+}
 function study(){
-  const list=$('matches'), previous=selected;
-  list.replaceChildren();
-  for(const x of reviewEntries()){const o=create('option','',x.label+(x.finished?'':'（途中）'));o.value=x.id;list.append(o);}
-  if(reviewEntries().some(x=>x.id===previous))list.value=previous;
-  selected=list.value;
-  const entry=reviewView(reviewEntries().find(x=>x.id===selected)),m=entry?.moments||[];
+  const entry=reviewView(paintHistory()),m=entry?.moments||[];
   activeReview=entry;
   $('choice-heading').textContent=entry?.perspective?entry.perspective+'の打牌':'自分の選択';
   configureReplayEntry(entry);
@@ -1948,7 +2019,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.35.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.36.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2340,12 +2411,12 @@ function endScreen(rank,score,point){
   analysisOpen=false;if(!review)refreshTopOptions();
   $('turn-text').textContent=(playingFriends?friendRound+'戦目終了':'対局終了')+' · あなたは '+rank+' 位（'+score+' 点'+(Number.isFinite(point)?' · '+formatLeaguePoint(point):'')+'）';
   const reviewButton=create('button',lobby?'':'primary','この対局を検討');
-  reviewButton.type='button';reviewButton.onclick=()=>{selected=current.id;ptr=0;tab(true);};
+  reviewButton.dataset.record='';reviewButton.type='button';reviewButton.onclick=()=>{selected=current.id;ptr=0;tab(true);};
   const exit=create('button','','タイトルに戻る');exit.type='button';exit.onclick=()=>goHome();
   const choices=[reviewButton,exit];
   if(current.tenhou||current.paipu){
     const save=create('button','','牌譜保存');
-    save.type='button';save.onclick=()=>openArchive(current);
+    save.dataset.record='';save.type='button';save.onclick=()=>openArchive(current);
     choices.splice(1,0,save);
   }
   if(lobby&&roomConfig){

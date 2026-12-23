@@ -50,6 +50,17 @@ export async function saveBookmarks(entry,indices){
   if(indices.length)bookmarks.set(id,row);else bookmarks.delete(id);
 }
 
+export async function removeBookmarks(id){
+  if(!db)return;
+  const ids=[id,...[1,2,3].map(offset=>id+'-seat-'+offset)];
+  const tx=db.transaction('games','readwrite'),store=tx.objectStore('games');
+  for(const key of ids)store.delete(key);
+  await new Promise((resolve,reject)=>{
+    tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+  });
+  for(const key of ids)bookmarks.delete(key);
+}
+
 const el=id=>document.getElementById(id);
 function position(entry,i){
   const s=entry.moments[i].snapshot;
