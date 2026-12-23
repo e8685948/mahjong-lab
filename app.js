@@ -1,3 +1,4 @@
+import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
 import {showCoach,voteGroups} from './coach.js?v=0.38.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
@@ -1415,24 +1416,42 @@ $('review-engine').onchange=event=>{
 };
 $('review-run').onclick=()=>void runReplay();
 $('review-cancel').onclick=()=>{cancelReplay();replayError='解析を中止したよ。';study();};
-function reviewJumps(moments,grades){
-  const rounds=$('review-round'),diff=$('review-diff'),options=[],different=[];
-  let previous='',start=0;
-  moments.forEach(({snapshot:s},i)=>{
-    const label=(s?.round||'局不明')+' '+(s?.honba??0)+'本場';
-    if(label!==previous){
-      options.push(new Option(label,String(i)));
-      if(i<=ptr)start=i;
-      previous=label;
-    }
-    if(grades.get(i)?.match===false)different.push(i);
-  });
-  rounds.replaceChildren(...options);rounds.value=String(start);
-  rounds.onchange=()=>{ptr=Number(rounds.value);study();};
-  diff.hidden=!grades.size;
-  diff.disabled=!different.length;
-  diff.textContent='AIと違う手 '+different.length+'件 ›';
-  diff.onclick=()=>{ptr=different.find(i=>i>ptr)??different[0];study();};
+let navEntry=null,navFilter='all';
+function reviewJumps(entry,moments,grades){
+  const rounds=$('review-round'),filter=$('review-filter'),prev=$('review-filter-prev'),next=$('review-diff'),timeline=$('review-timeline');
+  if(navEntry!==entry.id){navEntry=entry.id;navFilter='all';}
+  const stars=bookmarks.get(entry.id)?.indices||[];
+  const nav=reviewNavigation(moments,grades,ptr,stars,navFilter);
+  rounds.replaceChildren(...nav.rounds.map(r=>new Option(r.label.replace(/ 0本場$/,'').replace(/本場$/,'本'),String(r.start))));
+  rounds.value=String(nav.current?.start??0);
+  rounds.onchange=()=>{ptr=Number(rounds.value);study();rounds.focus({preventScroll:true});};
+  filter.replaceChildren(...REVIEW_FILTERS.map(([key,label])=>new Option(label+' '+nav.groups[key].length+'件',key)));
+  filter.value=navFilter;
+  filter.onchange=()=>{navFilter=filter.value;study();filter.focus({preventScroll:true});};
+  const jump=i=>{if(i!=null){ptr=i;study();}};
+  prev.disabled=nav.previous==null||nav.previous===ptr;
+  next.disabled=nav.next==null||nav.next===ptr;
+  prev.onclick=()=>jump(nav.previous);
+  next.onclick=()=>jump(nav.next);
+  const pos=nav.hits.indexOf(ptr);
+  $('review-nav-count').textContent=nav.hits.length?(pos>=0?(pos+1)+' / '+nav.hits.length+'件':nav.hits.length+'件 · 現在は対象外'):'該当なし';
+  const names={match:'一致',different:'不一致',bad:'悪手',unknown:'評価なし'};
+  const oldFocus=timeline.contains(document.activeElement);
+  timeline.replaceChildren(...nav.visible.map(i=>{
+    const f=moments[i],status=reviewStatus(grades.get(i)),number=(nav.current?.indices.indexOf(i)??0)+1;
+    const b=create('button','review-step',String(number));b.type='button';
+    b.dataset.status=status;b.dataset.index=String(i);
+    if(i===ptr)b.setAttribute('aria-current','step');
+    if(stars.includes(i))b.append(create('small','review-star','★'));
+    b.setAttribute('aria-label','局内の判断 '+number+'、'+(f.chosen||'')+'、'+names[status]);
+    b.onclick=()=>{jump(i);timeline.querySelector('[aria-current=step]')?.focus({preventScroll:true});};
+    return b;
+  }));
+  const active=timeline.querySelector('[aria-current=step]');
+  if(active){
+    timeline.scrollLeft=active.offsetLeft-(timeline.clientWidth-active.offsetWidth)/2;
+    if(oldFocus)active.focus({preventScroll:true});
+  }
 }
 function renderComparison(data,moments,locked){
   const panel=$('compare-panel'),maps=data.maps;
@@ -1621,7 +1640,7 @@ function study(){
   const summary=summarizeReview(m,data.forIndex,{probabilistic:numeric,reevaluated:!data.recorded});
   renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
-  reviewJumps(m,summary.grades);
+  reviewJumps(entry,m,summary.grades);
   renderTools({entry,ptr,summary,data,temporary:playingRecord(selected),blocked:game||guestMatch||guest||lobby||replayJob,
     refresh:study,jump:jumpReview,retry:practiceHand});
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot), grade=summary.grades.get(ptr);
@@ -2141,7 +2160,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.38.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.39.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

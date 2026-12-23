@@ -1,0 +1,29 @@
+// Navigation uses the existing review rubric; unavailable scores are never
+// interpreted as mistakes (including forced choices / probability-free AI).
+export const REVIEW_FILTERS=[
+  ['all','すべて'],['different','AIと違う手'],['bad','悪手'],['star','お気に入り']
+];
+export function reviewStatus(grade){
+  return !grade?'unknown':grade.match?'match':grade.bad===true?'bad':'different';
+}
+export function reviewNavigation(moments,grades,ptr,stars=[],filter='all'){
+  const rounds=[], groups={all:[],different:[],bad:[],star:[]}, saved=new Set(stars);
+  let current=null;
+  moments.forEach((frame,i)=>{
+    const s=frame?.snapshot,label=(s?.round||'局不明')+' '+(s?.honba??0)+'本場';
+    if(rounds.at(-1)?.label!==label)rounds.push({label,start:i,indices:[]});
+    const round=rounds.at(-1);round.indices.push(i);
+    if(i===ptr)current=round;
+    const status=reviewStatus(grades.get(i));
+    groups.all.push(i);
+    if(status==='bad'||status==='different')groups.different.push(i);
+    if(status==='bad')groups.bad.push(i);
+    if(saved.has(i))groups.star.push(i);
+  });
+  const hits=groups[filter]||groups.all, included=new Set(hits);
+  return {rounds,current,groups,hits,
+    visible:(current?.indices||[]).filter(i=>included.has(i)||i===ptr),
+    previous:[...hits].reverse().find(i=>i<ptr)??hits.at(-1),
+    next:hits.find(i=>i>ptr)??hits[0]
+  };
+}

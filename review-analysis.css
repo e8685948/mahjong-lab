@@ -46,3 +46,34 @@
 .compare-face{display:grid;place-items:center;gap:3px;min-height:54px;font-size:.74rem}
 .compare-face img{width:26px;height:36px;object-fit:contain;background:#fff9eb;border-radius:3px}
 #compare-help{margin-top:6px;line-height:1.5}
+
+/* Replay navigation is scoped to study mode, never to live play. */
+#review-jumps{display:grid;gap:7px;padding:10px;border:1px solid #385d5b;border-radius:12px;background:#122c30}
+.review-nav-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+.review-nav-head small{font-variant-numeric:tabular-nums}
+.review-nav-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 44px 44px;gap:5px;align-items:center}
+#review-jumps .review-nav-controls select{width:100%;font-size:14px;padding:4px}
+#review-jumps .review-nav-controls button{font-size:24px;padding:0;line-height:1}
+#review-timeline{position:relative;display:flex;gap:5px;overflow-x:auto;overscroll-behavior-x:contain;padding:3px 2px 6px;scrollbar-width:thin}
+#review-jumps .review-step{position:relative;flex:0 0 44px;min-height:44px;padding:2px;border-radius:8px;color:#f1f7f4;font-weight:700;border:1px solid #516667;font-variant-numeric:tabular-nums;background:#22383d}
+#review-jumps .review-step[data-status=match]{background:#204b3e;border-color:#69b994}
+#review-jumps .review-step[data-status=different]{background:#534326;border-color:#d5ac66}
+#review-jumps .review-step[data-status=bad]{background:#572f32;border-color:#e89083}
+#review-jumps .review-step[aria-current=step]{outline:2px solid #f8e1aa;outline-offset:1px}
+.review-star{position:absolute;top:0;right:2px;color:var(--gold);font-size:10px}
+.review-nav-legend{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:var(--muted)}
+.review-nav-legend span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:4px;border-radius:3px;background:#607477}
+.review-nav-legend [data-status=match]::before{background:#69b994}
+.review-nav-legend [data-status=different]::before{background:#d5ac66}
+.review-nav-legend [data-status=bad]::before{background:#e89083}
+[data-layout=wide] #review-jumps{padding:6px 8px;gap:4px}
+@media(max-width:700px){#review-jumps .review-nav-controls select{font-size:16px}}
+#review-jumps .review-step::after{position:absolute;right:3px;bottom:0;font-size:10px;line-height:1.15;font-weight:700}
+#review-jumps .review-step[data-status=match]::after{content:"✓";color:#a9efca}
+#review-jumps .review-step[data-status=different]::after{content:"≠";color:#ffdc94}
+#review-jumps .review-step[data-status=bad]::after{content:"!";color:#ffb2a7}
+#review-jumps .review-step[data-status=unknown]::after{content:"–";color:#b3c3c6}
+[data-layout=wide] #review-jumps{grid-template-columns:minmax(285px,0.9fr) minmax(0,1.1fr);align-items:center;column-gap:10px}
+[data-layout=wide] .review-nav-head{grid-column:1/-1}
+[data-layout=wide] .review-nav-legend{grid-column:1/-1;justify-content:flex-end}
+[data-layout=wide] #review-timeline{min-width:0}
