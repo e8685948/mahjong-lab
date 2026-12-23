@@ -27,7 +27,7 @@ import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
 import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.34.0';
 import { openPxr } from './pxr-client.js';
-import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.5.2';
+import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.20.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.17.7';
@@ -159,7 +159,28 @@ function addMelds(target,melds,doras){
 }
 const points=$('points-dialog');
 const numberText=n=>n.toLocaleString('ja-JP');
+const speedBar=$('live-speed');
+function canSetSpeed(){
+  return Boolean(game&&!guestMatch&&current?.cpus.some(type=>type!=='friend'));
+}
+function paintSpeed(){
+  speedBar.hidden=!canSetSpeed();
+  if(speedBar.hidden)return;
+  for(const button of speedBar.querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(button.dataset.speed===current.speed));
+  }
+}
+speedBar.onclick=e=>{
+  const button=e.target.closest('button[data-speed]');
+  if(!button||!canSetSpeed())return;
+  const speed=cpuSpeed(button.dataset.speed);
+  current.speed=speed;
+  if(lobby&&roomConfig)roomConfig.speed=speed;
+  $('cpu-speed').value=speed;
+  savePrefs();paintSpeed();
+};
 function paintPoints(s){
+  paintSpeed();
   const fmt=n=>n==null?'役満超':numberText(n);
   $('points-round').textContent=s.round+'　'+s.honba+'本場　供託 '+s.sticks+'本';
   const rows=pointTargets(s,current?.rule);
@@ -820,9 +841,9 @@ function board(el,s,opts=[],display={}){
   zoom.setAttribute('aria-expanded','false');
   zoom.onclick=()=>zoom.setAttribute('aria-expanded',String(center.classList.toggle('scores-open')));
   if(el===$('board')){
-    zoom.setAttribute('aria-label','点差と逆転条件・効果音を開く');
+    zoom.setAttribute('aria-label','点差・打牌速度・効果音の設定を開く');
     zoom.setAttribute('aria-haspopup','dialog');zoom.removeAttribute('aria-expanded');
-    zoom.onclick=()=>{paintPoints(s);points.showModal();};
+    zoom.onclick=()=>{paintPoints(s);points.showModal();points.scrollTop=0;};
   }
   center.append(zoom);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
@@ -2021,7 +2042,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.36.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.36.2'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2397,7 +2418,9 @@ async function startMatch(config,host=null,practice=null){
     advanceDiscard(id,index);
     setTimeout(()=>{if(!ui.cancelled())placeDiscard(discard);},ADVANCE_MS);
   };
-  paceCpuDiscards(game,speed,{cancelled:ui.cancelled});
+  paceCpuDiscards(game,()=>match.speed,{
+    isCpu:id=>id>0&&cpus[id-1]!=='friend',cancelled:ui.cancelled
+  });
   game.model.player=[displayName(host?'ホスト':'あなた'),...cpus.map((c,i)=>{
     if(c!=='miai')return friendNames[i+1]||cpuSeatLabel(c,i+1);
     const duplicate=cpus.some((other,j)=>i!==j&&other===c&&bots[j+1]===bots[i+1]);

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.31.1"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.34.0"><link rel="stylesheet" href="./review-analysis.css?v=0.22.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.31.1"><link rel="stylesheet" href="./night-table.css?v=0.31.1"><link rel="stylesheet" href="./table-aids.css?v=0.24.0"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.31.2">
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.31.1"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.17.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.34.0"><link rel="stylesheet" href="./review-analysis.css?v=0.22.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.31.1"><link rel="stylesheet" href="./night-table.css?v=0.31.1"><link rel="stylesheet" href="./table-aids.css?v=0.36.2"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.31.2">
 <link rel="stylesheet" href="./archive.css?v=0.33.0">
 <link rel="stylesheet" href="./portrait.css?v=0.35.0">
 <link rel="stylesheet" href="./review-history.css?v=0.36.0">
@@ -15,7 +15,7 @@
 
   </div>
   <section id="play-page">
-    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>卓の中央をタップすると、点差と逆転条件を確認できます。</p>
+    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>卓の中央をタップすると、点差の確認やAIの打牌速度の変更ができます。</p>
     <label class="name-field">自分の名前<input id="player-name" maxlength="16" placeholder="あなた" autocomplete="nickname"></label>
     <div class="setup-options" id="setup-options">
       <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
@@ -24,7 +24,7 @@
         <option value="miai">Miai</option><option value="pxr">pxr（非商用）</option>
         <option value="denno">電脳麻将 AI</option><option value="off">なし</option>
       </select></label>
-      <label>CPUの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
+      <label>AIの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
       <label>打牌・鳴きの持ち時間<select id="decision-limit"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option><option value="999">999秒</option></select></label>
       <fieldset id="cpu-setup"><legend>対戦相手（席順はランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
       <div id="friend-assist-options" hidden>
@@ -174,6 +174,12 @@
 </form></dialog>
 <dialog id="points-dialog" aria-labelledby="points-title">
   <header><h2 id="points-title">点差と逆転条件</h2><button type="button" id="points-close">閉じる</button></header>
+  <div id="live-speed" role="group" aria-labelledby="live-speed-label" hidden>
+    <span id="live-speed-label">AIの打牌速度</span>
+    <button type="button" data-speed="fast">速い</button>
+    <button type="button" data-speed="normal">普通</button>
+    <button type="button" data-speed="slow">遅い</button>
+  </div>
   <p id="points-round"></p>
   <div id="points-list"></div>
   <p class="points-note">次の和了で相手を上回る最低打点。直撃はその相手から、他家ロンは別の人から。ツモは子／親の支払い、親番はオール表示。条件には本場・供託を反映し、打点は加算前。単独和了・役満まで、同点は起家順。</p>
@@ -193,4 +199,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.36.1"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script type="module" src="./app.js?v=0.36.2"></script></body></html>

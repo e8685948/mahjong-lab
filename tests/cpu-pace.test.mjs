@@ -1,22 +1,28 @@
-import {test} from 'node:test';
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cpuDelay,cpuSpeed,paceCpuDiscards} from '../cpu-pace.js';
+import {paceCpuDiscards} from '../cpu-pace.js';
 
-test('speed choices are ordered and default to normal',()=>{
-  assert.ok(cpuDelay('fast')<cpuDelay('normal')&&cpuDelay('normal')<cpuDelay('slow'));
-  assert.equal(cpuSpeed('unknown'),'normal');
-  assert.equal(cpuSpeed('constructor'),'normal');
-});
-test('only CPU discards get a pause, with no stale discard after leaving',()=>{
-  const model={player_id:[1,0,3,2],lunban:1};
-  let cancel=false, queued=[], played=[];
-  const game=paceCpuDiscards({model,dapai:p=>played.push(p)},'slow',{
-    wait:(fn,ms)=>queued.push({fn,ms}),cancelled:()=>cancel
+test('speed changes apply to subsequent AI decisions, skipping host and friends after seat rotation',()=>{
+  let speed='normal';
+  const pauses=[],placed=[];
+  const game={model:{player_id:[3,0,1,2],lunban:0},dapai:p=>placed.push(p)};
+  paceCpuDiscards(game,()=>speed,{
+    isCpu:id=>id>0&&id!==1,
+    wait:(fn,ms)=>{pauses.push(ms);fn();}
   });
-  game.dapai('m1');assert.deepEqual(played,['m1']);assert.equal(queued.length,0);
-  model.lunban=0;game.dapai('p3_*');
-  assert.equal(queued[0].ms,cpuDelay('slow'));assert.deepEqual(played,['m1']);
-  queued[0].fn();assert.deepEqual(played,['m1','p3_*']);
-  game.dapai('s9');cancel=true;queued[1].fn();
-  assert.deepEqual(played,['m1','p3_*']);
+  game.dapai('m1');
+  speed='fast';
+  game.model.lunban=1;game.dapai('m2');
+  game.model.lunban=2;game.dapai('m3');
+  game.model.lunban=3;game.dapai('m4');
+  speed='slow';game.dapai('m5');
+  assert.deepEqual(pauses,[400,40,1100]);
+  assert.deepEqual(placed,['m1','m2','m3','m4','m5']);
+});
+
+test('leaving during a pending AI discard cancels it',()=>{
+  let stopped=false,callback;
+  const game={model:{player_id:[0,1,2,3],lunban:1},dapai:()=>assert.fail()};
+  paceCpuDiscards(game,'slow',{wait:fn=>{callback=fn;},cancelled:()=>stopped});
+  game.dapai('s3');stopped=true;callback();
 });
