@@ -1,4 +1,4 @@
-const labels=Object.freeze({miai:'Miai',pxr:'pxr',denno:'電脳麻将 AI',off:'なし'});
+const labels=Object.freeze({miai:'Miai',pxr:'pxr',denno:'電脳麻将 AI',efficiency:'電脳・受け入れ',pressure:'電脳・押し引き',off:'なし'});
 export const assistantIds=Object.freeze(Object.keys(labels));
 export const assistantId=id=>Object.hasOwn(labels,id)?id:'miai';
 export const assistantLabel=id=>labels[assistantId(id)];
@@ -23,4 +23,9 @@ export function dennoRecommendation(player,msg,legal){
   const selected=(discard.endsWith('*')&&legal.find(a=>a.kind==='reach'&&a.p===physical))||
     legal.find(a=>a.kind==='dahai'&&a.p===physical);
   return selected?{recommendationKey:selected.key}:null;
+}
+
+export const isDenno=id=>['denno','efficiency','pressure'].includes(id);
+export function dennoPlayer(id){
+  return id==='denno'?new DennoPlayer():new globalThis.ClassicPlayers[id]();
 }

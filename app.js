@@ -2,7 +2,7 @@ import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
 import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0';
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
-import {friendPerspective} from './replay-analysis.js?v=0.31.0';
+import {friendPerspective} from './replay-analysis.js?v=0.37.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks,renderTools} from './study-tools.js?v=0.36.1';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
@@ -20,17 +20,17 @@ import { clockLimit, isCall, timeoutChoice, remainingSeconds } from './decision-
 import { discardSwipe, discardOffset } from './discard-input.js?v=0.16.0';
 import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
-import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation } from './assistant-ai.js?v=0.20.0';
+import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.37.0';
 import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDrawResult, scoreChange } from './win-result.js?v=0.34.0';
-import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.12.1';
+import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.37.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
 import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.34.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
-import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.20.0';
+import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.37.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
-import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.17.7';
+import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.37.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.25.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
@@ -39,7 +39,7 @@ const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北';
 const safeP=p=>typeof p==='string'&&/^(?:[mps][0-9]|z[1-7])/.test(p);
-const trainingEngine=value=>['miai','denno','pxr'].includes(value)?value:'off';
+const trainingEngine=value=>['miai','denno','efficiency','pressure','pxr'].includes(value)?value:'off';
 const engineLabel=(engine,bot)=>engine==='miai'?'Miai '+miaiType(bot):assistantLabel(engine);
 const roomMode=(value,bot)=>trainingEngine(value)==='off'?'通常対局 · 終局後にMiai '+miaiType(bot)+'で検討':'練習対局 · '+engineLabel(value,bot);
 function recordedEngine(entry){
@@ -1305,8 +1305,10 @@ function renderReplayReport(entry,data,summary){
   const ready=data.maps?data.maps.size===miaiTypes.length:Boolean(data.map);
   $('compare-focus').hidden=!data.maps;
   $('compare-focus').textContent=data.maps?'集計・グラフの対象　Miai '+data.bot:'';
+  $('analysis-links').hidden=!!entry.publicOnly||!entry.finished;
+  $('quick-miai').disabled=!!(game||guestMatch||replayJob||!canReplay(entry));
   $('review-run').textContent=data.maps?'4タイプを比較':'このAIで解析';
-  $('review-run').hidden=data.recorded||ready||!canReplay(entry)||Boolean(replayJob);
+  $('review-run').hidden=(data.engine==='miai'&&!data.maps)||data.recorded||ready||!canReplay(entry)||Boolean(replayJob);
   $('review-run').disabled=Boolean(game||guestMatch);
   $('review-cancel').hidden=!replayJob;
   const checked=summary.checked;
@@ -1318,7 +1320,7 @@ function renderReplayReport(entry,data,summary){
       entry.friends&&!entry.finished&&entry===current&&data.engine==='off'?'対局終了後にAIの候補を表示します。':
       entry.friends&&!checked&&!canReplay(entry)?'この友人卓には再解析用の記録がないよ。更新後に最後まで対局すれば解析できるよ。':
       !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
-      !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
+      !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':data.engine==='miai'?'「Miaiで解析」で選んだタイプの候補を確認できます。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
       checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
       entry.friends&&data.recorded&&data.engine==='off'?'AIの記録がありません。検討するAIを選んで再解析できます。':'集計できる候補がないよ。別のAIで解析してみてね。');
 }
@@ -1333,7 +1335,7 @@ async function runReplay(){
   const controller=new AbortController(), job={controller,done:0,total:0};
   replayError='';replayJob=job;study();
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.31.0');
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.37.0');
     if(replayJob!==job)return;
     const outcome=await analyzeReplay(entry,engine,{bot,bots,signal:controller.signal,onProgress:({done,total,matched,phase})=>{
       if(replayJob!==job)return;
@@ -1920,12 +1922,43 @@ function downloadJSON(file,data){
   const a=create('a');a.href=url;a.download=file+'.json';document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-function openArchive(base,view=base){
+const services={
+  goku:{name:'極雀',url:'https://gokujan.com/',tip:'「カスタム」にJSONを貼り付け、RIGELなどのAIを選択します。'},
+  naga:{name:'NAGA',url:'https://naga.dmv.nico/naga_report/top/',tip:'「カスタム牌譜解析」にURLを貼り付けます。全局の場合は1局ずつ改行しています。'}
+};
+for(const id of Object.keys(services)){
+  $('quick-'+id).onclick=()=>openArchive(reviewBase,activeReview,id);
+}
+$('quick-miai').onclick=()=>{
+  if(!canReplay(activeReview)||game||guestMatch||replayJob)return;
+  const data=replayChoice(activeReview);
+  replayEngine=miaiOption(data.engine==='miai'?data.bot:activeReview.assistantBot);
+  replayError='';
+  study();
+  void runReplay();
+  $('review-progress').scrollIntoView({block:'nearest'});
+};
+function openArchive(base,view=base,service=''){
   if(!base)return;
   const record=base.finished&&(base.tenhou||makeRecord(base.paipu,base.format,base.rule));
   const dialog=$('archive-dialog'),select=$('archive-round'),note=$('archive-status'),manual=$('archive-manual');
   const reset=()=>{note.textContent='';manual.hidden=true;manual.value='';};
   reset();
+  const target=services[service],link=$('archive-site');
+  $('archive-title').textContent=target?target.name+'で解析':'牌譜保存';
+  $('archive-save').hidden=$('archive-local').hidden=!!target;
+  for(const id of Object.keys(services)){
+    const button=$('archive-'+id);
+    button.hidden=!!target&&service!==id;
+    button.nextElementSibling.hidden=!!target;
+    button.textContent=(target?'① ':'')+services[id].name+'用の'+(id==='goku'?'JSON':'URL')+'をコピー';
+  }
+  link.hidden=$('archive-tip').hidden=!target;
+  if(target){
+    link.href=target.url;
+    link.textContent='② '+target.name+'を開く ↗';
+    $('archive-tip').textContent=target.tip+' 料金やポイントは解析前に先方の画面でご確認ください。';
+  }
   $('archive-options').hidden=!record;
   $('archive-missing').hidden=!!record;
   $('archive-local').onclick=()=>{
@@ -1936,7 +1969,7 @@ function openArchive(base,view=base){
     select.replaceChildren(new Option('全局（'+record.log.length+'局）','all'));
     record.log.forEach(([[n,h]],i)=>select.add(new Option('東南西北'[Math.floor(n/4)]+(n%4+1)+'局 '+h+'本場',String(i))));
     const anon=$('archive-anon');
-    anon.checked=false;anon.onchange=select.onchange=reset;
+    anon.checked=!!target;anon.onchange=select.onchange=reset;
     const output=()=>({...record,name:anon.checked?['東家','南家','西家','北家']:record.name,
       log:select.value==='all'?record.log:[record.log[Number(select.value)]]});
     $('archive-save').onclick=()=>downloadJSON('tenhou-'+base.id+'-'+select.value,output());
@@ -2042,7 +2075,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.36.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.37.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2336,7 +2369,7 @@ async function startMatch(config,host=null,practice=null){
     if(worker&&((human&&assistant==='miai')||cpus[seat-1]==='miai'))return rpc({op:'feed',seat,events});
     return Promise.resolve(null);
   }};
-  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot,api,ui,assistant):i&&cpus[i-1]==='denno'?new DennoPlayer():new Seat(i,api,ui,i?cpus[i-1]:assistant));
+  gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot,api,ui,assistant):i&&isDenno(cpus[i-1])?dennoPlayer(cpus[i-1]):new Seat(i,api,ui,i?cpus[i-1]:assistant));
   const hostRender=()=>{if(!seeking&&!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){if(s!==session)return;if(!seeking)sound('shuffle');resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){

@@ -1,9 +1,9 @@
 import { recordDiscard, passedTiles } from './defense.js?v=0.26.0';
-import { assistantId, dennoRecommendation, pxrRecommendation } from './assistant-ai.js';
-import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.15.0';
+import { assistantId, dennoRecommendation, pxrRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.37.0';
+import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.37.0';
 import { matchFormat, matchRules, rulePreset } from './match-settings.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
-import { afterRiichi } from './play-options.js?v=0.13.1';
+import { afterRiichi } from './play-options.js?v=0.37.0';
 
 const winds='東南西北';
 const inputKeys=['qipai','zimo','dapai','fulou','gang','gangzimo','kaigang','hule','pingju'];
@@ -192,11 +192,11 @@ export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B',bots
     progress('loading');
     if(id==='miai'){model=miaiReplay();await model.init(eastOnly,types);}
     else if(id==='pxr'){model=openPxr();await model.init();}
-    else if(id==='denno')denno=new DennoPlayer();
+    else if(isDenno(id))denno=dennoPlayer(id);
     check();progress('analysis');
     for(const {msg,events,index,legal} of plan){
       check();let result;
-      if(id==='denno')result=dennoRecommendation(denno,msg,legal);
+      if(isDenno(id))result=dennoRecommendation(denno,msg,legal);
       if(id==='pxr'&&events.length)result=await pxrRecommendation(model,events,legal);
       if(id==='miai'&&events.length)result=await model.feed(events);
       check();
@@ -207,7 +207,7 @@ export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B',bots
       done++;progress('analysis');
       if(done===matched)break;
       // Let the UI paint and cancel a local Denno replay between decisions.
-      if(id==='denno')await breathe();
+      if(isDenno(id))await breathe();
     }
     if(id==='miai')return bots?results:results.get(bot);
     return out;

@@ -1,4 +1,4 @@
-import { dennoRecommendation } from './assistant-ai.js';
+import { dennoRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.37.0';
 import { cpuAction } from './cpu.js?v=0.7.0';
 const winds=['E','S','W','N','P','F','C'];
 export const ordered=(a,ids)=>ids.reduce((out,id,i)=>(out[id]=a[i],out),[]);
@@ -99,8 +99,8 @@ export class Seat extends Majiang.Player {
     super.action(msg,cb);
   }
   enqueue(msg,legal=[]) {
-    if(this.engine==='denno'){
-      this.queue=this.queue.then(()=>dennoRecommendation(this.denno??=new DennoPlayer(),msg,legal))
+    if(isDenno(this.engine)){
+      this.queue=this.queue.then(()=>dennoRecommendation(this.denno??=dennoPlayer(this.engine),msg,legal))
         .catch(e=>{this.ui.error(e,this.engine,this.seat);return null;});
       return this.queue;
     }
