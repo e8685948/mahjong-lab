@@ -1,4 +1,4 @@
-const cpuNames={miai:'Miai',strong:'CPU 強め',standard:'CPU 標準',defensive:'CPU 守備型',denno:'電脳麻将 AI',efficiency:'電脳・受け入れ',pressure:'電脳・押し引き',pxr:'pxr',friend:'友人（招待）'};
+const cpuNames={miai:'Miai',strong:'CPU 強め',standard:'CPU 標準',defensive:'CPU 守備型',denno:'電脳麻将 AI',efficiency:'電脳・受け入れ',pressure:'電脳・押し引き',epsilon:'Epsilon-Prism',pxr:'pxr',friend:'友人（招待）'};
 export const cpuTypes=Object.keys(cpuNames);
 export const cpuType=value=>cpuTypes.includes(value)?value:'miai';
 export const cpuLabel=value=>cpuNames[cpuType(value)];

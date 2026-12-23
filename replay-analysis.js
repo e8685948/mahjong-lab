@@ -1,9 +1,10 @@
+import {openPrism} from './epsilon-client.js?v=0.38.0';
 import { recordDiscard, passedTiles } from './defense.js?v=0.26.0';
-import { assistantId, dennoRecommendation, pxrRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.37.0';
-import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.37.0';
+import { assistantId, dennoRecommendation, pxrRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.38.0';
+import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.38.0';
 import { matchFormat, matchRules, rulePreset } from './match-settings.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
-import { afterRiichi } from './play-options.js?v=0.37.0';
+import { afterRiichi } from './play-options.js?v=0.38.0';
 
 const winds='東南西北';
 const inputKeys=['qipai','zimo','dapai','fulou','gang','gangzimo','kaigang','hule','pingju'];
@@ -191,12 +192,14 @@ export async function analyzeReplay(entry,engine,{signal,onProgress,bot='B',bots
   try{
     progress('loading');
     if(id==='miai'){model=miaiReplay();await model.init(eastOnly,types);}
+    else if(id==='epsilon'){model=openPrism();await model.init();}
     else if(id==='pxr'){model=openPxr();await model.init();}
     else if(isDenno(id))denno=dennoPlayer(id);
     check();progress('analysis');
     for(const {msg,events,index,legal} of plan){
       check();let result;
       if(isDenno(id))result=dennoRecommendation(denno,msg,legal);
+      if(id==='epsilon'&&events.length)result=await model.feed(0,events,legal);
       if(id==='pxr'&&events.length)result=await pxrRecommendation(model,events,legal);
       if(id==='miai'&&events.length)result=await model.feed(events);
       check();

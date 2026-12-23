@@ -4,7 +4,7 @@ const counters=['hands','wins','deals','riichi','calls','tsumo','winPoints','dea
 const zero=()=>Object.fromEntries(counters.map(k=>[k,0]));
 const seat=value=>Number.isInteger(value)&&value>=0&&value<4;
 const formats=['east','south'], rules=ruleIds;
-const cpus=['miai','strong','standard','defensive','denno','efficiency','pressure','pxr','friend'];
+const cpus=['miai','strong','standard','defensive','denno','efficiency','pressure','epsilon','pxr','friend'];
 const known=(list,allowed)=>[...new Set(Array.isArray(list)?list.filter(x=>allowed.includes(x)):[])];
 
 // Only compare ended hands. qijia and jushu locate a player ID in this hand's winds.

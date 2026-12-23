@@ -1,4 +1,4 @@
-const labels=Object.freeze({miai:'Miai',pxr:'pxr',denno:'電脳麻将 AI',efficiency:'電脳・受け入れ',pressure:'電脳・押し引き',off:'なし'});
+const labels=Object.freeze({miai:'Miai',epsilon:'Epsilon-Prism',pxr:'pxr',denno:'電脳麻将 AI',efficiency:'電脳・受け入れ',pressure:'電脳・押し引き',off:'なし'});
 export const assistantIds=Object.freeze(Object.keys(labels));
 export const assistantId=id=>Object.hasOwn(labels,id)?id:'miai';
 export const assistantLabel=id=>labels[assistantId(id)];

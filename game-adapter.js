@@ -1,4 +1,4 @@
-import { dennoRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.37.0';
+import { dennoRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.38.0';
 import { cpuAction } from './cpu.js?v=0.7.0';
 const winds=['E','S','W','N','P','F','C'];
 export const ordered=(a,ids)=>ids.reduce((out,id,i)=>(out[id]=a[i],out),[]);
@@ -127,7 +127,7 @@ export class Seat extends Majiang.Player {
     if(!found && advice.length)found=legal.find(x=>x.key===advice[0].key);
     if(Number.isInteger(result?.legalIndex))found=legal[result.legalIndex];
     if(!found) {
-      if(this.engine==='miai'||this.engine==='pxr')this.ui.fallback(this.engine);
+      if(this.engine==='miai'||this.engine==='pxr'||this.engine==='epsilon')this.ui.fallback(this.engine);
       found=cpuAction(this,legal,this.engine==='defensive'?'defensive':this.engine!=='standard');
     }
     reply(found.reply);

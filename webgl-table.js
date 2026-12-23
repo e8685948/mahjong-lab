@@ -5,11 +5,11 @@ import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
 const vertex=`
-attribute vec3 position; attribute vec2 uv;
+attribute float light; attribute vec3 position; attribute vec2 uv;
 uniform vec2 viewport; uniform float focal, distance, rise; uniform vec2 pitch;
-varying vec2 v;
+varying vec2 v; varying lowp float diffuse;
 void main(){
-  v=uv;
+  v=uv; diffuse=light;
   float depth=distance-position.y*pitch.y-position.z*pitch.x;
   float y=position.y*pitch.x-position.z*pitch.y+rise;
   float n=2.0,f=100.0;
@@ -22,7 +22,7 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-varying vec2 v;
+varying vec2 v; varying lowp float diffuse;
 uniform vec3 tint; uniform int kind; uniform sampler2D art; uniform float opacity;
 void main(){
   vec3 c=tint;
@@ -37,21 +37,37 @@ void main(){
   else if(kind==2){c=mix(c,vec3(.93,.69,.23),1.0-smoothstep(.19,.205,v.y));}
   else if(kind==3){
     vec2 d=v-.5;
-    c*=1.38-1.03*length(d);
+    c*=1.32-.86*length(d)+.13*(.6-v.y);
     // Repeating scalloped arcs woven into the felt.
     vec2 wave=v*13.;
     vec2 cell=vec2(fract(wave.x+.5*mod(floor(wave.y),2.))-.5,fract(wave.y)-.87);
     float arc=abs(fract(length(cell)*6.)-.5);
     c+=vec3(.014,.024,.028)*(1.-smoothstep(.03,.21,arc))*smoothstep(.22,.45,length(d));
     float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-    c+=.019*(grain-.5);
+    c+=.029*(grain-.5);
     float guide=min(min(v.x,1.-v.x),min(v.y,1.-v.y));
     c+=.032*(1.-smoothstep(.0006,.0018,abs(guide-.14)));
   }
+  // A narrow polished lip keeps the printed centre of the face unshaded.
+  if(kind==1||kind==6||kind==7||kind==8){
+    vec2 border=min(v,1.-v)*vec2(1.,1.333);
+    float rim=1.-smoothstep(.002,.052,min(border.x,border.y));
+    float key=1.-smoothstep(.01,.065,min(v.x,v.y));
+    c=mix(c,c*.73+vec3(.29,.28,.25)*key,rim);
+    if(kind==8)c+=vec3(.095,.071,.045)*(1.-v.y)*(.95-v.x);
+  }
+  if(kind==9){
+    float d=length(max(abs(v-.5)-vec2(.23,.26),0.));
+    gl_FragColor=vec4(tint,opacity*(1.-smoothstep(.01,.245,d)));return;
+  }
+  if(kind==10){
+    c*=.82+.25*sin(3.14159*v.y);
+    c+=vec3(.36,.29,.17)*(1.-smoothstep(.008,.034,abs(v.y-.77)));
+  }
   float alpha=opacity;
   if(kind==4) alpha*=1.0-smoothstep(.20,.51,length(v-.5));
-  if(kind==5) c*=1.08-.25*v.y;
-  gl_FragColor=vec4(c,alpha);
+  if(kind==5) c*=1.15-.31*v.y;
+  gl_FragColor=vec4(c*diffuse,alpha);
 }`;
 
 const UV=[[0,0],[1,0],[1,1],[0,1]];
@@ -109,14 +125,14 @@ function setup(){
   if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program));
   g.deleteShader(vs);g.deleteShader(fs);g.useProgram(program);
   const buffer=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,buffer);
-  for(const [name,n,offset] of [['position',3,0],['uv',2,12]]){
+  for(const [name,n,offset] of [['position',3,0],['uv',2,12],['light',1,20]]){
     const at=g.getAttribLocation(program,name);g.enableVertexAttribArray(at);
-    g.vertexAttribPointer(at,n,g.FLOAT,false,20,offset);
+    g.vertexAttribPointer(at,n,g.FLOAT,false,24,offset);
   }
   const u=Object.fromEntries(['viewport','focal','distance','rise','pitch','tint','kind','opacity','art'].map(n=>[n,g.getUniformLocation(program,n)]));
   g.uniform1i(u.art,0);g.enable(g.DEPTH_TEST);g.depthFunc(g.LEQUAL);
   g.enable(g.BLEND);g.blendFunc(g.SRC_ALPHA,g.ONE_MINUS_SRC_ALPHA);
-  const values=new Float32Array(30);
+  const values=new Float32Array(36);
   // WebGL 1 requires power-of-two sides for a complete mip pyramid.
   // The physical tile's aspect ratio is restored by the projected face.
   const raster=document.createElement('canvas');raster.width=raster.height=256;
@@ -155,11 +171,14 @@ function setup(){
     return tex;
   }
   function polygon(points,uv,color,kind=0,tex=blank,opacity=1){
-    const count=(points.length-2)*3, out=count===6?values:new Float32Array(count*5);
+    const count=(points.length-2)*3, out=count===6?values:new Float32Array(count*6);
     let n=0;
     for(let i=1;i<points.length-1;i++)for(const j of [0,i,i+1]){
-      out.set(points[j],n);out.set(uv[j],n+3);n+=5;
+      out.set(points[j],n);out.set(uv[j],n+3);out[n+5]=1;n+=6;
     }
+    submit(out,count,color,kind,tex,opacity);
+  }
+  function submit(out,count,color,kind,tex,opacity){
     g.bufferData(g.ARRAY_BUFFER,out,g.DYNAMIC_DRAW);g.bindTexture(g.TEXTURE_2D,tex);
     g.uniform3fv(u.tint,color);g.uniform1i(u.kind,kind);g.uniform1f(u.opacity,opacity);g.drawArrays(g.TRIANGLES,0,count);
   }
@@ -167,19 +186,33 @@ function setup(){
   function deck(x,y,z,w,h){
     return [[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]].map(([a,b])=>[a+x,b+y,z]);
   }
+  const rounded=Array.from({length:16},(_,i)=>{
+    const a=Math.floor(i/4),b=(a-1+i%4/3)*Math.PI/2;
+    return [a===0||a===1?1:-1,a===0||a===3?-1:1,Math.cos(b),Math.sin(b)];
+  });
+  const roundSides=new Float32Array(16*36),flatSides=new Float32Array(4*36);
   function cuboid(map,w,h,z0,z1,color,{art,pattern=0,opacity=1,shade=[.78,.91,.69,.88],bevel=0,drawBase=false}={}){
     const x=w/2,y=h/2,r=bevel;
-    const points=r?[
-      [-x+r,-y],[x-r,-y],[x,-y+r],[x,y-r],[x-r,y],[-x+r,y],[-x,y-r],[-x,-y+r],
-    ]:deck(0,0,0,w,h);
+    const points=r?rounded.map(([sx,sy,dx,dy])=>[sx*(x-r)+dx*r,sy*(y-r)+dy*r]):deck(0,0,0,w,h);
     const uv=r?points.map(([a,b])=>[a/w+.5,b/h+.5]):UV;
     const top=points.map(([a,b])=>map(a,b,z1)),base=points.map(([a,b])=>map(a,b,z0));
+    // Batch the perimeter into one draw. Lighting stays in world coordinates
+    // when a rack falls forward or a discard rotates for riichi.
+    const out=r?roundSides:flatSides;
+    let n=0;
     for(let i=0;i<points.length;i++){
       const j=(i+1)%points.length;
-      const s=r?(shade[i>>1]+shade[((i+(i%2))>>1)%4])/2:shade[i];
-      quad([top[i],top[j],base[j],base[i]],color.map(v=>v*s),0,blank,opacity);
+      const [x,y,z]=top[i],dx=top[j][0]-x,dy=top[j][1]-y,dz=top[j][2]-z;
+      const ax=x-base[i][0],ay=y-base[i][1],az=z-base[i][2];
+      const nx=dy*az-dz*ay,ny=dz*ax-dx*az,nz=dx*ay-dy*ax;
+      const sun=(-.46*nx-.34*ny+.82*nz)/Math.max(.00001,Math.hypot(nx,ny,nz));
+      const light=r?.81+.19*sun:shade[i];
+      for(const pt of [top[i],top[j],base[j],top[i],base[j],base[i]]){
+        out.set(pt,n);out[n+5]=light*(pt===base[j]||pt===base[i] ? .87:1.04);n+=6;
+      }
     }
-    if(drawBase)polygon(base,uv,color.map(v=>v*.88),0,blank,opacity);
+    submit(out,n/6,color,0,blank,opacity);
+    if(drawBase)polygon(base,uv,color.map(v=>v*.94),8,blank,opacity);
     polygon(top,uv,color,art?(pattern||1):pattern,art??blank,opacity);
   }
   function piece(p){
@@ -199,9 +232,7 @@ function setup(){
     }
     const a=TILE_THICKNESS*BACK_FRACTION;
     const fade=p.called ? .47 : 1, art=glyph(p.art);
-    const normal=p.angle;
-    const shade=[0,1,2,3].map(i=>.79+.16*Math.cos(normal+i*Math.PI/2-.85));
-    const options={opacity:fade,shade,bevel:.085};
+    const options={opacity:fade,bevel:.092,pattern:8};
     // Yellow backing is always one fifth of the thickness, like a real tile.
     if(backingFacesTop(p)){
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,TILE_THICKNESS-a,ivory,options);
@@ -223,11 +254,24 @@ function setup(){
     const portrait=document.documentElement.dataset.layout==='stacked';
     const hubHalf=portrait?PORTRAIT_HUB:HUB_HALF,rim=portrait?15:RIM_HALF;
     const now=performance.now(),world=worldTable(data,now,portrait),view=worldCamera(w,h,portrait);
+    const intro=board.id==='board'&&data.dealAt!=null?now-data.dealAt:Infinity;
+    if(intro<560){
+      view.focal*=1-.023*Math.pow(1-Math.max(0,intro)/560,3);
+      queue();
+    }
+    let slot=0;
     for(const p of world.pieces){
+      if(p.type==='rack'&&intro<560&&p.fallAt==null){
+        const t=Math.min(1,Math.max(0,(intro-(slot++%13)*14)/350));
+        const slide=(1-t)**3;
+        p.x*=1-.17*slide;p.y*=1-.17*slide;
+        p.base=.18*slide;
+        if(p.standing)p.tilt=Math.PI/2-.45*slide;
+      }
       if(advanceRack(p,now))queue();
       if(p.fallAt!=null&&now<p.fallAt+420){
         const t=Math.max(0,(now-p.fallAt)/420);
-        p.tilt=Math.PI/2*(1-t*t);
+        p.tilt=Math.PI/2*(t<.86?1-(t/.86)**2:.028*Math.sin((t-.86)/.14*Math.PI));
         queue();
       }
     }
@@ -243,7 +287,7 @@ function setup(){
     for(let n=0;n<4;n++){
       const yaw=n*Math.PI/2;
       const rail=(x,y,z)=>[...rotate(x,y-rim,yaw),z];
-      cuboid(rail,rim*2+1.2,1.34,-.42,.84,[.085,.16,.165],{shade:[.60,.82,.64,.92]});
+      cuboid(rail,rim*2+1.2,1.34,-.42,.84,[.085,.16,.165],{pattern:10,shade:[.60,.82,.64,.92]});
     }
     cuboid((x,y,z)=>[x,y,z],hubHalf*2,hubHalf*2,.01,HUB_TOP,[.055,.128,.153],
       {bevel:.27,pattern:5,shade:[.81,.92,.61,.77]});
@@ -259,7 +303,10 @@ function setup(){
         // p.angle already includes the seat rotation and any sideways call.
         const footprint=(w,h,z,dx=0,dy=0)=>deck(0,0,z,w*s,h*s)
           .map(([x,y,z])=>{const [a,b]=rotate(x,y,p.angle);return [p.x+a+dx,p.y+b+dy,z];});
-        quad(footprint(1.5,p.standing?1.02:1.83,(p.base??0)+.005,.13*s,.15*s),[.029,.074,.044],4,blank,.44);
+        const tilt=p.tilt??(p.standing?Math.PI/2:0);
+        const length=TILE_LENGTH*Math.cos(tilt)+TILE_THICKNESS*Math.sin(tilt);
+        const lift=1+.7*Math.sin(tilt)+(p.base??0);
+        quad(footprint(1.58,length+.58,.006,.13*s*lift,.16*s*lift),[.006,.029,.039],9,blank,p.called?.21:.51);
         if(p.latest&&!p.called)quad(footprint(1.8,2.15,.015),[1,.69,.11],4,blank,.96);
         if(p.glow&&!p.called)quad(footprint(1.16,p.standing?TILE_THICKNESS+.16:1.53,.017),[.95,.72,.24],0,blank,.88);
       }
