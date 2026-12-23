@@ -215,7 +215,7 @@ function animateScores(rows){
   requestAnimationFrame(step);
 }
 const roundCue=$('round-announcement');
-const ROUND_CUE_MS=1450, DECLARATION_MS=500;
+const ROUND_CUE_MS=2300, DECLARATION_MS=500;
 let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
@@ -1948,7 +1948,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.34.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.34.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
