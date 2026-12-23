@@ -16,7 +16,11 @@ const rowRiverStart=HUB_HALF+.90, rowRiverEnd=9.88;
 export const backingFacesTop=({art,standing})=>!art&&!standing;
 const angles=[0,-Math.PI/2,Math.PI,Math.PI/2];
 const turn=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
-export function worldTable(frame,now=performance.now()){
+export const PORTRAIT_HUB=3.56;
+export function worldTable(frame,now=performance.now(),portrait=false){
+  const hub=portrait?PORTRAIT_HUB:HUB_HALF;
+  const first=portrait?hub+.98:rowRiverStart;
+  const last=portrait?8.46:rowRiverEnd;
   const pieces=[],racks=[];
   frame.seats.forEach((seat,n)=>{
     const angle=angles[n];
@@ -26,7 +30,7 @@ export function worldTable(frame,now=performance.now()){
     };
     // Keep normal rivers full size. Fit all rows inside the same footprint on long turns.
     const rows=Math.ceil(seat.river.length/6);
-    const pitch=Math.min(1.40,(rowRiverEnd-rowRiverStart)/Math.max(1,rows-1));
+    const pitch=Math.min(1.40,(last-first)/Math.max(1,rows-1));
     const scale=pitch/1.40;
     for(let begin=0;begin<seat.river.length;begin+=6){
       const row=seat.river.slice(begin,begin+6);
@@ -34,25 +38,31 @@ export function worldTable(frame,now=performance.now()){
       // Four aligned banks wrap around the raised panel. Six tiles per
       // row with a stable leading edge; a riichi tile keeps its full width.
       let x=-3.34*scale;
-      const y=rowRiverStart+Math.floor(begin/6)*pitch;
+      const y=first+Math.floor(begin/6)*pitch;
       row.forEach((tile,i)=>{
         place(tile,x+widths[i]*scale/2,y+(tile.side?.12:0)*scale,{scale,turn:tile.side?Math.PI/2:0,type:'river'});
         x+=(widths[i]+GAP)*scale;
       });
     }
-    if(seat.riichi)place({},0,HUB_HALF-.35,{type:'stick',base:HUB_TOP});
+    if(seat.riichi)place({},0,hub-.35,{type:'stick',base:HUB_TOP});
     // The local player's interactive hand AND open groups share the HTML row;
     // the three other seats use the same single-row arrangement in world space.
     if(n===0)return;
-    const y=RACK_LINE, rack=seat.rack;
+    const rack=seat.rack;
     const widths=rack.map(tile=>(TILE_WIDTH+GAP)*(tile.gap?gapFraction(tile,now):1));
     const rackWidth=Math.max(0,widths.reduce((sum,w)=>sum+w,0)-GAP)+(seat.drawn?DRAW_GAP:0);
     const groupWidths=seat.melds.map(groupWidth);
     const meldWidth=groupWidths.reduce((sum,w)=>sum+w,0)+Math.max(0,groupWidths.length-1)*MELD_GAP;
-    const separation=meldWidth?RACK_MELD_GAP:0;
+    const separation=meldWidth?(portrait?.48:RACK_MELD_GAP):0;
     // Center the full line (hand plus calls), not each half separately.
     const rowWidth=rackWidth+separation+meldWidth;
-    const start=Math.max(-rowWidth/2,Math.min(RACK_SHIFT-rowWidth/2,ROW_HALF-rowWidth));
+    const shift=meldWidth?Math.min(.5,Math.max(0,9.55-rowWidth/2)):0;
+    const start=portrait?-rowWidth/2-shift
+      :Math.max(-rowWidth/2,Math.min(RACK_SHIFT-rowWidth/2,ROW_HALF-rowWidth));
+    // Keep each rack straight, including when the nearest end has calls.
+    const near=n===1?-start:n===3?start+rowWidth:0;
+    const inset=Math.max(0,near-6.75)*.16+(n===3&&meldWidth?.27:0);
+    const y=portrait?(n===2?9.65:9.98-inset):RACK_LINE;
     const rackCenter=start+rackWidth/2;
     let x=start;
     rack.forEach((tile,i)=>{
@@ -79,10 +89,11 @@ export function worldTable(frame,now=performance.now()){
   // Indicators lie on the panel and must not get the bonus-tile glow.
   const indicators=(frame.indicators??[]).slice(0,5);
   if(indicators.length){
-    for(let i=0;i<5;i++){
+    const count=portrait?indicators.length:5;
+    for(let i=0;i<count;i++){
       const art=indicators[i];
-      pieces.push({type:art?'indicator':'covered',art,angle:0,x:(i-2)*.96,
-        y:1.05,scale:.91,base:HUB_TOP});
+      pieces.push({type:art?'indicator':'covered',art,angle:0,x:(i-(count-1)/2)*(portrait?.82:.96),
+        y:portrait?.64:1.05,scale:portrait?.78:.91,base:HUB_TOP});
     }
   }
   return {pieces,racks};
@@ -99,7 +110,12 @@ const framingPoints=[-1,1].flatMap(sx=>[-1,1].flatMap(sy=>[
   [sx*across,sy*radial,0],
   [sx*radial,sy*across,0],
 ]));
-export function worldCamera(width,height){
+export function worldCamera(width,height,portrait=false){
+  if(portrait){
+    // A longer lens keeps the side rows in view and the near river legible.
+    const sin=.48,distance=37;
+    return {sin,cos:Math.sqrt(1-sin*sin),distance,focal:width*.042*distance,rise:.47};
+  }
   const wide=Math.min(1,Math.max(0,(width/height-1)/.7));
   const sin=viewPitch+.11*wide,cos=Math.sqrt(1-sin*sin);
   const focal=height/(2*Math.tan(44*Math.PI/360));

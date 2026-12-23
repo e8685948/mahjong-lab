@@ -11,7 +11,7 @@ import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
 import { sound, enableSound, stopSounds } from './table-sound.js?v=0.28.0';
 import {comparisonAt,cachedTypes,splitIndices} from './miai-compare.js?v=0.22.0';
 import { miaiTypes, miaiType, engineOf, botOf, miaiOption, sessionBots, analysisKey } from './miai-types.js?v=0.21.0';
-import { spatialFrames } from './spatial-table.js?v=0.19.1';
+import { spatialFrames } from './spatial-table.js?v=0.35.0';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -801,7 +801,7 @@ function board(el,s,opts=[],display={}){
     const melds=p.melds??[], rail=create('div','seat-rack-line');
     if(n!==0)rail.append(create('div','opponent-rack'));
     if(melds.length){
-      const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);
+      const corner=create('div','corner-melds');corner.dataset.count=String(melds.length);rail.style.setProperty('--calls',melds.length);
       corner.setAttribute('aria-label',p.wind+'家の副露');addMelds(corner,melds,doras);rail.append(corner);
     }
     seat.append(rail);
@@ -1699,7 +1699,7 @@ let tilt=prefs.tilt===true;
 const tiltButtons=[$('tilt-toggle'),$('review-tilt')];
 const layoutButtons=[$('layout-toggle'),$('review-layout')];
 function updateTilt(){
-  if(tilt)void import('./webgl-table.js?v=0.34.0').catch(()=>{});
+  if(tilt)void import('./webgl-table.js?v=0.35.0').catch(()=>{});
   document.documentElement.dataset.tilt=tilt?'on':'off';
   for(const button of tiltButtons){
     button.setAttribute('aria-pressed',String(tilt));
@@ -1948,7 +1948,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.34.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.35.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

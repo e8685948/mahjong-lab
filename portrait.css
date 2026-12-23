@@ -1,0 +1,38 @@
+/* The live table and the replay share one portrait footprint. */
+[data-layout=stacked] .board{width:min(100%,94.8vw);padding-inline:clamp(5px,1.25vw,9px)}
+[data-layout=stacked] .board .own{display:flex;flex-direction:column;min-width:0;padding:0;margin-top:0}
+[data-layout=stacked] .board .own .hand{order:-2;gap:min(.47vw,3px);--tsumo-gap:min(2.1vw,15px);padding-inline:0;margin:0;min-height:0}
+[data-layout=stacked] .board .own .hand:not(.hand-with-charts){padding-top:10px}
+[data-layout=stacked] .board .own .hand:is(.hand-with-charts){margin-top:5px}
+[data-layout=stacked] .board .own .hand > :is(.tile,.hand-chart-slot){width:6.43%;min-width:0;flex:0 1 auto}
+[data-layout=stacked] .board .own .hand > .tile,[data-layout=stacked] .board .own .hand-chart-slot>.tile{aspect-ratio: .72;height:auto}
+[data-layout=stacked] #board .own .auto-controls{order:2;margin-top:8px}
+[data-layout=stacked] #board .own .decision-clock{top:auto;bottom:10px}
+[data-layout=stacked] #board .own #hand-actions{order:1}
+[data-layout=stacked] .board .own .graph-legend{order:-1}
+[data-layout=stacked][data-tilt=on] .board .stage{margin-inline:1.6%}
+[data-layout=stacked] .board .stage .table{aspect-ratio:1/1.035}
+[data-layout=stacked][data-tilt=on] .board .stage .table{aspect-ratio:1/1.01}
+[data-layout=stacked] .board:not([data-webgl=on]) .table .center.center-hub{width:28.3cqw;height:28.3cqw}
+[data-layout=stacked] .board:not([data-webgl=on]) .table .hub-bearing .seathead{height:5.25cqw;font-size:2.26cqw;gap:.35cqw;padding:0 .4cqw}
+[data-layout=stacked] .board:not([data-webgl=on]) .center-hub-info{gap:.1cqw;line-height:1;width:59%}
+[data-layout=stacked] .board:not([data-webgl=on]) .center-hub-info .center-counters{font-size:1.94cqw}
+[data-layout=stacked] .board:not([data-webgl=on]) .table .river{
+  --river-gap:.21cqw;--river-tile-height:min(5.92cqw,calc(19.8cqw / var(--river-rows) - var(--river-gap)));
+  --river-tile-width:calc(var(--river-tile-height) * .72);
+  --landscape-riichi-width:var(--river-tile-height);
+  top:calc(50% + 15.55cqw);grid-template-columns:var(--landscape-river-columns,repeat(6,var(--river-tile-width)));
+}
+[data-layout=stacked] .board:not([data-webgl=on]) .table .river-cell .reach{transform:translate(-50%,-50%) rotate(90deg)}
+[data-layout=stacked] .board .opponent-rack{--rack-slot-width:3.39cqw;--rack-interstice:.17cqw}
+[data-layout=stacked] .board .opponent-rack .rack-concealed{gap:var(--rack-interstice)}
+[data-layout=stacked] .board .opponent-rack .tile{width:var(--rack-slot-width);aspect-ratio:.71}
+[data-layout=stacked][data-tilt=off] .table .opponent-rack{top:calc(50% + 47.1cqw);left:calc(50% - var(--calls,0)*6cqw)}
+[data-layout=stacked][data-tilt=off] .table .corner-melds{
+  right:4%;bottom:calc(50% - 49.4cqw);display:flex;gap:.8cqw;--meld-w:3.15cqw;
+}
+[data-layout=stacked][data-tilt=off] .table .corner-melds .rack-meld{gap:.15cqw}
+/* Keep the hit area taller than the visible face when a discard is available. */
+[data-layout=stacked] #board .board .own .hand .tile.discard-gesture{min-height:0;overflow:visible}
+[data-layout=stacked] #board .own .hand .discard-gesture::after{content:"";position:absolute;inset:-6px 0}
+[data-layout=stacked] .board[data-webgl=on] .center-hub .center-wall{top:74%}

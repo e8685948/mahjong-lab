@@ -1,6 +1,6 @@
 import {advanceRack} from './discard-motion.js?v=0.31.2';
 import {tileSource,tilesReady} from './tile-art.js?v=0.29.0';
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, HUB_TOP } from './spatial-table.js?v=0.19.1';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, PORTRAIT_HUB, HUB_TOP } from './spatial-table.js?v=0.35.0';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.
@@ -61,7 +61,7 @@ const rotate=(x,y,a)=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a)];
 let scene,scheduled=false,denied=false;
 const resizeWatch=typeof ResizeObserver==='function'?new ResizeObserver(queue):null;
 
-function positionLabels(board,stage,view,world,w,h){
+function positionLabels(board,stage,view,world,w,h,hubHalf){
   const table=stage.querySelector('.table'),hub=table?.querySelector('.center-hub');
   const rotated=document.documentElement.dataset.rotated==='true',rect=stage.getBoundingClientRect();
   if(hub){
@@ -72,9 +72,9 @@ function positionLabels(board,stage,view,world,w,h){
     const x=(rotated?canvas.top-box.top:canvas.left-box.left)-table.clientLeft;
     const y=(rotated?box.right-canvas.right:canvas.top-box.top)-table.clientTop;
     // Fit both vertical nameplates inside the narrower, far end of their span.
-    const edge=document.documentElement.dataset.layout==='wide'?-HUB_HALF*.6:0;
-    const a=worldProject(-HUB_HALF,edge,HUB_TOP,view,w,h),b=worldProject(HUB_HALF,edge,HUB_TOP,view,w,h);
-    const c=worldProject(0,-HUB_HALF,HUB_TOP,view,w,h),d=worldProject(0,HUB_HALF,HUB_TOP,view,w,h);
+    const edge=document.documentElement.dataset.layout==='wide'?-hubHalf*.6:0;
+    const a=worldProject(-hubHalf,edge,HUB_TOP,view,w,h),b=worldProject(hubHalf,edge,HUB_TOP,view,w,h);
+    const c=worldProject(0,-hubHalf,HUB_TOP,view,w,h),d=worldProject(0,hubHalf,HUB_TOP,view,w,h);
     table.style.setProperty('--hub-x',(x+w*sx/2)+'px');
     table.style.setProperty('--hub-y',(y+(c.y+d.y)*sy/2)+'px');
     table.style.setProperty('--hub-width',((b.x-a.x)*sx)+'px');
@@ -220,7 +220,9 @@ function setup(){
   }
   function frame(board,stage,data){
     const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
-    const now=performance.now(),world=worldTable(data,now),view=worldCamera(w,h);
+    const portrait=document.documentElement.dataset.layout==='stacked';
+    const hubHalf=portrait?PORTRAIT_HUB:HUB_HALF,rim=portrait?15:RIM_HALF;
+    const now=performance.now(),world=worldTable(data,now,portrait),view=worldCamera(w,h,portrait);
     for(const p of world.pieces){
       if(advanceRack(p,now))queue();
       if(p.fallAt!=null&&now<p.fallAt+420){
@@ -231,22 +233,21 @@ function setup(){
     }
     if(data.seats.some(s=>s.rack.some(t=>t.gap&&Number.isFinite(t.slidesAt)&&now>=t.slidesAt&&now<t.expiresAt)))queue();
     // Native phone resolution, with a cap on color/depth/MSAA memory.
-    const wide=document.documentElement.dataset.layout==='wide';
-    const dpr=Math.min(devicePixelRatio||1,wide?3:2,Math.sqrt(2700000/(w*h)),maxSide/w,maxSide/h);
+    const dpr=Math.min(devicePixelRatio||1,3,Math.sqrt(2700000/(w*h)),maxSide/w,maxSide/h);
     const wp=Math.max(1,Math.round(w*dpr)),hp=Math.max(1,Math.round(h*dpr));
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);
     g.uniform1f(u.focal,view.focal);g.uniform1f(u.distance,view.distance);g.uniform1f(u.rise,view.rise);g.uniform2f(u.pitch,view.cos,view.sin);
     g.clearColor(.033,.073,.123,1);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
-    quad(deck(0,0,-.045,RIM_HALF*2,RIM_HALF*2),[.064,.318,.385],3);
+    quad(deck(0,0,-.045,rim*2,rim*2),[.064,.318,.385],3);
     for(let n=0;n<4;n++){
       const yaw=n*Math.PI/2;
-      const rail=(x,y,z)=>[...rotate(x,y-RIM_HALF,yaw),z];
-      cuboid(rail,RIM_HALF*2+1.2,1.34,-.42,.84,[.085,.16,.165],{shade:[.60,.82,.64,.92]});
+      const rail=(x,y,z)=>[...rotate(x,y-rim,yaw),z];
+      cuboid(rail,rim*2+1.2,1.34,-.42,.84,[.085,.16,.165],{shade:[.60,.82,.64,.92]});
     }
-    cuboid((x,y,z)=>[x,y,z],HUB_HALF*2,HUB_HALF*2,.01,HUB_TOP,[.055,.128,.153],
+    cuboid((x,y,z)=>[x,y,z],hubHalf*2,hubHalf*2,.01,HUB_TOP,[.055,.128,.153],
       {bevel:.27,pattern:5,shade:[.81,.92,.61,.77]});
-    quad(deck(0,1.05,HUB_TOP+.001,5.06,1.51),[.076,.10,.087]);
+    quad(deck(0,portrait?.64:1.05,HUB_TOP+.001,portrait?4.24:5.06,portrait?1.19:1.51),[.076,.10,.087]);
     g.depthMask(false);
     for(const p of world.pieces){
       if(p.type==='river'&&p.family&&p.family===board.dataset.selectedFamily){
@@ -268,7 +269,7 @@ function setup(){
     g.depthMask(false);
     for(const p of world.pieces.filter(p=>p.called))piece(p);
     g.depthMask(true);
-    positionLabels(board,stage,view,world,w,h);
+    positionLabels(board,stage,view,world,w,h,hubHalf);
   }
   canvas.addEventListener('webglcontextlost',fail);
   return {canvas,frame,board:null,stage:null};
