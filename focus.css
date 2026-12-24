@@ -42,3 +42,7 @@
 [data-layout=stacked] #live #turn-text{color:#f2dfae;font-weight:650}
 [data-layout=stacked] #auto-controls button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #f6d38d}
 @media(max-width:365px){.practice-title img{width:23px}.setup-fold summary{padding:10px 7px;gap:3px;font-size:13px}.setup-fold summary small{max-width:42%;font-size:12px}}
+.discard-explanation .reason-heading{margin-top:12px;color:#ffda98;font-size:15px}
+.discard-explanation .discard-count,.discard-explanation .discard-reasons{font-size:15px;line-height:1.6}
+.discard-reasons li::marker,.yaku-plan li::marker{color:#93e6ca}
+.discard-efficiency .efficiency-head{margin:0;padding:8px 0;font-size:15px;line-height:1.4}

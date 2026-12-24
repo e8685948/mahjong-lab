@@ -51,11 +51,12 @@ export function compareEvidence(s,best,other,{deep=false}={}){
   if(!best||!other||identity(best)===identity(other))return [];
   const groups={efficiency:[],value:[],defense:[],shape:[]},lines=groups.efficiency,label=name(best),alt=name(other);
   const a=best.shanten,b=other.shanten;
-  lines.push(label+'：'+shantenLabel(a)+'・'+(a===0?'待ち':'受入れ')+best.total+'枚（'+best.tiles.length+'種）／ '+alt+'：'+shantenLabel(b)+'・'+(b===0?'待ち':'受入れ')+other.total+'枚（'+other.tiles.length+'種）');
+  const stats=x=>name(x)+'：'+shantenLabel(x.shanten)+'・'+(x.shanten?'受入れ':'待ち')+acceptanceCount(x);
+  lines.push(stats(best)+' ／ '+stats(other));
   if(a!==b)lines.push(label+'は'+alt+'より向聴数が'+Math.abs(a-b)+(a<b?'少ない。':'多い。速度以外の要素も考慮する必要がある。'));
   else if(best.total!==other.total)lines.push(label+'の'+(a===0?'待ち':'受入れ')+'は'+Math.abs(best.total-other.total)+'枚'+(best.total>other.total?'多い。':'少ない。'));
   else lines.push('向聴数と未見枚数は同じ。役・待ちの質・安全度を比較する。');
-  lines.push(...tileDifference(best,other));
+
   if(a===0&&b===0&&best.furiten!==other.furiten)
     groups.defense.push((best.furiten?label:alt)+'はフリテンのためロンできない。');
   const map=doraIndicators(s.dora),da=doraForTile(best.p,map)?.count??0,db=doraForTile(other.p,map)?.count??0;
@@ -104,16 +105,6 @@ export function recordedComparison(s,best,key){
   return row?{row,source:'実際の選択'}:null;
 }
 
-export function tileDifference(a,b){
-  if(a.shanten!==b.shanten)return [];
-  const uniqueTo=(x,y)=>x.tiles.filter(t=>t.count>0&&!y.tiles.some(u=>kind(u.p)===kind(t.p)&&u.count>0));
-  const result=[];
-  for(const [x,y] of [[a,b],[b,a]]){
-    const extra=uniqueTo(x,y);
-    if(!extra.length)continue;
-    const n=extra.reduce((sum,t)=>sum+t.count,0);
-    const examples=extra.slice(0,5).map(t=>tileName(t.p)+'×'+t.count).join('・');
-    result.push(name(x)+'だけに残る'+(x.shanten?'受け入れ':'待ち')+'は'+examples+(extra.length>5?'ほか':'')+'（計'+n+'枚）。');
-  }
-  return result;
+export function acceptanceCount(row){
+  return row.tiles.length+'種'+row.total+'枚';
 }

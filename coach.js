@@ -1,5 +1,5 @@
 import {outcomeLines} from './advice-outcomes.js?v=0.43.0';
-import {compareDiscards,situationContext} from './advice-comparison.js?v=0.46.0';
+import {compareDiscards,situationContext} from './advice-comparison.js?v=0.47.0';
 import {tileName} from './game-adapter.js?v=0.38.0';
 import {defenseChoices,replayDiscards} from './defense.js?v=0.26.0';
 import {analyzeDiscards,shantenLabel} from './tile-analysis.js?v=0.25.0';
@@ -94,10 +94,10 @@ function explain(topic,ctx){
   if(topic===2)return stats(row)+'\n'+(row.shanten?'狙える役（推測）':'待ちの役候補')+'　'+(g.names.join('・')||'未確定')+'\n'+g.plans.slice(0,2).map(x=>x.why).join('\n')+'\n'+scoreRange(row,s,entry);
   const played=rows.find(r=>r.key===f.key);
   const alt=played&&norm(played.key)!==norm(row.key)?played:rows.filter(r=>r.p!==row.p).sort((x,y)=>x.shanten-y.shanten||y.total-x.total)[0];
-  return prefix+'\n'+stats(row)+(alt?'\n'+stats(alt):'')+
-    (alt?'\n'+compareDiscards(s,row,alt,{deep:true}).slice(1).join('\n'):'')+
-    '\n'+situationContext(s)+
-    (g.names.length?'\n役の候補は'+g.names.join('・')+'。':'')+'\n手牌から推定した比較です。';
+  const facts=[stats(row),alt&&stats(alt),...(alt?compareDiscards(s,row,alt,{deep:true}).slice(1):[]),
+    situationContext(s),g.names.length?'役の候補は'+g.names.join('・')+'。':''];
+  return prefix+'\n打牌理由（推測）\n'+facts.filter(Boolean).map(x=>'・'+x).join('\n');
+
 }
 export function localQuestion(query,ctx){
   const q=query.normalize('NFKC').trim(),f=ctx.entry.moments[ctx.ptr];

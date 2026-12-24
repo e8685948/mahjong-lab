@@ -1,9 +1,9 @@
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.46.0';
+import {showCoach,voteGroups} from './coach.js?v=0.47.0';
 import {outcomeLines,pressureNote} from './advice-outcomes.js?v=0.43.0';
-import {comparisonCandidate,compareEvidence,situationContext,recordedComparison} from './advice-comparison.js?v=0.46.0';
+import {comparisonCandidate,compareEvidence,situationContext,recordedComparison,acceptanceCount} from './advice-comparison.js?v=0.47.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
@@ -1061,11 +1061,13 @@ function guideText(guide){
 function paintGuide(detail,row,guide){
   const section=create('div','yaku-plan');
   section.append(create('b','',row.shanten?'狙える役（推測）':'待ち牌ごとの役'));
+  const plans=create('ul','advice-details');
   for(const plan of guide.plans){
-    const line=create('p','');
+    const line=create('li','');
     line.append(create('strong','',plan.name),document.createTextNode(plan.why));
-    section.append(line);
+    plans.append(line);
   }
+  if(plans.childElementCount)section.append(plans);
   if(guide.broken)section.append(create('p','yaku-warning',guide.broken));
   if(row.shanten&&!guide.plans.length)section.append(create('p','','手役はまだ絞れません。受け入れと他家の動きも確認しましょう。'));
   for(const w of guide.waits){
@@ -1165,12 +1167,10 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
     const bestProb=probFor(best);
     const label=a=>a.label.replace(/^打 +/,'打');
     detail.append(create('b','advice-recommendation','おすすめ：'+label(best)+'（'+name+(bestProb?' '+bestProb:'')+'）'));
-    if(defense)paintDefense(detail,snapshot,defense,row,rows,name);
-    if(row)paintGuide(detail,row,guideFor(row));
+    const reasons=create('ul','advice-details discard-reasons');
+    if(row)detail.append(create('p','discard-count',shantenLabel(row.shanten)+' · '+(row.shanten?'受け入れ':'待ち')+' '+acceptanceCount(row)));
+    for(const fact of intent)reasons.append(create('li','',fact));
     const lines=create('ul','advice-details');
-    if(row)lines.append(create('li','',shantenLabel(row.shanten)+'、'+(row.shanten===0?'待ち':'受入れ')+' '+row.total+'枚'+
-      (row.tiles.length?'（'+row.tiles.length+'種）':'')));
-    if(intent.length)lines.append(create('li','','狙い（推測）：'+intent.join(' ／ ')));
     if(next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
     if(row){
       const nextRow=rows.find(x=>x.key===next?.key);
@@ -1185,8 +1185,8 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
         const speed=groups.find(g=>g.kind==='efficiency').facts;
         const caution=groups.find(g=>g.kind==='defense')?.facts[0];
         const value=groups.find(g=>g.kind==='value')?.facts[0];
-        const headline=caution||value||speed[2]||speed[1];
-        focus.append(create('p','',headline));
+        const headline=caution||value||speed[1];
+        reasons.prepend(create('li','',headline));
         const more=create('details','decision-more');
         more.append(create('summary','','受け入れ・打点・安全度を比較'));
         for(const group of groups){
@@ -1196,7 +1196,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
         }
         more.append(create('p','micro','枚数は手牌と公開情報から数えた未見牌。山に残る枚数やAIの内部評価とは異なります。'));
         focus.append(more);
-        detail.querySelector('.advice-recommendation').after(focus);
+        detail.append(focus);
       }
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
@@ -1231,6 +1231,13 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
 
     }
 
+    const anchor=detail.querySelector('.decision-focus, .attack-projection, .score-scenarios');
+    if(reasons.childElementCount){
+      detail.insertBefore(create('b','reason-heading','打牌理由（推測）'),anchor);
+      detail.insertBefore(reasons,anchor);
+    }
+    if(defense)paintDefense(detail,snapshot,defense,row,rows,name);
+    if(row)paintGuide(detail,row,guideFor(row));
     if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.attack-projection, .score-scenarios'));
 
     el.append(detail);
@@ -1249,25 +1256,10 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
   }
   if(breakdown.length){
     const efficiency=create('section','discard-efficiency');
-    efficiency.append(create('h3','','打牌ごとの受け入れ'),
-      create('p','micro','手牌・河・副露・ドラ表示牌を除いた枚数。役は打牌後の形から見た候補です。'));
+    efficiency.append(create('h3','','打牌ごとの受け入れ'));
     for(const x of breakdown){
-      const row=create('div','efficiency-row');
-      const header=create('div','efficiency-head');
-      header.append(create('b','',x.label),create('span','',shantenLabel(x.shanten)+' · '+x.tiles.length+'種 '+x.total+'枚'+(x.furiten?' · フリテン':'')));
-      const tiles=create('div','efficiency-tiles');tiles.setAttribute('aria-label',x.shanten===0?'待ち牌と枚数':'有効牌と枚数');
-      for(const t of x.tiles){
-        const chip=create('span','efficiency-tile');chip.append(tile(t.p),create('span','',t.count+'枚'));tiles.append(chip);
-      }
-      if(!x.tiles.length)tiles.append(create('span','micro','残っている有効牌なし'));
-      row.append(header,tiles);
-      const guide=guideFor(x);
-      if(x.shanten)row.append(create('p','yaku-line','狙い（推測）　'+guideText(guide)));
-      else if(x!==summary?.row){
-        const extra=create('details','yaku-extra');
-        extra.append(create('summary','','待ちの役　'+guideText(guide)));
-        paintGuide(extra,x,guide);row.append(extra);
-      }
+      const row=create('div','efficiency-row efficiency-head');
+      row.append(create('b','',x.label),create('span','',acceptanceCount(x)));
       efficiency.append(row);
     }
     el.append(efficiency);
@@ -2418,7 +2410,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.46.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.47.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

@@ -36,15 +36,13 @@ test('score context describes rank and distances, without claiming a strategy',(
  assert.match(situationContext({...s,seats:s.seats.map(x=>({...x,score:24000}))}),/1位相当（同点あり）/);
  assert.equal(situationContext({seats:[]}), '');
 });
-import {recordedComparison,tileDifference} from '../advice-comparison.js';
+import {recordedComparison,acceptanceCount} from '../advice-comparison.js';
 test('review compares a recorded move outside AI choices and skips same discard or non-discards',()=>{
  assert.equal(recordedComparison(s,rows[0],'dm0').row.p,'m0');
  for(const key of ['dz1','dz1_','win','ds9'])assert.equal(recordedComparison(s,rows[0],key),null);
 });
-test('exclusive improvements compare like shanten, normalize red and never double count shared tiles',()=>{
- const a={shanten:1,p:'m1',tiles:[{p:'m5',count:2},{p:'z1',count:3}]};
- const b={shanten:1,p:'m2',tiles:[{p:'m0',count:2},{p:'p2',count:1}]};
- const lines=tileDifference(a,b);
- assert.equal(lines.length,2);assert.match(lines[0],/計3枚/);assert.match(lines[1],/計1枚/);
- assert.deepEqual(tileDifference(a,{...b,shanten:0}),[]);
+test('acceptance is summarized without per-tile details',()=>{
+ assert.equal(acceptanceCount({tiles:[],total:0}),'0種0枚');
+ assert.equal(acceptanceCount({tiles:[{p:'m1',count:2},{p:'s3',count:4}],total:6}),'2種6枚');
+ assert.doesNotMatch(compareDiscards(s,rows[0],rows[1]).join(' '),/×|だけに残る/);
 });
