@@ -25,3 +25,10 @@
 #study-page .comparison{grid-template-columns:minmax(0,1fr)}
 #review-board .own .hand .tile.review-played{outline:2px solid #ed565d;outline-offset:-1px;z-index:2}
 #review-board .review-played-note{margin:3px 0 0;text-align:center;font-size:11px;line-height:1.3;color:#ffb2a7;font-weight:650}
+
+/* Align score summary immediately above the replay board. */
+#study-page .review-numbers{background:#112a31;border:1px solid #345359;border-radius:12px;padding:7px 5px;margin:0 0 5px}
+#review-board .graph-legend-placeholder{visibility:hidden}
+
+/* Two compact navigation counters can grow to three digits without clipping. */
+#study-page #review-jumps .review-quick-nav :is(#review-next-bad,#review-next-different){font-size:clamp(10px,2.9vw,12px);white-space:normal;overflow-wrap:anywhere}

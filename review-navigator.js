@@ -24,7 +24,8 @@ export function reviewNavigation(moments,grades,ptr,stars=[],filter='all'){
   // Next-different stops at the last item; next-bad cycles through every mistake.
   const forward=Object.fromEntries(Object.entries(groups).map(([key,list])=>[key,list.find(i=>i>ptr)]));
   forward.bad=forward.bad??groups.bad[0];
-  return {rounds,current,groups,hits,forward,
+  const progress=Object.fromEntries(Object.entries(groups).map(([key,list])=>[key,{current:list.filter(i=>i<=ptr).length,total:list.length}]));
+  return {rounds,current,groups,hits,forward,progress,
     visible:(current?.indices||[]).filter(i=>included.has(i)||i===ptr),
     previous:[...hits].reverse().find(i=>i<ptr)??hits.at(-1),
     next:hits.find(i=>i>ptr)??hits[0]

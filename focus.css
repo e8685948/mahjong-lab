@@ -24,7 +24,6 @@
 #study-page .review-report,#study-page #review-jumps,.discard-explanation{background:#112a31;border:1px solid #345359;border-radius:15px}
 .analysis-fold[open]{padding:0 10px 10px}
 .analysis-fold[open] .review-model-bar{margin-top:10px}
-.review-numbers{order:-1}
 .review-metric{background:transparent;border:0;border-radius:0;justify-items:center}
 .review-metric+.review-metric{border-left:1px solid #395457}
 #review-jumps #jump-board{flex:none;font-size:14px;padding:4px 12px}

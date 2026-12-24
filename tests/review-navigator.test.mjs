@@ -70,3 +70,13 @@ test('next-bad cycles across rounds, independently of filter, without including 
   assert.equal(reviewNavigation(moments,grades,5).forward.bad,2);
   assert.equal(reviewNavigation(moments,new Map(),5).forward.bad,undefined);
 });
+
+test('shortcut counters are chronological and independent of filter and missing grades',()=>{
+  const graded=new Map(grades);graded.set(5,{match:false,bad:true});
+  for(const [ptr,expected] of [[0,[0,0]],[1,[1,0]],[2,[2,1]],[4,[2,1]],[5,[3,2]]]){
+    const n=reviewNavigation(moments,graded,ptr,[],'bad');
+    assert.deepEqual(n.progress.different,{current:expected[0],total:3});
+    assert.deepEqual(n.progress.bad,{current:expected[1],total:2});
+  }
+  assert.deepEqual(reviewNavigation(moments,new Map(),0).progress.bad,{current:0,total:0});
+});

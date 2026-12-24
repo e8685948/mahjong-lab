@@ -3,7 +3,7 @@ import {simulationPanel} from './simulation-panel.js?v=0.53.0';
 import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
-import {REVIEW_FILTERS,reviewNavigation,reviewStatus,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.2';
+import {REVIEW_FILTERS,reviewNavigation,reviewStatus,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.3';
 import {showCoach,voteGroups} from './coach.js?v=0.50.0';
 import {situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
@@ -14,7 +14,7 @@ import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.38.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
-import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks,renderTools} from './study-tools.js?v=0.54.1';
+import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks} from './study-tools.js?v=0.54.3';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
@@ -952,12 +952,16 @@ function board(el,s,opts=[],display={}){
   paintRacks(table,s,display.show,display.view);
   cacheSpatialFrame(root,s,display.show,display.view);
   const own=create('div','own');
-  const graph=display.graph,hand=create('div','hand'+(graph?' hand-with-charts':''));
+  const graph=display.graph;
+  // Keep the replay's tile rows and chart bands constant, including while
+  // advice is unavailable. Live play keeps its existing adaptive layout.
+  const chartLayout=!!graph||(el===$('review-board')&&!display.publicOnly);
+  const hand=create('div','hand'+(chartLayout?' hand-with-charts':''));
   const previewable=el===$('board')&&Boolean(game||guestMatch)&&!opts.length&&
     !pending?.sent&&!roundCueWait&&!$('win-dialog').open;
   if(el===$('board')&&opts.length)previewKey=null;
   hand.setAttribute('aria-label','自分の手牌');
-  if(graph)root.classList.add('has-hand-charts');
+  if(chartLayout)root.classList.add('has-hand-charts');
   const playedIndex=reviewDiscardIndex(s.hand,display.playedKey);
   function addOwnTile(p,cls='',index=-1){
     const a=opts.find(x=>x.p===p), analysis=graph?.tiles.get(p);
@@ -966,7 +970,7 @@ function board(el,s,opts=[],display={}){
       ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
     const dora=doraForTile(p,doras);
     const played=playedIndex>=0&&index===playedIndex;
-    const face=tile(p,{cls:(graph?'':cls)+(played?' review-played':''),click:a||previewable?()=>{}:null,mark,
+    const face=tile(p,{cls:(chartLayout?'':cls)+(played?' review-played':''),click:a||previewable?()=>{}:null,mark,
       annotation:[annotation,played?'実際に切った牌':''].filter(Boolean).join('、'),dora});
     if(dora){
       const sparkle=create('span','hand-dora-twinkle');sparkle.setAttribute('aria-hidden','true');
@@ -978,7 +982,7 @@ function board(el,s,opts=[],display={}){
     if(riichi&&opts.length&&!a&&el===$('board'))face.classList.add('reach-blocked');
     if(a)discardButton(face,a,hand.childElementCount,pending);
     else if(previewable)previewButton(face,JSON.stringify([hand.childElementCount,p]));
-    hand.append(graph?chartTile(p,face,analysis,cls==='drawn'):face);
+    hand.append(chartLayout?chartTile(p,face,analysis,cls==='drawn'):face);
   }
   s.hand.tiles.forEach((p,index)=>addOwnTile(p,'',index));
   if(s.hand.draw)addOwnTile(s.hand.draw+'_','drawn',s.hand.tiles.length);
@@ -996,7 +1000,11 @@ function board(el,s,opts=[],display={}){
   }
   if(display.publicOnly)hand.append(create('span','micro','手牌は非公開です'));
   own.append(hand);
-  if(graph)own.append(graphLegend(display.assistant));
+  if(chartLayout){
+    const legend=graphLegend(display.assistant);
+    if(!graph){legend.classList.add('graph-legend-placeholder');legend.setAttribute('aria-hidden','true');}
+    own.append(legend);
+  }
   if(display.playedKey){
     if(playedIndex>=0)own.append(create('p','review-played-note','赤枠：実際の'+(display.playedKey.startsWith('r')?'立直打牌':'打牌')+(display.playedKey.endsWith('_')?'（ツモ切り）':'（手出し）')));
     else if(display.playedLabel)own.append(create('p','review-played-note','記録：'+display.playedLabel));
@@ -1611,7 +1619,10 @@ function reviewJumps(entry,moments,grades){
   const activeStatus=reviewStatus(grades.get(ptr)),badge=$('review-current-status');
   badge.dataset.status=activeStatus;const grade=grades.get(ptr);badge.textContent=names[activeStatus]+(grade?.points!=null?' '+grade.points.toFixed(1)+'点':'');
   for(const [id,key] of [['review-next-different','different'],['review-next-bad','bad']]){
-    const btn=$(id),target=nav.forward[key];
+    const btn=$(id),target=nav.forward[key],count=nav.progress[key];
+    const label=key==='bad'?'悪手':'次違';
+    btn.textContent='↩️'+label+'('+count.current+'/'+count.total+')';
+    btn.setAttribute('aria-label',(key==='bad'?'次の悪手':'次のAIと違う判断')+' '+count.current+' / '+count.total+'件');
     btn.disabled=target==null;
     btn.onclick=()=>jump(target);
   }
@@ -1796,7 +1807,7 @@ function study(){
   activeReview=entry;
   refreshResearch(entry);
   configureReplayEntry(entry);
-  $('study-tools').hidden=$('review-jumps').hidden=!m.length;
+  $('review-jumps').hidden=!m.length;
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length||playingRecord(selected)||entry?.source==='riichilab';$('review-report').hidden=!m.length;
   updateLayout();
   if(!m.length){refreshTopOptions();return;}
@@ -1805,7 +1816,6 @@ function study(){
   renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   reviewJumps(entry,m,summary.grades);
-  renderTools({entry,ptr,summary,data,jump:jumpReview});
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot);
   renderComparison(data,m,locked);
   showCoach({entry,ptr,locked,frameAdvice,name,summary,maps:data.maps,typeLabel});
@@ -2439,7 +2449,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.3'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

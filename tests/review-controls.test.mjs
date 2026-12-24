@@ -28,7 +28,7 @@ test('streamlined review hides research and removes favorite, replay, numbered n
   assert.match(html,/<details id="research-panel"[^>]* hidden>/);
   for(const id of ['study-star','study-retry','study-actions','study-note','jump-board','jump-reason','review-timeline'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
   assert.doesNotMatch(tools,/★ 保存局面/);
-  assert.match(tools,/悪手ランキング/);assert.match(tools,/判断別一致率/);
+  assert.doesNotMatch(tools,/悪手ランキング|判断別一致率/);
 });
 test('actual discard is marked on the review board rather than in a separate choice panel',()=>{
   const html=read('index.html'),app=read('app.js'),css=read('review-navigation.css');
@@ -36,4 +36,36 @@ test('actual discard is marked on the review board rather than in a separate cho
   assert.match(app,/playedKey:frame.key,playedLabel:frame.chosen/);
   assert.match(app,/playedIndex>=0&&index===playedIndex/);
   assert.match(css,/#review-board .own .hand .tile.review-played\{outline:2px solid #ed565d/);
+});
+
+test('review removes ranking and decision breakdown controls without removing overall grades or next mistake navigation',()=>{
+  const html=read('index.html'),app=read('app.js');
+  assert.doesNotMatch(html,/id="(?:study-tools|study-tabs|study-list)"/);
+  assert.doesNotMatch(app,/renderTools|\$\('study-tools'\)/);
+  for(const id of ['review-match-rate','review-bad-rate','review-points','review-next-bad'])assert.match(html,new RegExp('id="'+id+'"'));
+  assert.match(app,/reviewJumps\(entry,m,summary.grades\)/);
+});
+
+test('AI services follow the player selector and the three overall metrics directly precede the board',()=>{
+  const html=read('index.html'),focus=read('focus.css');
+  assert.match(html,/id="player-review"[^>]*>[\s\S]*?<\/div>\s*<section class="review-report"[^>]*>\s*<details class="analysis-fold">/);
+  assert.match(html,/<div class="review-main">\s*<dl class="review-numbers">[\s\S]*?<\/dl>\s*<div id="review-board">/);
+  assert.doesNotMatch(focus,/\.review-numbers\{order:-1/);
+});
+
+test('review reserves identical chart tracks when advice is absent, without displaying invented recommendations',()=>{
+  const app=read('app.js'),css=read('review-navigation.css');
+  assert.match(app,/chartLayout=!!graph\|\|\(el===\$\('review-board'\)&&!display.publicOnly\)/);
+  assert.match(app,/hand.append\(chartLayout\?chartTile\(p,face,analysis,cls==='drawn'\):face\)/);
+  assert.match(app,/if\(!graph\)\{legend.classList.add\('graph-legend-placeholder'\);legend.setAttribute\('aria-hidden','true'\)/);
+  assert.match(css,/#review-board \.graph-legend-placeholder\{visibility:hidden\}/);
+});
+
+test('both review shortcuts display the chronological counter and preserve their action',()=>{
+  const html=read('index.html'),app=read('app.js');
+  assert.match(html,/↩️悪手\(0\/0\)/);
+  assert.match(html,/↩️次違\(0\/0\)/);
+  assert.match(app,/count=nav.progress\[key\]/);
+  assert.match(app,/btn.textContent='↩️'\+label\+'\('\+count.current/);
+  assert.match(app,/btn.onclick=\(\)=>jump\(target\)/);
 });
