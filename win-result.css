@@ -121,3 +121,51 @@
   [data-layout=wide] #win-dialog[data-result=draw] #win-waits .tile{width:18px}
   [data-layout=wide] #win-dialog[data-result=draw] .wait-faces{gap:4px 3px}
 }
+
+/* Keep the live table visible during settlement; every card faces the viewer. */
+#board .round-announcement.score-transfer{
+  z-index:18;padding:8px;place-items:center;
+  background:radial-gradient(ellipse at center,#071b23e8 0%,#071b23bf 43%,#071b2359 100%);
+  color:#f5f4eb;overflow:hidden;
+}
+.transfer-grid{
+  --transfer-gap:clamp(4px,1.4dvmin,10px);
+  width:min(100%,570px);display:grid;align-items:center;gap:var(--transfer-gap);
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-areas:". across ." "left center right" ". self .";
+}
+.transfer-seat{
+  position:relative;min-width:0;display:grid;justify-items:center;gap:2px;
+  background:#112e34f2;border:1px solid #547275;border-radius:10px;
+  box-shadow:0 3px 12px #03090d80;padding:6px 3px;line-height:1.15;
+}
+.transfer-seat[data-seat="0"]{grid-area:self;border-width:2px}
+.transfer-seat[data-seat="1"]{grid-area:right}
+.transfer-seat[data-seat="2"]{grid-area:across}
+.transfer-seat[data-seat="3"]{grid-area:left}
+.transfer-label{display:flex;align-items:center;justify-content:center;gap:4px;max-width:100%;min-width:0}
+.transfer-label b{flex:none;font-size:12px;color:#f6d88d}
+.transfer-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:#e5ece8}
+.transfer-score{font-size:clamp(15px,5dvmin,23px);font-variant-numeric:tabular-nums;color:#fff;letter-spacing:-.025em;white-space:nowrap}
+.transfer-delta{font-size:clamp(14px,4dvmin,21px);font-variant-numeric:tabular-nums;font-weight:850;color:#b8c9c8;white-space:nowrap}
+.transfer-seat[data-change=gain]{border-color:#8be4b9;background:#163e37f5}
+.transfer-seat[data-change=gain] .transfer-delta{color:#9ef2c3}
+.transfer-seat[data-change=loss]{border-color:#c97972;background:#3e282df5}
+.transfer-seat[data-change=loss] .transfer-delta{color:#ffb1a0}
+.transfer-center{grid-area:center;display:grid;gap:5px;justify-items:center;text-align:center;min-width:0;line-height:1.3}
+.transfer-center strong{font-size:clamp(14px,4.7dvmin,22px);color:#ffdf98;letter-spacing:.03em}
+.transfer-center small{font-size:11px;color:#e2eae6}
+.transfer-center .transfer-pool{color:#ffdf98}
+@media(prefers-reduced-motion:no-preference){
+  .transfer-seat{animation:transfer-card-in .24s ease-out both}
+  .transfer-seat[data-change=gain] .transfer-delta{animation:transfer-gain .72s .22s ease-out both}
+  .transfer-seat[data-change=loss] .transfer-delta{animation:transfer-loss .72s .22s ease-out both}
+  @keyframes transfer-card-in{from{opacity:.2;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+  @keyframes transfer-gain{from{opacity:.25;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes transfer-loss{from{opacity:.25;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+}
+[data-layout=wide] .transfer-grid{width:min(100%,515px);--transfer-gap:4px}
+[data-layout=wide] .transfer-seat{padding:3px 4px}
+[data-layout=wide] .transfer-score{font-size:19px}
+[data-layout=wide] .transfer-delta{font-size:16px}
+[data-layout=wide] .transfer-name,[data-layout=wide] .transfer-label b{font-size:11px}

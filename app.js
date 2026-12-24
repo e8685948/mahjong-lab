@@ -1,3 +1,4 @@
+import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
 import {showCoach,voteGroups} from './coach.js?v=0.38.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
@@ -248,6 +249,8 @@ let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
   roundCue.hidden=true;
+  roundCue.classList.remove('score-transfer');
+  roundCue.setAttribute('aria-live','polite');
   roundCue.replaceChildren();
   if(wait){clearTimeout(wait.timer);wait.resolve(showResult);}
 }
@@ -316,6 +319,66 @@ function announceRound(title,kind,result,viewer){
     roundCueWait={resolve,timer:setTimeout(()=>clearRoundCue(true),ROUND_CUE_MS)};
   });
 }
+// Keep the engine paused until the table-side settlement is complete.
+function showScoreTransfer(result,viewer,waiting){
+  const rows=transferSeats(result,viewer),reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  roundCue.classList.add('score-transfer');
+  roundCue.dataset.result='transfer';
+  roundCue.setAttribute('aria-live','off');
+  const grid=create('div','transfer-grid'),center=create('div','transfer-center');
+  const heading=create('strong','',rows.some(r=>r.change)?'点数移動':'点数移動なし');
+  const phase=create('small','transfer-phase','精算中');
+  center.append(heading,phase);
+  const net=rows.reduce((n,r)=>n+r.change,0);
+  if(net>0&&result.kind!=='draw'&&result.sticks)
+    center.append(create('small','transfer-pool','供託 '+scoreChange(net)));
+  grid.append(center);
+  const cells=rows.map(row=>{
+    const card=create('div','transfer-seat'),label=create('div','transfer-label');
+    card.dataset.seat=row.seat;
+    card.dataset.change=row.change>0?'gain':row.change<0?'loss':'even';
+    label.append(create('b','',row.wind),create('small','transfer-name',row.name||(row.seat===0?'あなた':'選手')));
+    const score=create('strong','transfer-score',numberText(reduced?row.after:row.before));
+    const change=create('div','transfer-delta',scoreChange(row.change));
+    card.append(label,score,change);
+    grid.append(card);
+    return score;
+  });
+  roundCue.replaceChildren(grid);roundCue.hidden=false;
+  if(document.documentElement.dataset.layout!=='wide')roundCue.scrollIntoView({block:'nearest'});
+  return new Promise(resolve=>{
+    const wait={resolve,timer:null};
+    roundCueWait=wait;
+    const start=performance.now();
+    function paint(progress){
+      const top=$('mobile-scores');
+      cells.forEach((cell,i)=>{
+        const row=rows[i],value=numberText(transferScore(row,progress));
+        cell.textContent=value;
+        const label=$('board').querySelector('.hub-bearing-'+row.seat+' .seat-score');
+        if(label)label.textContent=value;
+        const compact=top.children[row.seat+2];
+        if(compact)compact.textContent=row.wind+' '+value;
+      });
+    }
+    function frame(now){
+      if(roundCueWait!==wait||wait.complete)return;
+      const progress=Math.max(0,Math.min(1,(now-start-300)/850));
+      paint(progress);
+      if(progress<1)requestAnimationFrame(frame);
+      else phase.textContent='精算後';
+    }
+    if(!reduced)requestAnimationFrame(frame);
+    else{paint(1);phase.textContent='精算後';}
+    wait.timer=setTimeout(()=>{
+      if(roundCueWait!==wait)return;
+      wait.complete=true;paint(1);
+      // Only the visible score labels change. The engine applies its own settlement.
+      if(waiting){phase.textContent='ほかの人の確認待ち';resolve(true);}
+      else clearRoundCue(true);
+    },reduced?1100:2100);
+  });
+}
 function dismissWin(){
   ++winGeneration;clearRoundCue(false);
   const active=winDecision;winDecision=null;
@@ -376,16 +439,15 @@ async function showWinCard(r,viewer,{waiting=false}={}){
       create('td','',(row.before+row.change).toLocaleString('ja-JP')));
     return tr;
   }));
-  next.disabled=false;$('win-wait').hidden=true;
+  next.textContent='点数移動へ';next.disabled=false;$('win-wait').hidden=true;
   dialog.showModal();animateScores(r.rows);$('win-content').scrollTop=0;next.focus({preventScroll:true});
   return new Promise(resolve=>{
     winDecision=resolve;
     next.onclick=()=>{
       if(!winDecision)return;
       winDecision=null;
-      if(waiting){next.disabled=true;$('win-wait').hidden=false;}
-      else dialog.close();
-      resolve(true);
+      dialog.close();
+      void showScoreTransfer(r,viewer,waiting).then(resolve);
     };
   });
 }
@@ -2160,7 +2222,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.39.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.40.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
