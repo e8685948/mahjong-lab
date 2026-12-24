@@ -155,7 +155,7 @@ export function projectReplay(entry){
   return {plan,matched,total:list.length,eastOnly:f.eastOnly};
 }
 
-function miaiReplay(){
+export function miaiReplay(){
   const worker=new Worker(new URL('./miai-worker.js?v=0.22.0',import.meta.url),{type:'module'});
   let current, count=0, closed;
   const close=(reason=Error('Miaiの再分析を終了したよ。'))=>{

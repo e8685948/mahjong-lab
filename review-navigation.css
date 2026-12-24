@@ -18,6 +18,8 @@
 
 #study-page .comparison{grid-template-columns:minmax(0,1fr)}
 #review-board .own .hand .tile.review-played{outline:2px solid #ed565d;outline-offset:-1px;z-index:2}
+/* Lift the recorded discard as a unit with its graph, without changing the row geometry. */
+#review-board .own .hand > :is(.tile.review-played,.hand-chart-slot:has(>.tile.review-played)){translate:0 -5px;z-index:3}
 #review-board .review-played-note{margin:3px 0 0;text-align:center;font-size:11px;line-height:1.3;color:#ffb2a7;font-weight:650}
 
 /* Align score summary immediately above the replay board. */

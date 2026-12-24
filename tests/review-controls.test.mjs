@@ -62,10 +62,10 @@ test('AI services follow the player selector and the three overall metrics direc
 
 test('review reserves identical chart tracks when advice is absent, without displaying invented recommendations',()=>{
   const app=read('app.js'),css=read('review-navigation.css');
-  assert.match(app,/chartLayout=!!graph\|\|\(!display.publicOnly&&\(el===\$\('review-board'\)\|\|\s*\(el===\$\('board'\)&&display.assistant&&display.assistant!=='off'\)\)\)/);
+  assert.match(app,/chartLayout=!!graph\|\|\(!display.publicOnly&&\(el===\$\('review-board'\)\|\|\s*\(el===\$\('board'\)&&\(display.reserveCharts\|\|display.assistant&&display.assistant!=='off'\)\)\)\)/);
   assert.match(app,/if\(chartLayout\)root.classList.add\('has-chart-layout'\)/);
   assert.match(app,/if\(graph\)root.classList.add\('has-hand-charts'\)/);
-  assert.match(app,/toggleAttribute\('data-chart-layout',assistant!=='off'\)/);
+  assert.match(app,/toggleAttribute\('data-chart-layout',reserveCharts\)/);
   const landscape=read('landscape.css'),style=read('style.css');
   assert.match(landscape,/#live\[data-chart-layout\]/);
   assert.match(landscape,/#live \.board:not\(\.has-hand-charts\) \{display:none\}/);
@@ -153,4 +153,33 @@ test('navigation no longer renders the redundant heading, judgment points or ove
   assert.doesNotMatch(app,/\$\('review-current-status'\)|\$\('counter'\)/);
   assert.match(html,/aria-label="局面ナビ"/);
   assert.match(html,/id="review-next-bad"/);
+});
+
+test('only the recorded replay tile and its own chart slot are lifted without changing layout',()=>{
+  const css=read('review-navigation.css');
+  assert.match(css,/#review-board \.own \.hand > :is\(\.tile.review-played,\.hand-chart-slot:has\(>\.tile.review-played\)\)\{translate:0 -5px;z-index:3\}/);
+});
+
+test('ordinary live discard instructions are hidden without changing discard gestures',()=>{
+  const app=read('app.js'),css=read('style.css');
+  assert.doesNotMatch(app,/あなたの手番 · 2回タップか、卓へスライドで打牌|あなたの手番 · 1タップで打牌/);
+  assert.match(app,/active.length\?'':'どうする？'/);
+  assert.match(app,/if\(selected\(\)\|\|quickDiscardAllowed\(turn.legal\)\)/);
+  assert.match(css,/#turn-text:empty\{display:none\}/);
+});
+
+test('the live assistant choice is separate from the recorded policy and normal friend play',()=>{
+  const app=read('app.js'),html=read('index.html');
+  assert.match(html,/id="live-assistant"/);
+  assert.match(app,/canSwitchLive=\(\)=>!!\(liveAdvisor&&current&&!current.finished&&game&&!guestMatch/);
+  assert.match(app,/!playingFriends\|\|trainingEngine\(current.assistant\)!=='off'/);
+  assert.match(app,/choice===baselineChoice\(\)\?pending\?\.advice/);
+  assert.match(app,/pending!==p\|\|p.sent\|\|displayChoice\(\)!==choice/);
+  assert.match(app,/advice:afterRiichi\(p.snapshot\)\?\[\]:p.advice/);
+});
+test('Kumoko appears only for a real live recommendation',()=>{
+  const app=read('app.js'),css=read('style.css');
+  assert.match(app,/if\(el===\$\('board'\)&&graph\?\.best\)/);
+  assert.match(app,/tileName\(graph.best.tile\)\+'を切りたいくもー'/);
+  assert.match(css,/#board \.kumoko-hint\{position:absolute;right:6px;bottom:7px/);
 });

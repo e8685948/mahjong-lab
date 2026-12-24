@@ -1,3 +1,4 @@
+import {LiveAdvisor} from './live-advisor.js?v=0.54.8';
 import {installPageSwipe} from './page-swipe.js?v=0.54.5';
 import {learnHistory} from './placement.js?v=0.53.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
@@ -10,7 +11,7 @@ import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
 import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0';
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
-import {friendPerspective} from './replay-analysis.js?v=0.38.0';
+import {friendPerspective} from './replay-analysis.js?v=0.54.8';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks} from './study-tools.js?v=0.54.3';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
@@ -36,7 +37,7 @@ import { layoutMeld } from './meld-layout.js';
 import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.53.2';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
-import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.41.0';
+import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.54.8';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
@@ -953,7 +954,7 @@ function board(el,s,opts=[],display={}){
   // Reserve chart bands for the entire assisted match and for replay.
   // Actual bars still depend on the user's turn, toggle and AI output.
   const chartLayout=!!graph||(!display.publicOnly&&(el===$('review-board')||
-    (el===$('board')&&display.assistant&&display.assistant!=='off')));
+    (el===$('board')&&(display.reserveCharts||display.assistant&&display.assistant!=='off'))));
   const hand=create('div','hand'+(chartLayout?' hand-with-charts':''));
   const previewable=el===$('board')&&Boolean(game||guestMatch)&&!opts.length&&
     !pending?.sent&&!roundCueWait&&!$('win-dialog').open;
@@ -1010,6 +1011,14 @@ function board(el,s,opts=[],display={}){
   }
   const stage=create('div','stage');
   stage.append(table);
+  if(el===$('board')&&graph?.best){
+    const hint=create('div','kumoko-hint');
+    hint.setAttribute('aria-label','くもこの打牌アドバイス');
+    const say=(graph.best.riichi?'立直で':'')+tileName(graph.best.tile)+'を切りたいくもー';
+    const cloud=create('span','kumoko-cloud','•ᴗ•');cloud.setAttribute('aria-hidden','true');
+    hint.append(create('span','kumoko-speech',say),cloud);
+    stage.append(hint);
+  }
   if(display.controls){
     const waits=create('div','wait-strip');waits.hidden=true;waits.setAttribute('role','status');
     const locked=afterRiichi(s);
@@ -1171,6 +1180,32 @@ function refreshDecisionClock(){
     clockTick=setInterval(paintDecisionClock,100);
   paintDecisionClock();
 }
+let liveAdvisor=null,liveChoice=null,liveAdviceRevision=0;
+const baselineChoice=()=>current?.assistant==='miai'?miaiOption(current.assistantBot):assistantId(current?.assistant);
+const canSwitchLive=()=>!!(liveAdvisor&&current&&!current.finished&&game&&!guestMatch&&!current.practice&&(!playingFriends||trainingEngine(current.assistant)!=='off'));
+const displayChoice=()=>canSwitchLive()?(liveChoice??baselineChoice()):baselineChoice();
+function clearLiveAdvisor(){
+  liveAdviceRevision++;liveAdvisor?.close();liveAdvisor=null;liveChoice=null;
+  $('live-ai-controls').hidden=true;$('live-ai-status').textContent='';
+}
+function refreshLiveAdvice(p){
+  const choice=displayChoice(),engine=engineOf(choice),bot=botOf(choice);
+  $('live-ai-status').textContent='';
+  if(!canSwitchLive()||!p||p.sent||afterRiichi(p.snapshot)||choice===baselineChoice()||engine==='off')return;
+  const seq=++liveAdviceRevision,advisor=liveAdvisor;
+  p.liveAdvice=[];p.liveChoice=choice;
+  $('live-ai-status').textContent=engineLabel(engine,bot)+'を解析中…';
+  void advisor.analyze(engine,bot,p.legal).then(rows=>{
+    if(seq!==liveAdviceRevision||advisor!==liveAdvisor||pending!==p||p.sent||displayChoice()!==choice)return;
+    p.liveAdvice=rows;
+    $('live-ai-status').textContent=rows.length?'':'この局面の候補はありません。';
+    liveRender(p.snapshot);
+  },()=>{
+    if(seq!==liveAdviceRevision||advisor!==liveAdvisor||pending!==p||displayChoice()!==choice)return;
+    $('live-ai-status').textContent='AIを準備できませんでした。対局は続行できます。';
+    p.liveAdvice=[];liveRender(p.snapshot);
+  });
+}
 function liveRender(s){
   if(outgoing&&s?.seats[0].river.length>outgoing.p.snapshot.seats[0].river.length){
     const {p,a,slot}=outgoing;outgoing=null;
@@ -1179,27 +1214,31 @@ function liveRender(s){
   const locked=afterRiichi(pending?.snapshot||s);
   const analysis=document.documentElement.dataset.screen==='analysis';
   const tableOnly=document.documentElement.dataset.screen==='table';
-  const assistant=assistantId(current?.assistant);
+  const choice=displayChoice(),assistant=assistantId(engineOf(choice)),bot=botOf(choice);
+  $('live-ai-controls').hidden=!canSwitchLive();
+  $('live-assistant').value=choice;
   const hintsEnabled=$('live-hints').checked&&assistant!=='off';
-  $('live-hint-controls').hidden=assistant==='off';
-  $('live-hints-label').textContent=(playingFriends&&assistant!=='off'?'練習対局 · ':'')+engineLabel(assistant,current?.assistantBot)+'の候補・グラフ';
+  $('live-hint-controls').hidden=assistant==='off'&&!canSwitchLive();
+  $('live-hints').disabled=assistant==='off';
+  $('live-hints-label').textContent=(playingFriends&&assistant!=='off'?'練習対局 · ':'')+(assistant==='off'?'AI':engineLabel(assistant,bot))+'の候補・グラフ';
   const showHints=showDiscardHints(s,{enabled:hintsEnabled,pending:Boolean(pending)});
   $('live').toggleAttribute('data-hints-enabled',hintsEnabled);
-  $('live').toggleAttribute('data-chart-layout',assistant!=='off');
+  const reserveCharts=canSwitchLive()||assistant!=='off';
+  $('live').toggleAttribute('data-chart-layout',reserveCharts);
   const opts=humanOptions(pending?.sent?[]:pending?.legal||[],auto,locked), r=opts.filter(a=>a.kind==='reach'), active=opts.filter(a=>a.kind===(riichi?'reach':'dahai'));
   if(points.open){
     if(!s||pending&&s!==latestSnapshot)points.close();
     else paintPoints(s);
   }
   latestSnapshot=s;
-  const candidates=pending?.advice?.filter(a=>opts.some(o=>o.key===a.key));
+  const candidates=(choice===baselineChoice()?pending?.advice:pending?.liveChoice===choice?pending?.liveAdvice:[])?.filter(a=>opts.some(o=>o.key===a.key));
   const defense=showHints&&!pending.sent&&!riichi&&!opts.some(a=>a.kind==='hora')?
     defenseChoices(s,active.map(a=>a.p)):null;
   wideGuide(s,riichi?candidates?.filter(a=>a.key.startsWith('r')):candidates,
     tableOnly&&showHints&&(assistant==='miai'||defense)&&active.length&&!pending?.sent,defense);
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
-  board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
+  board($('board'),s,analysis?[]:active,{...liveRackOptions(),graph,assistant,reserveCharts,controls:autoBar});$('live-hand-view').disabled=!$('live-reveal').checked;
   $('board').toggleAttribute('data-my-turn',Boolean(active.length));
   $('actions').replaceChildren();turnChoices.replaceChildren();
   const meldOdds=tableOnly&&showHints&&reportsProbabilities(assistant)?meldProbabilities(opts,candidates):null;
@@ -1235,10 +1274,10 @@ function liveRender(s){
     pending?(!riichi&&active.length&&!opts.some(a=>a.kind==='hora')):game||guestMatch));
   if(pending)$('turn-text').textContent=riichi?'立直する牌を選んでね':locked&&active.length
     ?opts.some(a=>a.kind==='hora')?'立直中 · ツモ和了できるよ':'立直中 · 自動ツモ切り'
-    :active.length?(quickDiscardAllowed(opts)?'あなたの手番 · 1タップで打牌':'あなたの手番 · 2回タップか、卓へスライドで打牌'):'どうする？';
+    :active.length?'':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot);
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,bot);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1266,6 +1305,7 @@ function completeChoice(a,timedOut=false,slot=null){
     const index=discardSlot(p.snapshot.hand,a.p,timedOut?null:slot??p.pickSlot);
     outgoing={p,a,slot:index>=0?index:null,raised:!!armedDiscard};
   }
+  liveAdviceRevision++;$('live-ai-status').textContent='';
   pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
   if(current.practice){
     current.practice.first=false;
@@ -1373,7 +1413,7 @@ async function runMulti(entry){
   replayJob=job;replayError='';study();
   const maps=multiMaps(entry),failed=[];
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.38.0');
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.54.8');
     for(const engine of ['epsilon','pxr','miai']){
       if(replayJob!==job)return;
       const bots=engine==='miai'?miaiTypes.filter(b=>!maps.has(b)):undefined;
@@ -1409,7 +1449,7 @@ async function runReplay(){
   const controller=new AbortController(), job={controller,done:0,total:0};
   replayError='';replayJob=job;study();
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.38.0');
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.54.8');
     if(replayJob!==job)return;
     const outcome=await analyzeReplay(entry,engine,{bot,bots,signal:controller.signal,onProgress:({done,total,matched,phase})=>{
       if(replayJob!==job)return;
@@ -1947,7 +1987,7 @@ function addMiaiTypes(select,prefix=''){
   const base=select.querySelector('option[value="miai"]');
   base.replaceWith(...miaiTypes.map(bot=>new Option(prefix+'Miai '+bot,miaiOption(bot))));
 }
-for(const id of ['assistant-ai','review-engine','friend-assist'])addMiaiTypes($(id),id==='friend-assist'?'練習対局 · ':'');
+for(const id of ['assistant-ai','review-engine','friend-assist','live-assistant'])addMiaiTypes($(id),id==='friend-assist'?'練習対局 · ':'');
 const normalReview=$('normal-review-ai');
 addMiaiTypes(normalReview);
 normalReview.value=miaiOption(prefs.normalReviewBot);
@@ -2135,6 +2175,15 @@ $('match-rule').onchange=()=>{formatLabel(matchFormat($('match-format').value));
 $('live-reveal').onchange=()=>{$('setup-reveal').checked=$('live-reveal').checked;savePrefs();paintLiveOpponents();};
 $('live-hand-view').onchange=paintLiveOpponents;
 $('review-reveal').onchange=study;$('review-hand-view').onchange=study;
+$('live-assistant').onchange=event=>{
+  if(!canSwitchLive())return;
+  liveAdviceRevision++;liveAdvisor.reset();liveChoice=event.target.value;
+  if(liveChoice!==baselineChoice()&&engineOf(liveChoice)!=='off')$('live-hints').checked=true;
+  if(pending){pending.liveAdvice=[];pending.liveChoice=liveChoice;}
+  $('live-ai-status').textContent='';
+  if(latestSnapshot)liveRender(pending?.snapshot||latestSnapshot);
+  refreshLiveAdvice(pending);
+};
 $('live-hints').onchange=()=>{if(playingFriends)prefs.friendHints=$('live-hints').checked;savePrefs();if((game||guestMatch)&&latestSnapshot)liveRender(pending?.snapshot||latestSnapshot);};
 function downloadJSON(file,data){
   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
@@ -2297,7 +2346,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.7'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.8'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2480,7 +2529,7 @@ class FriendSeat extends Seat {
   }
 }
 async function startMatch(config,host=null,practice=null){
-  cancelReplay();cancelBenchmark();
+  cancelReplay();cancelBenchmark();clearLiveAdvisor();
   const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed),clockSeconds=clockLimit(config.clockSeconds);
   if(host&&$('room-start').dataset.busy==='1')return;
   const out=host?($('live').hidden?$('lobby-status'):$('match-message')):$('start-status');
@@ -2537,6 +2586,7 @@ async function startMatch(config,host=null,practice=null){
   $('live-hand-view').value='current';paintLiveOpponents();
   current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,assistant,assistantBot:bots[0],bots,speed,friends:Boolean(host),moments:[]};
   if(practice)current.practice=practice;
+  if(!practice&&(!host||assistant!=='off'))liveAdvisor=new LiveAdvisor(f.eastOnly);
   let seeking=!!practice,openingCue=Promise.resolve();
   const walls=[];
   const book=host?reviewBook():null;
@@ -2563,12 +2613,12 @@ async function startMatch(config,host=null,practice=null){
     return false;
   };
   const ui={
-    record:book?.record,snapshot,cancelled:()=>s!==session,ask(p){
+    record:book?.record,snapshot,observe:(msg,model,legal)=>{if(s===session)liveAdvisor?.observe(msg,model,legal);},cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
       book?.record(0,p.snapshot,p.advice);
       if(!practice&&timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
       pending=p;
-      if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
+      if(!resolveLocalReaction()){liveRender(p.snapshot);refreshLiveAdvice(p);scheduleAuto();}
     },
     showRoundStart:()=>openingCue,
     async showResult(event){
@@ -2644,7 +2694,7 @@ async function startMatch(config,host=null,practice=null){
       if(s===session&&current===match&&requests.size)resetWorker(Error('自動解析を終了しました'));
     }
     if(s!==session||current!==match)return;
-    current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
+    clearLiveAdvisor();current.finished=true;current.result={scores:paipu.defen,rank:paipu.rank};
     if(competitionPreset(preset))current.result.point=Number(paipu.point[0]);
     // A network table never persists the host's omniscient log.
     if(!host){current.paipu=paipu;current.walls=walls;}
@@ -2749,7 +2799,7 @@ function endScreen(rank,score,point){
   if(review)study();
 }
 function goHome(){
-  outgoing=null;stopSounds();
+  clearLiveAdvisor();outgoing=null;stopSounds();
   points.close();++session;clearTimeout(autoTimer);clearTimeout(rackGapTimer);dismissWin();clearSeatDeclarations();stopOwnReflow();
   const old=pending;pending=null;armedDiscard=null;previewKey=null;previewTouch=null;refreshDecisionClock();
   if(game){game.stop();game=null;old?.reply({});}

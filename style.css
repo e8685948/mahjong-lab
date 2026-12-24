@@ -508,3 +508,20 @@ button.brand:hover b{color:var(--gold)}
 @media(prefers-reduced-motion:reduce){
   .opponent-rack .rack-gap-slide{animation:none}
 }
+
+/* No blank row when ordinary discard instructions are suppressed. */
+#turn-text:empty{display:none}
+
+#live-ai-controls{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;width:100%;font-size:12px;color:var(--muted)}
+#live-ai-controls select{min-width:0;flex:1;min-height:40px;font-size:16px}
+#live-ai-status{font-size:11px;width:100%;min-height:1.25em;color:var(--gold)}
+#live-ai-status:empty{visibility:hidden}
+
+/* Kumoko reacts only to a real currently displayed discard recommendation. */
+#board .kumoko-hint{position:absolute;right:6px;bottom:7px;z-index:5;display:flex;align-items:center;gap:5px;max-width:min(205px,65%);pointer-events:none}
+#board .kumoko-speech{font-size:clamp(9px,2.6vw,12px);line-height:1.25;color:#162b36;background:#e9f7fa;border:1px solid #8ed5d9;border-radius:10px;padding:5px 7px;box-shadow:0 2px 4px #10232b66}
+#board .kumoko-cloud{position:relative;isolation:isolate;display:grid;place-items:center;flex:0 0 36px;height:24px;border-radius:55% 55% 48% 48%;background:#f8ffff;color:#30606a;font-weight:700;font-size:13px;box-shadow:0 2px 3px #16333d55}
+#board .kumoko-cloud::before,#board .kumoko-cloud::after{content:"";position:absolute;background:#f8ffff;border-radius:50%;z-index:-1}
+#board .kumoko-cloud::before{width:18px;height:18px;left:3px;top:-6px}
+#board .kumoko-cloud::after{width:17px;height:17px;right:3px;top:-5px}
+[data-layout=wide][data-screen=table] #board .kumoko-hint{right:10px;bottom:8px}
