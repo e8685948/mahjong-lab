@@ -3,7 +3,7 @@ import {simulationPanel} from './simulation-panel.js?v=0.53.0';
 import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
-import {REVIEW_FILTERS,reviewNavigation,reviewStatus,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.1';
+import {REVIEW_FILTERS,reviewNavigation,reviewStatus,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.2';
 import {showCoach,voteGroups} from './coach.js?v=0.50.0';
 import {situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
@@ -2439,7 +2439,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.2'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

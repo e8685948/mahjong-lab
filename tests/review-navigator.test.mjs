@@ -23,12 +23,12 @@ test('review filters preserve the current decision and wrap across rounds',()=>{
   assert.equal(last.next,1);
   assert.deepEqual(last.visible,[5]);
 });
-test('explicit next-error shortcuts skip matching and unevaluated decisions, cross rounds and stop at the end',()=>{
+test('explicit next-error shortcuts skip matching and unevaluated decisions, cross rounds; next-different stops and next-bad wraps',()=>{
   assert.equal(reviewNavigation(moments,grades,0).forward.different,1);
   assert.equal(reviewNavigation(moments,grades,0).forward.bad,2);
   assert.equal(reviewNavigation(moments,grades,1).forward.bad,2);
   assert.equal(reviewNavigation(moments,grades,2).forward.different,5);
-  assert.equal(reviewNavigation(moments,grades,2).forward.bad,undefined);
+  assert.equal(reviewNavigation(moments,grades,2).forward.bad,2);
   assert.equal(reviewNavigation(moments,grades,5).forward.different,undefined);
   assert.equal(reviewNavigation(moments,new Map(),0).forward.bad,undefined);
 });
@@ -55,4 +55,18 @@ test('review highlights exactly the recorded tile, separating red, hand and draw
   assert.equal(reviewDiscardIndex(h,'dp1'),-1);
   assert.equal(reviewDiscardIndex(h,'pass'),-1);
   assert.equal(reviewDiscardIndex({tiles:[],draw:null},'dz1_'),-1);
+});
+
+test('next-bad cycles across rounds, independently of filter, without including unknown or merely different choices',()=>{
+  const graded=new Map(grades);
+  graded.set(5,{match:false,bad:true});
+  let ptr=0;
+  for(const expected of [2,5,2,5,2]){
+    ptr=reviewNavigation(moments,graded,ptr,[],'all').forward.bad;
+    assert.equal(ptr,expected);
+  }
+  assert.equal(reviewNavigation(moments,graded,5,[],'different').forward.bad,2);
+  assert.equal(reviewNavigation(moments,graded,5).forward.different,undefined);
+  assert.equal(reviewNavigation(moments,grades,5).forward.bad,2);
+  assert.equal(reviewNavigation(moments,new Map(),5).forward.bad,undefined);
 });
