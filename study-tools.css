@@ -43,8 +43,9 @@
 .friend-panel .share-review{display:flex;align-items:center;gap:9px;padding:10px;background:#153439;border-radius:10px;font-size:14px;line-height:1.55}
 .friend-panel .share-review input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#78ddc3}
 .table .river .tile :is(.hand-mark,.draw-mark){position:absolute;z-index:4;pointer-events:none}
-.table .river .tile .hand-mark{inset:0 auto auto 0;width:36%;height:27%;background:#f55006;clip-path:polygon(0 0,100% 0,0 100%)}
-.table .river .tile .draw-mark{inset:0;background:linear-gradient(#0070b8,#0070b8) center top/58% 11% no-repeat,#26a8eb2b}
+.table .river .tile :is(.hand-mark,.draw-mark){inset:0 auto auto 0;width:36%;height:27%;clip-path:polygon(0 0,100% 0,0 100%)}
+.table .river .tile .hand-mark{background:#f55006}
+.table .river .tile .draw-mark{background:#0070b8}
 #review-board .hand:has(>.micro){justify-content:center}
 
 /* Keep declared waits out of the third row of the river. */

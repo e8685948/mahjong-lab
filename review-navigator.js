@@ -21,7 +21,9 @@ export function reviewNavigation(moments,grades,ptr,stars=[],filter='all'){
     if(saved.has(i))groups.star.push(i);
   });
   const hits=groups[filter]||groups.all, included=new Set(hits);
-  return {rounds,current,groups,hits,
+  // Explicit next-error buttons stop at the last item, rather than wrap.
+  const forward=Object.fromEntries(Object.entries(groups).map(([key,list])=>[key,list.find(i=>i>ptr)]));
+  return {rounds,current,groups,hits,forward,
     visible:(current?.indices||[]).filter(i=>included.has(i)||i===ptr),
     previous:[...hits].reverse().find(i=>i<ptr)??hits.at(-1),
     next:hits.find(i=>i>ptr)??hits[0]

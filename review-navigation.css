@@ -1,0 +1,40 @@
+/* Gokujan-inspired compact replay controls, with every action under the
+   player's hand. The table and the navigation remain separate from advice. */
+#jump-board{min-height:44px;color:#baf6dd;background:#163b3b;font-weight:700}
+#study-page #review-display{display:flex;justify-content:flex-end;gap:5px;margin:0 0 4px}
+#study-page #review-jumps{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:5px 0 8px;padding:7px 8px;min-width:0;overflow:hidden}
+#study-page #review-jumps .review-nav-head{display:flex;gap:6px;align-items:center;justify-content:space-between;grid-column:1/-1;font-size:13px}
+#review-jumps #counter{font-size:12px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
+#review-current-status{margin-left:auto;font-size:12px;border-radius:6px;padding:3px 7px;color:#b7cbd0;background:#22383d;white-space:nowrap}
+#review-current-status[data-status=match]{color:#a9efca;background:#204b3e}
+#review-current-status[data-status=different]{color:#ffdc94;background:#534326}
+#review-current-status[data-status=bad]{color:#ffb2a7;background:#572f32}
+#study-page #review-jumps .review-quick-nav{position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0;padding:0;background:none;border:0;min-width:0}
+#study-page #review-jumps .review-quick-nav button{min-width:0;min-height:44px;padding:3px 2px;line-height:1.15;font-size:13px;font-weight:750;white-space:nowrap;touch-action:manipulation}
+#study-page #review-jumps #review-next-different{color:#ffdc94;background:#534326;border-color:#a88c59}
+#study-page #review-jumps #review-next-bad{color:#ffb2a7;background:#572f32;border-color:#d77e74}
+#study-page #review-jumps #review-timeline{grid-column:1/-1;min-width:0;padding:3px 2px 4px;scrollbar-width:thin}
+#study-page #review-jumps #review-navigation-details{min-width:0;font-size:13px;color:var(--muted)}
+#review-navigation-details summary{cursor:pointer;padding:5px 2px;min-height:32px;line-height:1.6;color:var(--mint)}
+#review-navigation-details .review-nav-controls{margin:4px 0}
+#study-page #review-jumps #seek{display:block;width:100%;height:26px;margin:3px 0}
+[data-layout=wide] #study-page #analysis-page .review-main{display:grid;grid-template-columns:minmax(0,1fr);gap:3px;align-items:start;min-width:0}
+[data-layout=wide] #study-page #analysis-page .review-main :is(#review-display,#review-board,#review-jumps,#study-actions,#study-note,#compare-panel){grid-column:1;grid-row:auto;min-width:0}
+[data-layout=wide] #study-page #review-display{margin:0}
+[data-layout=wide] #study-page #review-display button{min-height:32px;padding:3px 8px;font-size:12px}
+[data-layout=wide] #study-page #review-jumps{padding:4px 6px;gap:3px}
+[data-layout=wide] #study-page #review-jumps .review-quick-nav button{min-height:36px}
+[data-layout=wide] #review-jumps #review-timeline .review-step{min-height:36px;flex-basis:36px}
+@media(max-width:360px){#study-page #review-jumps .review-quick-nav button{font-size:12px}}
+
+/* Keep the whole board plus the four most-used controls in view on a short
+   landscape screen. The rest of the navigation scrolls below them. */
+[data-layout=wide] #study-page #review-jumps{grid-template-columns:minmax(90px,1fr) minmax(0,3.5fr);align-items:center}
+[data-layout=wide] #study-page #review-jumps .review-nav-head{grid-column:1;flex-wrap:wrap;justify-content:flex-start;gap:2px 4px;font-size:11px}
+[data-layout=wide] #review-jumps #counter{flex-basis:100%;font-size:11px}
+[data-layout=wide] #review-current-status{margin-left:0;padding:2px 4px;font-size:11px}
+[data-layout=wide] #study-page #review-jumps .review-quick-nav{grid-column:2}
+[data-layout=wide] #review-navigation-details{grid-column:1/-1}
+[data-layout=wide] #study-page #analysis-page #review-board .board .table{
+  width:min(100%,440px,max(166px,calc(var(--wide-h) - 198px - var(--safe-top) - var(--safe-bottom))));
+}

@@ -23,3 +23,12 @@ test('review filters preserve the current decision and wrap across rounds',()=>{
   assert.equal(last.next,1);
   assert.deepEqual(last.visible,[5]);
 });
+test('explicit next-error shortcuts skip matching and unevaluated decisions, cross rounds and stop at the end',()=>{
+  assert.equal(reviewNavigation(moments,grades,0).forward.different,1);
+  assert.equal(reviewNavigation(moments,grades,0).forward.bad,2);
+  assert.equal(reviewNavigation(moments,grades,1).forward.bad,2);
+  assert.equal(reviewNavigation(moments,grades,2).forward.different,5);
+  assert.equal(reviewNavigation(moments,grades,2).forward.bad,undefined);
+  assert.equal(reviewNavigation(moments,grades,5).forward.different,undefined);
+  assert.equal(reviewNavigation(moments,new Map(),0).forward.bad,undefined);
+});

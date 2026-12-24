@@ -3,7 +3,7 @@ import {simulationPanel} from './simulation-panel.js?v=0.53.0';
 import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
-import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
+import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.54.0';
 import {showCoach,voteGroups} from './coach.js?v=0.50.0';
 import {compareEvidence,situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
@@ -1591,6 +1591,10 @@ $('review-engine').onchange=event=>{
 $('review-run').onclick=()=>void runReplay();
 $('review-cancel').onclick=()=>{cancelReplay();replayError='解析を中止したよ。';study();};
 let navEntry=null,navFilter='all';
+function moveReview(i){
+  if(!Number.isInteger(i)||i<0||i>=(activeReview?.moments?.length??0))return;
+  ptr=i;study();focusReviewBoard();
+}
 function reviewJumps(entry,moments,grades){
   const rounds=$('review-round'),filter=$('review-filter'),prev=$('review-filter-prev'),next=$('review-diff'),timeline=$('review-timeline');
   if(navEntry!==entry.id){navEntry=entry.id;navFilter='all';}
@@ -1602,7 +1606,7 @@ function reviewJumps(entry,moments,grades){
   filter.replaceChildren(...REVIEW_FILTERS.map(([key,label])=>new Option(label+' '+nav.groups[key].length+'件',key)));
   filter.value=navFilter;
   filter.onchange=()=>{navFilter=filter.value;study();filter.focus({preventScroll:true});};
-  const jump=i=>{if(i!=null){ptr=i;study();}};
+  const jump=i=>moveReview(i);
   prev.disabled=nav.previous==null||nav.previous===ptr;
   next.disabled=nav.next==null||nav.next===ptr;
   prev.onclick=()=>jump(nav.previous);
@@ -1610,6 +1614,13 @@ function reviewJumps(entry,moments,grades){
   const pos=nav.hits.indexOf(ptr);
   $('review-nav-count').textContent=nav.hits.length?(pos>=0?(pos+1)+' / '+nav.hits.length+'件':nav.hits.length+'件 · 現在は対象外'):'該当なし';
   const names={match:'一致',different:'不一致',bad:'悪手',unknown:'評価なし'};
+  const activeStatus=reviewStatus(grades.get(ptr)),badge=$('review-current-status');
+  badge.dataset.status=activeStatus;badge.textContent=names[activeStatus];
+  for(const [id,key] of [['review-next-different','different'],['review-next-bad','bad']]){
+    const btn=$(id),target=nav.forward[key];
+    btn.disabled=target==null;
+    btn.onclick=()=>jump(target);
+  }
   const oldFocus=timeline.contains(document.activeElement);
   timeline.replaceChildren(...nav.visible.map(i=>{
     const f=moments[i],status=reviewStatus(grades.get(i)),number=(nav.current?.indices.indexOf(i)??0)+1;
@@ -2072,7 +2083,7 @@ $('play-tab').onclick=()=>tab(false);$('study-tab').onclick=()=>tab(true);$('sta
 for(const id of statFilters)$(id).onchange=()=>{statsLimit=20;paintStats();};
 $('stats-more').onclick=()=>{statsLimit+=20;paintStats();};
 window.addEventListener('storage',e=>{if(e.key===STATS_KEY){results=mergeStats(savedResults(),[]);if(statsOpen)paintStats();}});
-$('prev').onclick=()=>{ptr--;study();};$('next').onclick=()=>{ptr++;study();};
+$('prev').onclick=()=>moveReview(ptr-1);$('next').onclick=()=>moveReview(ptr+1);
 $('seek').oninput=()=>{ptr=+$('seek').value;study();};
 $('matches').onchange=()=>{selected=$('matches').value;ptr=0;study();};
 let prefs={};
@@ -2180,7 +2191,7 @@ let tilt=prefs.tilt===true;
 const tiltButtons=[$('tilt-toggle'),$('review-tilt')];
 const layoutButtons=[$('layout-toggle'),$('review-layout')];
 function updateTilt(){
-  if(tilt)void import('./webgl-table.js?v=0.38.0').catch(()=>{});
+  if(tilt)void import('./webgl-table.js?v=0.54.0').catch(()=>{});
   document.documentElement.dataset.tilt=tilt?'on':'off';
   for(const button of tiltButtons){
     button.setAttribute('aria-pressed',String(tilt));
@@ -2462,7 +2473,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.53.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2955,5 +2966,5 @@ function refreshSetupSummary(){
 }
 $('setup-options').addEventListener('change',refreshSetupSummary);
 refreshSetupSummary();
-$('jump-board').onclick=()=>$('analysis-page').scrollIntoView({block:'start'});
+$('jump-board').onclick=focusReviewBoard;
 $('jump-reason').onclick=()=>document.querySelector('.review-side').scrollIntoView({block:'start'});

@@ -29,10 +29,7 @@ void main(){
   if(kind==1||kind==6||kind==7){
     vec4 t=texture2D(art,v,-0.35);c=mix(c,t.rgb,t.a);
     if(kind==6&&v.x+v.y*1.36<.36)c=vec3(.96,.31,.025);
-    if(kind==7){
-      c=mix(c,vec3(.15,.66,.92),.17);
-      if(v.y<.115&&abs(v.x-.5)<.29)c=vec3(.0,.44,.72);
-    }
+    if(kind==7&&v.x+v.y*1.36<.36)c=vec3(.0,.44,.72);
   }
   else if(kind==2){c=mix(c,vec3(.93,.69,.23),1.0-smoothstep(.19,.205,v.y));}
   else if(kind==3){
