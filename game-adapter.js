@@ -115,6 +115,7 @@ export class Seat extends Majiang.Player {
     if(this.ui.cancelled?.()) {reply({});return;}
     if(!legal.length){
       if(this.seat===0){
+        if(msg.qipai&&this.ui.showRoundStart)await this.ui.showRoundStart();
         if((msg.hule||msg.pingju)&&this.ui.showResult)await this.ui.showResult(msg);
       }
       reply({});return;

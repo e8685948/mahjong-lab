@@ -169,3 +169,25 @@
 [data-layout=wide] .transfer-score{font-size:19px}
 [data-layout=wide] .transfer-delta{font-size:16px}
 [data-layout=wide] .transfer-name,[data-layout=wide] .transfer-label b{font-size:11px}
+
+/* A short round-opening slate over the new table, independent of settlement. */
+#board .round-announcement.round-start-cue{
+  z-index:17;pointer-events:none;overflow:hidden;
+  background:radial-gradient(ellipse at center,#06151f70,transparent 75%);
+}
+.round-start-panel{
+  width:100%;min-width:0;display:grid;justify-items:center;gap:5px;
+  padding:clamp(13px,4dvmin,34px) 8px;
+  background:linear-gradient(90deg,transparent,#0e242bee 18%,#0b252bf5 50%,#0e242bee 82%,transparent);
+  border-block:1px solid #daba7359;
+}
+.round-start-title{
+  color:#fff0be;font-size:clamp(2.5rem,13dvmin,5rem);line-height:1.12;
+  font-weight:850;letter-spacing:.1em;text-indent:.1em;
+  text-shadow:0 2px 2px #172123,0 0 18px #e6b85960;white-space:nowrap;
+}
+.round-start-honba{color:#f6d38e;font-size:clamp(1rem,4.5dvmin,1.5rem);font-weight:700;letter-spacing:.08em}
+@media(prefers-reduced-motion:no-preference){
+  .round-start-panel{animation:round-start-in .22s ease-out both}
+  @keyframes round-start-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+}

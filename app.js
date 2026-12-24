@@ -32,7 +32,7 @@ import { layoutMeld } from './meld-layout.js';
 import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.34.0';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
-import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.38.0';
+import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.41.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
@@ -249,10 +249,26 @@ let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
   roundCue.hidden=true;
-  roundCue.classList.remove('score-transfer');
+  roundCue.classList.remove('score-transfer','round-start-cue');
   roundCue.setAttribute('aria-live','polite');
   roundCue.replaceChildren();
   if(wait){clearTimeout(wait.timer);wait.resolve(showResult);}
+}
+// The opening announcement is visual only. The host waits for it before
+// acknowledging the deal; guests clear it as soon as a legal decision arrives.
+function announceRoundStart(view){
+  if(!view?.round||!['東','南','西','北'].some(w=>view.round.startsWith(w)))return Promise.resolve();
+  clearRoundCue(false);
+  const panel=create('div','round-start-panel');
+  panel.append(create('strong','round-start-title',view.round));
+  if(Number.isSafeInteger(view.honba)&&view.honba>0)
+    panel.append(create('small','round-start-honba',view.honba+'本場'));
+  roundCue.classList.add('round-start-cue');
+  roundCue.dataset.result='start';roundCue.replaceChildren(panel);roundCue.hidden=false;
+  const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?800:1250;
+  return new Promise(resolve=>{
+    roundCueWait={kind:'start',resolve,timer:setTimeout(()=>clearRoundCue(true),duration)};
+  });
 }
 function layDownHands(result,viewer){
   const root=$('board').querySelector('.board');
@@ -2222,7 +2238,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.40.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.41.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2328,8 +2344,8 @@ function handleGuestMessage(m){
   }
   if(m.type==='win-clear'&&m.number===friendRound&&m.token===guestWinToken){dismissWin();return;}
   if(m.type==='state'&&m.view?.hand&&Array.isArray(m.view.seats)&&m.view.seats.length===4){
-    const round=m.view.round+'/'+m.view.honba;
-    if(guestRoundKey!==round){sound('shuffle');guestRoundKey=round;resetRoundOptions();handOrder=[];stopOwnReflow();clearSeatDeclarations();}
+    const round=m.view.round+'/'+m.view.honba,newRound=guestRoundKey!==round;
+    if(newRound){sound('shuffle');guestRoundKey=round;resetRoundOptions();handOrder=[];stopOwnReflow();clearSeatDeclarations();}
     const view=receiveOpponentGaps.apply(withGuestOrder(m.view));riichi=false;
     const valid=Number.isSafeInteger(m.turn)&&Array.isArray(m.legal)&&m.legal.length;
     const ms=Number.isSafeInteger(m.remainingMs)&&m.remainingMs>=0&&m.remainingMs<=999000?m.remainingMs:null;
@@ -2337,7 +2353,13 @@ function handleGuestMessage(m){
       deadline:ms==null?null:Date.now()+ms,reply:(_,key)=>{if(!guest?.choose(m.turn,key))failRoom('ホストとの接続が切れたよ。');}}:null;
     $('match-message').textContent=typeof m.view.resultMessage==='string'?m.view.resultMessage:'';
     if(view.tableSound==='draw'||view.tableSound==='discard')sound(view.tableSound);
-    liveRender(view);showSeatDeclaration(view.declaration);scheduleAuto();
+    if(valid&&roundCueWait?.kind==='start')clearRoundCue(true);
+    liveRender(view);
+    if(newRound&&!valid){
+      analysisOpen=false;tab(false);scrollSurface();
+      void announceRoundStart(view);
+    }
+    showSeatDeclaration(view.declaration);scheduleAuto();
   }
   if(m.type==='finished'){
     if(m.number!=null&&m.number!==friendRound)return;
@@ -2449,7 +2471,7 @@ async function startMatch(config,host=null,practice=null){
   $('live-hand-view').value='current';paintLiveOpponents();
   current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,assistant,assistantBot:bots[0],bots,speed,friends:Boolean(host),moments:[]};
   if(practice)current.practice=practice;
-  let seeking=!!practice;
+  let seeking=!!practice,openingCue=Promise.resolve();
   const walls=[];
   const book=host?reviewBook():null;
   const match=current;
@@ -2482,6 +2504,7 @@ async function startMatch(config,host=null,practice=null){
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);scheduleAuto();}
     },
+    showRoundStart:()=>openingCue,
     async showResult(event){
       if(s!==session||!game)return;
       const model=game.model;
@@ -2525,7 +2548,17 @@ async function startMatch(config,host=null,practice=null){
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot,api,ui,assistant):i&&isDenno(cpus[i-1])?dennoPlayer(cpus[i-1]):new Seat(i,api,ui,i?cpus[i-1]:assistant));
   const hostRender=()=>{if(!seeking&&!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
-    kaiju(){},redraw(){if(s!==session)return;if(!seeking)sound('shuffle');resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';if(!host)startHands=openingHands(game?.model);hostRender();},update(ev){
+    kaiju(){},redraw(){
+      if(s!==session)return;
+      if(!seeking)sound('shuffle');
+      resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';
+      if(!host)startHands=openingHands(game?.model);
+      hostRender();
+      if(!seeking){
+        analysisOpen=false;tab(false);scrollSurface();
+        openingCue=announceRoundStart(latestSnapshot);
+      }
+    },update(ev){
       if(s!==session)return;
       if(seeking){trackDiscard(gameSeats[0].model,ev);return;}
       playEvent(ev);trackDiscard(gameSeats[0].model,ev);
