@@ -2,9 +2,8 @@ import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.48.0';
-import {outcomeLines,pressureNote} from './advice-outcomes.js?v=0.43.0';
-import {comparisonCandidate,compareEvidence,situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
+import {showCoach,voteGroups} from './coach.js?v=0.50.0';
+import {compareEvidence,situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
@@ -1180,7 +1179,7 @@ function futurePanel(detail,s,rows,rule){
     }catch{fail();}
   };
 }
-function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,legal=[],deep=false,played=''){
+function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep=false,played=''){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1208,9 +1207,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
     const lines=create('ul','advice-details');
     if(next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
     if(row){
-      const nextRow=rows.find(x=>x.key===next?.key);
-      const independent=nextRow?rows:rows.concat(analyzeDiscards(snapshot,legal.map(p=>({key:'d'+p}))));
-      const comparison=recordedComparison(snapshot,row,played)??comparisonCandidate(row,nextRow,independent);
+      const comparison=deep?recordedComparison(snapshot,row,played):null;
       if(comparison){
         const other=comparison.row;
         const groups=compareEvidence(snapshot,row,other,{deep});
@@ -1246,32 +1243,16 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
       }
       const context=situationContext(snapshot);
       if(context)lines.append(create('li','','局面：'+context));
-      const pressure=pressureNote(snapshot,row.p);
-      if(pressure)lines.append(create('li','','着順への影響（仮定）：'+pressure));
-      const outcomes=outcomeLines(snapshot,row.p);
-      if(outcomes.length){
-        const scenarios=create('details','score-scenarios');
-        scenarios.append(create('summary','','点棒・着順シミュレーション'));
-        scenarios.append(create('p','micro','現在の持ち点から単独ロンを仮定。本場・供託を反映。新たな立直・連荘・複数和了は含めない。発生確率やAIの内部評価ではありません。'));
-        for(const outcome of outcomes){
-          scenarios.append(create('b','',outcome.heading),create('p','micro',outcome.note));
-          const cases=create('ul','advice-details');
-          for(const text of outcome.lines)cases.append(create('li','',text));
-          scenarios.append(cases);
-        }
-        detail.append(scenarios);
-      }
-
     }
 
-    const anchor=detail.querySelector('.decision-focus, .future-panel, .attack-projection, .score-scenarios');
+    const anchor=detail.querySelector('.decision-focus, .future-panel, .attack-projection');
     if(reasons.childElementCount){
       detail.insertBefore(create('b','reason-heading','打牌理由（推測）'),anchor);
       detail.insertBefore(reasons,anchor);
     }
     if(defense)paintDefense(detail,snapshot,defense,row,rows,name);
     if(row)paintGuide(detail,row,guideFor(row));
-    if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.attack-projection, .score-scenarios'));
+    if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.attack-projection'));
 
     el.append(detail);
   }
@@ -1387,7 +1368,7 @@ function liveRender(s){
     :active.length?(quickDiscardAllowed(opts)?'あなたの手番 · 1タップで打牌':'あなたの手番 · 2回タップか、卓へスライドで打牌'):'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot,current?.rule,defense,opts.filter(a=>a.kind==='dahai').map(a=>a.p));
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot,current?.rule,defense);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1841,7 +1822,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),replayDiscards(frame),true,frame.key);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),true,frame.key);
 }
 // Research is separate from the player's own match history and statistics.
 const researchBlocked=()=>Boolean(game||guestMatch||guest||lobby||replayJob||benchmarkJob||gameResearchBusy);
@@ -2443,7 +2424,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.49.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.50.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
