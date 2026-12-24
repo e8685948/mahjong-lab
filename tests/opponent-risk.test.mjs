@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../vendor/core.js';
+import {opponentRisk} from '../opponent-risk.js';
+import {riskCounts} from '../risk-data.js';
+import {tileBucket,bucket} from '../risk-buckets.js';
+const snapshot=()=>({seats:Array.from({length:4},()=>({river:[],melds:[],riichi:false}))});
+test('red five and passed tiles are safe only for the corresponding opponents',()=>{
+  const s=snapshot();
+  s.seats[3].river=['m0_*'];
+  s.seats[2].passed=['m5'];
+  s.seats[1].riichi=true;
+  s.seats[1].passed=['m0'];
+  const rows=opponentRisk(s,'m5_');
+  assert.deepEqual(rows.map(r=>r.label),['上家','対面','下家']);
+  assert.match(rows[0].text,/現物でロンなし/);
+  assert.match(rows[1].text,/ロン可能/);
+  assert.match(rows[2].text,/立直後に通過でロンなし/);
+  s.seats[1].hand=['m5'];
+  assert.deepEqual(opponentRisk(s,'m5_'),rows);
+});
+test('full suji, concealed kong, sparse observations and missing data',()=>{
+  const s=snapshot(),a=s.seats[3];
+  a.river=['p2'];
+  assert.equal(tileBucket(a,'p5'),'other');
+  a.river.push('p8');
+  assert.equal(tileBucket(a,'p0'),'suji');
+  a.melds=['s1111','m123-','z555+'];
+  assert.equal(bucket(a),'2-0');
+  assert.match(opponentRisk(s,'z1')[0].text,/聴牌率 資料不足.*ロン可能 資料不足/);
+  delete a.river;
+  assert.equal(opponentRisk(s,'z1')[0].text,'情報なし');
+  assert.deepEqual(opponentRisk({},'m1'),[]);
+});
+test('reference counts and riichi',()=>{
+  for(const [n,h] of Object.values(riskCounts))assert.ok(n>=h&&h>=0);
+  assert.equal(riskCounts.R[0],riskCounts.R[1]);
+  const s=snapshot();
+  s.seats[1].riichi=true;
+  assert.match(opponentRisk(s,'m5')[2].text,/聴牌 .*ロン可能 約[0-9.]+%/);
+});

@@ -42,6 +42,7 @@ import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuT
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.25.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
+import {opponentRisk,riskNote} from './opponent-risk.js?v=0.51.0';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
@@ -1058,6 +1059,21 @@ function guideText(guide){
   if(!guide.waits.length)return '手役はまだ絞れません';
   return guide.waits.some(w=>w.count)?'通常の役なし':'待ち牌はすべて見えています';
 }
+function paintOpponentRisk(detail,snapshot,p){
+  const estimates=opponentRisk(snapshot,p);
+  if(!estimates.length)return;
+  const panel=create('details','decision-more future-panel');
+  panel.append(create('summary','','他家の聴牌と打'+tileName(p)+'の放銃リスク（推定）'));
+  const list=create('ul','advice-details');
+  for(const {label,state,text} of estimates){
+    const item=create('li','');
+    item.append(create('strong','',label),document.createTextNode(state??''),create('br',''),document.createTextNode(text));
+    list.append(item);
+  }
+  panel.append(list,create('p','micro',riskNote));
+  detail.append(panel);
+}
+
 function paintGuide(detail,row,guide){
   const section=create('div','yaku-plan');
   section.append(create('b','',row.shanten?'狙える役（推測）':'待ち牌ごとの役'));
@@ -1251,7 +1267,10 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
       detail.insertBefore(reasons,anchor);
     }
     if(defense)paintDefense(detail,snapshot,defense,row,rows,name);
-    if(row)paintGuide(detail,row,guideFor(row));
+    if(row){
+      paintGuide(detail,row,guideFor(row));
+      paintOpponentRisk(detail,snapshot,row.p);
+    }
     if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.attack-projection'));
 
     el.append(detail);
@@ -2424,7 +2443,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.50.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.51.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
