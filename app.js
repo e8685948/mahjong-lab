@@ -1,3 +1,4 @@
+import {simulationPanel} from './simulation-panel.js?v=0.52.0';
 import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
@@ -1240,6 +1241,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
         detail.append(focus);
       }
       futurePanel(detail,snapshot,deep&&comparison?[row,comparison.row]:[row],rule);
+      simulationPanel(detail,snapshot,[row,comparison?.row,...rows.slice().sort((a,b)=>(b.prob??0)-(a.prob??0))],rule,played);
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
         model.append(create('summary','','短期ツモ期待値（仮定）'));
@@ -2435,7 +2437,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.51.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.52.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
