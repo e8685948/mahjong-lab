@@ -1,7 +1,6 @@
 import {LiveAdvisor} from './live-advisor.js?v=0.54.8';
 import {installPageSwipe} from './page-swipe.js?v=0.54.5';
 import {learnHistory} from './placement.js?v=0.53.0';
-import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.3';
 import {voteGroups} from './coach.js?v=0.50.0';
@@ -14,7 +13,6 @@ import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
 import {friendPerspective} from './replay-analysis.js?v=0.54.8';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks} from './study-tools.js?v=0.54.3';
-import {locateDecision,seekGame} from './retry.js?v=0.27.0';
 import { defenseChoices, recordDiscard, passedTiles } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
 import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
@@ -57,7 +55,6 @@ function recordedEngine(entry){
   return trainingEngine(entry.finished?entry.reviewAI??entry.assistant:entry.assistant);
 }
 const classOf=p=>p[1]==='0'?5:p[1];
-let researchEntries=[], gameResearchBusy=false, auditCache=new WeakMap(), benchmarkJob=null;
 let library=[], game=null, current=null, pending=null, ptr=0, selected='', review=false, statsOpen=false, riichi=false, session=0;
 let lobby=null, guest=null, guestMatch=false, playingFriends=false, friendNames={}, roomConfig=null, friendRound=0;
 try{const a=JSON.parse(localStorage.getItem(LS)||'[]');if(Array.isArray(a))library=a.filter(x=>x?.id&&Array.isArray(x.moments));}catch{}
@@ -75,9 +72,9 @@ function cacheResults(entries=[]){
 }
 function reviewEntries(){
   // Keep the live replay in memory without consuming a saved history slot.
-  const live=current&&!current.finished&&!current.practice&&current.moments.length?current:null;
-  const older=[...bookmarks.values()].filter(row=>row.id!==live?.id&&!library.some(x=>x.id===row.id)&&!researchEntries.some(x=>x.id===row.id));
-  return [...(live?[live]:[]),...library,...researchEntries,...older.map(row=>row.entry)];
+  const live=current&&!current.finished&&current.moments.length?current:null;
+  const older=[...bookmarks.values()].filter(row=>row.id!==live?.id&&!library.some(x=>x.id===row.id));
+  return [...(live?[live]:[]),...library,...older.map(row=>row.entry)];
 }
 const bookmarkReady=loadBookmarks().then(()=>{if(review)study();}).catch(()=>{});
 function recordFinished(entry){
@@ -1182,7 +1179,7 @@ function refreshDecisionClock(){
 }
 let liveAdvisor=null,liveChoice=null,liveAdviceRevision=0;
 const baselineChoice=()=>current?.assistant==='miai'?miaiOption(current.assistantBot):assistantId(current?.assistant);
-const canSwitchLive=()=>!!(liveAdvisor&&current&&!current.finished&&game&&!guestMatch&&!current.practice&&(!playingFriends||trainingEngine(current.assistant)!=='off'));
+const canSwitchLive=()=>!!(liveAdvisor&&current&&!current.finished&&game&&!guestMatch&&(!playingFriends||trainingEngine(current.assistant)!=='off'));
 const displayChoice=()=>canSwitchLive()?(liveChoice??baselineChoice()):baselineChoice();
 function clearLiveAdvisor(){
   liveAdviceRevision++;liveAdvisor?.close();liveAdvisor=null;liveChoice=null;
@@ -1307,10 +1304,6 @@ function completeChoice(a,timedOut=false,slot=null){
   }
   liveAdviceRevision++;$('live-ai-status').textContent='';
   pending=null;riichi=false;armedDiscard=null;previewKey=null;previewTouch=null;
-  if(current.practice){
-    current.practice.first=false;
-    liveRender(p.snapshot);p.reply(a.reply,a.key);return;
-  }
   current.moments.push({canReach:p.legal.some(x=>x.kind==='reach'),canCall:p.legal.some(x=>['chi','pon','daiminkan'].includes(x.kind)),discards:p.snapshot?.hand?.draw?undefined:p.legal.filter(x=>x.kind==='dahai').map(x=>x.p),snapshot:withoutOpponentGaps(p.snapshot),advice:afterRiichi(p.snapshot)?[]:p.advice,chosen:a.label,key:a.key,forced:timedOut||humanOptions(p.legal,auto,afterRiichi(p.snapshot)).length<2});
   liveRender(p.snapshot);if(review)study();
   if(!p.remote)p.reply(a.reply,a.key);
@@ -1388,10 +1381,10 @@ function renderReplayReport(entry,data,summary){
   $('compare-focus').textContent=data.maps?'集計・グラフの対象　'+typeLabel(data.bot):'';
   $('analysis-links').hidden=!!entry.publicOnly||!entry.finished;
   $('quick-goku').disabled=$('quick-naga').disabled=entry.source==='riichilab';
-  $('quick-miai').disabled=!!(game||guestMatch||replayJob||benchmarkJob||!canReplay(entry));
+  $('quick-miai').disabled=!!(game||guestMatch||replayJob||!canReplay(entry));
   $('review-run').textContent=data.multi?'3種のAIを比較':data.maps?'4タイプを比較':'このAIで解析';
   $('review-run').hidden=data.recorded||ready||!canReplay(entry)||Boolean(replayJob);
-  $('review-run').disabled=Boolean(game||guestMatch||benchmarkJob);
+  $('review-run').disabled=Boolean(game||guestMatch);
   $('review-cancel').hidden=!replayJob;
   const checked=summary.checked;
   $('review-match-rate').textContent=checked?statPercent(summary.matches,checked):'—';
@@ -1439,7 +1432,7 @@ async function runMulti(entry){
 }
 async function runReplay(){
   const entry=activeReview;
-  if(!canReplay(entry)||game||guestMatch||benchmarkJob||replayEngine==='recorded')return;
+  if(!canReplay(entry)||game||guestMatch||replayEngine==='recorded')return;
   if(replayEngine==='multi')return runMulti(entry);
   const engine=replayEngine==='compare'?'miai':assistantId(engineOf(replayEngine)), key=replayKey(entry,engine);
   const maps=replayEngine==='compare'?cachedTypes(replayCache,entry.id):null;
@@ -1553,27 +1546,6 @@ function renderComparison(data,moments,locked){
     return button;
   }));
 }
-function jumpReview(id,i){
-  viewOffset=0;selected=id;ptr=i;tab(true);
-  $('analysis-page').scrollIntoView({block:'start'});
-}
-function finishPractice(){
-  const {id,index}=current.practice;
-  current=null;goHome();jumpReview(id,index);
-}
-async function practiceHand(entry,index){
-  if(game||guestMatch||guest||lobby||replayJob)return;
-  enableSound(soundSetting.checked);
-  try{
-    const target=locateDecision(entry,index);
-    const config={...setupChoice(),format:entry.format,rule:entry.rule,cpus:Array(3).fill('standard'),assistant:'off'};
-    await startMatch(config,null,{target,id:entry.id,index,first:true});
-  }catch(e){
-    if(current?.practice)finishPractice();
-    status('この局面は復元できないよ。別の判断を選んでね。');
-    console.warn(e);
-  }
-}
 let activeReview,reviewBase,viewOffset=0;
 const perspectives=new WeakMap();
 function reviewView(base){
@@ -1671,7 +1643,7 @@ async function removeReview(id){
       if(old&&localStorage.getItem(LS)===next)localStorage.setItem(LS,old);
       throw error;
     }
-    library=library.filter(keep);researchEntries=researchEntries.filter(keep);
+    library=library.filter(keep);
     for(const key of replayCache.keys())if(belongsToMatch(key,id))replayCache.delete(key);
     try{
       const cache=JSON.parse(localStorage.getItem(REPLAY_CACHE_KEY)||'[]');
@@ -1695,7 +1667,6 @@ async function removeReview(id){
 function study(){
   const entry=reviewView(paintHistory()),m=entry?.moments||[];
   activeReview=entry;
-  refreshResearch(entry);
   configureReplayEntry(entry);
   $('review-jumps').hidden=!m.length;
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('review-report').hidden=!m.length;
@@ -1724,117 +1695,6 @@ function study(){
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
   else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key);
 }
-// Research is separate from the player's own match history and statistics.
-const researchBlocked=()=>Boolean(game||guestMatch||guest||lobby||replayJob||benchmarkJob||gameResearchBusy);
-function researchCard(parent,title,value,detail){
-  const card=create('div','research-data-row');
-  card.append(create('small','micro',title),create('strong','',value));
-  if(detail)card.append(create('small','micro',detail));
-  parent.append(card);
-}
-const ratioText=(n,d)=>d?n+' / '+d:'—';
-function refreshResearch(entry=activeReview){
-  $('research-import').disabled=researchBlocked();
-  const source=entry?.source==='riichilab';
-  $('research-audit').hidden=!source;
-  const link=$('research-source-link');
-  if(source){link.href=/^https:\/\/riichi\.dev\/games\/[a-f0-9-]{36}$/i.test(entry.sourceUrl||'')?entry.sourceUrl:'https://riichi.dev/games';link.textContent='原典：RiichiLab ↗';}
-  $('research-audit-run').disabled=researchBlocked();
-  $('benchmark-run').disabled=researchBlocked();
-  $('benchmark-cancel').hidden=!benchmarkJob;
-  if(source)paintResearchAudit(entry);
-}
-function paintResearchAudit(entry){
-  const el=$('research-audit-result');el.replaceChildren();
-  const r=auditCache.get(entry);
-  if(!r)return;
-  const grid=create('div','research-data-grid');
-  researchCard(grid,'向聴数が最小の打牌',ratioText(r.bestShanten,r.efficiency),'比較できた打牌 '+r.efficiency+'手');
-  researchCard(grid,'最小向聴・受入れ最多',ratioText(r.bestUkeire,r.efficiency),'同じ向聴数の候補で比較');
-  researchCard(grid,'立直者への最小危険度',ratioText(r.safest,r.defense),'危険度は推定指標');
-  researchCard(grid,'実際にロンされた打牌',ratioText(r.ron,r.observed),'対立直・結果が確認できる手');
-  el.append(grid,create('p','micro','対立直時の危険度別実績（実際に切った牌のみ、全他家への即時ロンを集計）。現物でも別の相手への放銃はあり得ます。'));
-  const risks=create('div','research-data-grid');
-  for(const g of r.buckets)researchCard(risks,g.label,ratioText(g.ron,g.observed),'放銃 / 観測');
-  el.append(risks,create('p','micro','選択された打牌・少数局面の観測値であり、個別の放銃確率やAIの強さではありません。受入れ重視以外の合理的な選択もあります。'));
-  for(const {index,reason} of r.examples.slice(0,5)){
-    const f=entry.moments[index],b=create('button','research-jump',f.snapshot.round+' · '+f.chosen+' · '+reason);
-    b.type='button';b.onclick=()=>{ptr=index;study();$('review-board').scrollIntoView({block:'start'});};el.append(b);
-  }
-}
-$('research-import').onclick=async()=>{
-  if(researchBlocked())return;
-  const notice=$('research-import-status'),file=$('research-file').files[0];
-  if(!file){notice.textContent='RiichiLabからダウンロードした終了済み牌譜を選んでね。';return;}
-  gameResearchBusy=true;refreshResearch();notice.textContent='牌譜を確認中…';
-  try{
-    const {importRiichiLab}=await import('./riichilab-import.js?v=0.45.0');
-    const raw=await readResearchFile(file);
-    const id=file.name?.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0];
-    const e=importRiichiLab(raw,{player:Number($('research-seat').value),sourceUrl:id?'https://riichi.dev/games/'+id:''});
-    if(game||guestMatch||guest||lobby||!review)throw Error('対局を終了してから読み込んでね。');
-    researchEntries=[e,...researchEntries.filter(x=>x.id!==e.id)].slice(0,8);
-    if(!e.perspective)e.perspective=e.moments[0].snapshot.seats[0].name||'研究対象';
-    filterDay='';selected=e.id;ptr=0;viewOffset=0;
-    notice.textContent=e.label+' · '+e.moments.length+'手を読み込みました。AIを選んで解析できます。';
-    study();
-  }catch(e){notice.textContent=e?.message||'牌譜を読み込めませんでした。';}
-  finally{gameResearchBusy=false;refreshResearch();}
-};
-$('research-audit-run').onclick=async()=>{
-  const entry=activeReview;if(researchBlocked()||entry?.source!=='riichilab')return;
-  gameResearchBusy=true;refreshResearch();
-  $('research-audit-result').textContent='集計中…';
-  await new Promise(resolve=>setTimeout(resolve,0));
-  try{auditCache.set(entry,auditResearch(entry));if(activeReview===entry)paintResearchAudit(entry);}
-  catch(e){$('research-audit-result').textContent='集計できませんでした。'+(e?.message||'');}
-  finally{gameResearchBusy=false;refreshResearch();}
-};
-const benchmarkChoices=['standard','strong','defensive','denno','efficiency','pressure','miai','miai-A','miai-C','miai-H','epsilon','pxr'];
-const benchmarkName=id=>engineOf(id)==='miai'?'Miai '+botOf(id):cpuLabel(id);
-const benchmarkInputs=Array.from({length:4},(_,i)=>{
-  const label=create('label','','席 '+(i+1)),select=create('select');
-  select.replaceChildren(...benchmarkChoices.map(id=>new Option(benchmarkName(id),id)));
-  select.value=['standard','strong','defensive','denno'][i];
-  label.append(select);$('benchmark-models').append(label);return select;
-});
-function cancelBenchmark(){benchmarkJob?.controller.abort();}
-function paintBenchmark(data){
-  const el=$('benchmark-results');el.replaceChildren();
-  if(!data?.summary?.length)return;
-  const grid=create('div','research-data-grid');
-  for(const r of data.summary){
-    if(!r.games)continue;
-    researchCard(grid,benchmarkName(r.model), (r.rankSum/r.games).toFixed(2)+'位',
-      r.games+'席戦 · トップ '+ratioText(r.top,r.games)+' · ラス '+ratioText(r.last,r.games)+' · 平均 '+Math.round(r.scoreSum/r.games).toLocaleString('ja-JP')+'点 · 和了 '+ratioText(r.wins,r.hands)+' · 放銃 '+ratioText(r.deals,r.hands));
-  }
-  el.append(grid,create('p','micro','同じモデルを複数席に置いた場合は合算。完了した対戦だけ集計。公式RiichiLabのレートとは別です。'));
-}
-$('benchmark-run').onclick=async()=>{
-  if(researchBlocked())return;
-  const status=$('benchmark-status'),controller=new AbortController(),job={controller};
-  benchmarkJob=job;refreshResearch();
-  benchmarkInputs.forEach(el=>el.disabled=true);
-  $('benchmark-format').disabled=$('benchmark-games').disabled=true;
-  $('benchmark-results').replaceChildren();status.textContent='AIを準備中…';
-  try{
-    const {runBenchmark}=await import('./ai-benchmark.js?v=0.45.0');
-    const r=await runBenchmark({models:benchmarkInputs.map(el=>el.value),format:$('benchmark-format').value,
-      games:Number($('benchmark-games').value),rule:'tenhou',signal:controller.signal,onProgress:p=>{
-        if(benchmarkJob!==job)return;
-        status.textContent=(p.phase==='loading'?'AIを準備中…':p.detail||'自動対戦中…')+' '+p.completed+' / '+p.total+'戦';
-        paintBenchmark(p);
-      }});
-    paintBenchmark(r);status.textContent=(r.status==='cancelled'?'中止しました':'完了しました')+' · '+r.completed+' / '+r.total+'戦';
-  }catch(e){if(e?.benchmark)paintBenchmark(e.benchmark);status.textContent=controller.signal.aborted?'中止しました。':'対戦を完了できませんでした。'+(e?.message||'');}
-  finally{
-    if(benchmarkJob===job)benchmarkJob=null;
-    benchmarkInputs.forEach(el=>el.disabled=false);
-    $('benchmark-format').disabled=$('benchmark-games').disabled=false;
-    refreshResearch();if(review)study();
-  }
-};
-$('benchmark-cancel').onclick=cancelBenchmark;
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
 const dateFormat=new Intl.DateTimeFormat('ja-JP',{dateStyle:'short',timeStyle:'short'});
@@ -1921,7 +1781,6 @@ function paintStats(){
 }
 function showStats(){
   if(roundCueWait)return;
-  cancelBenchmark();
   statsOpen=true;review=false;
   $('play-page').hidden=true;$('study-page').hidden=true;$('stats-page').hidden=false;
   $('play-tab').setAttribute('aria-pressed','false');$('study-tab').setAttribute('aria-pressed','false');
@@ -1939,7 +1798,6 @@ function refreshTopOptions(replayVisible=false){
 }
 function tab(toStudy){
   if(toStudy&&roundCueWait)return;
-  if(!toStudy)cancelBenchmark();
   statsOpen=false;$('stats-page').hidden=true;$('stats-tab').setAttribute('aria-pressed','false');
   analysisOpen=toStudy||analysisOpen;
   if(toStudy&&!review||review&&!toStudy&&!game&&!guestMatch)releaseOrientation();
@@ -2032,7 +1890,7 @@ function paintAuto(){for(const button of autoButtons){
 function resetRoundOptions(){Object.assign(auto,ROUND_AUTO_DEFAULTS);paintAuto();}
 function scheduleAuto() {
   clearTimeout(autoTimer);
-  if(!pending||pending.sent||current?.practice?.first||$('quit-dialog').open)return;
+  if(!pending||pending.sent||$('quit-dialog').open)return;
   const p=pending,locked=afterRiichi(p.snapshot),a=automaticAction(humanOptions(p.legal,auto,locked),{...auto,locked});
   if(a)autoTimer=setTimeout(()=>{if(pending===p&&!$('quit-dialog').open)choose(a);},a.kind==='pass'?0:270);
 }
@@ -2200,7 +2058,7 @@ $('review-external').onchange=event=>{
   if(!service||disabled)return;
   if(Object.hasOwn(services,service)){openArchive(reviewBase,activeReview,service);return;}
   if(service!=='miai')return;
-  if(!canReplay(activeReview)||game||guestMatch||replayJob||benchmarkJob)return;
+  if(!canReplay(activeReview)||game||guestMatch||replayJob)return;
   const data=replayChoice(activeReview);
   replayEngine=miaiOption(data.engine==='miai'?data.bot:activeReview.assistantBot);
   replayError='';
@@ -2346,7 +2204,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.8'});
+        const link=friendInviteURL(location.href,id,{revision:'0.55.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2528,8 +2386,8 @@ class FriendSeat extends Seat {
     this.room.ask(this.slot,view,options,reply,rows);
   }
 }
-async function startMatch(config,host=null,practice=null){
-  cancelReplay();cancelBenchmark();clearLiveAdvisor();
+async function startMatch(config,host=null){
+  cancelReplay();clearLiveAdvisor();
   const s=host?session:++session,f=matchFormat(config.format),preset=rulePreset(config.rule),speed=cpuSpeed(config.speed),clockSeconds=clockLimit(config.clockSeconds);
   if(host&&$('room-start').dataset.busy==='1')return;
   const out=host?($('live').hidden?$('lobby-status'):$('match-message')):$('start-status');
@@ -2585,9 +2443,8 @@ async function startMatch(config,host=null,practice=null){
   if(host)$('format-badge').textContent='友人卓 '+friendRound+'戦目 · '+f.label+' · '+ruleLabel(preset);
   $('live-hand-view').value='current';paintLiveOpponents();
   current={id:new Date().toISOString().replace(/[:.]/g,'-'),label:(host?'友人卓 '+friendRound+'戦目 · ':'')+new Date().toLocaleString('ja-JP',{dateStyle:'short',timeStyle:'short'})+' '+f.label+' · '+ruleLabel(preset),format:f.id,rule:preset,cpus,assistant,assistantBot:bots[0],bots,speed,friends:Boolean(host),moments:[]};
-  if(practice)current.practice=practice;
-  if(!practice&&(!host||assistant!=='off'))liveAdvisor=new LiveAdvisor(f.eastOnly);
-  let seeking=!!practice,openingCue=Promise.resolve();
+  if(!host||assistant!=='off')liveAdvisor=new LiveAdvisor(f.eastOnly);
+  let openingCue=Promise.resolve();
   const walls=[];
   const book=host?reviewBook():null;
   const match=current;
@@ -2616,7 +2473,7 @@ async function startMatch(config,host=null,practice=null){
     record:book?.record,snapshot,observe:(msg,model,legal)=>{if(s===session)liveAdvisor?.observe(msg,model,legal);},cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
       book?.record(0,p.snapshot,p.advice);
-      if(!practice&&timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
+      if(timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);refreshLiveAdvice(p);scheduleAuto();}
     },
@@ -2662,21 +2519,18 @@ async function startMatch(config,host=null,practice=null){
     return Promise.resolve(null);
   }};
   gameSeats=[0,1,2,3].map(i=>i&&cpus[i-1]==='friend'?new FriendSeat(i,host,seating[i-1].slot,api,ui,assistant):i&&isDenno(cpus[i-1])?dennoPlayer(cpus[i-1]):new Seat(i,api,ui,i?cpus[i-1]:assistant));
-  const hostRender=()=>{if(!seeking&&!pending)liveRender(snapshot(gameSeats[0]));};
+  const hostRender=()=>{if(!pending)liveRender(snapshot(gameSeats[0]));};
   gameSeats[0].view={
     kaiju(){},redraw(){
       if(s!==session)return;
-      if(!seeking)sound('shuffle');
+      sound('shuffle');
       resetRoundOptions();trackDiscard(gameSeats[0].model);handOrder=[];stopOwnReflow();clearSeatDeclarations();$('match-message').textContent='';
       if(!host)startHands=openingHands(game?.model);
       hostRender();
-      if(!seeking){
-        analysisOpen=false;tab(false);scrollSurface();
-        openingCue=announceRoundStart(latestSnapshot);
-      }
+      analysisOpen=false;tab(false);scrollSurface();
+      openingCue=announceRoundStart(latestSnapshot);
     },update(ev){
       if(s!==session)return;
-      if(seeking){trackDiscard(gameSeats[0].model,ev);return;}
       playEvent(ev);trackDiscard(gameSeats[0].model,ev);
       hostRender();showSeatDeclaration(seatDeclaration(ev,gameSeats[0]._menfeng));
       if(ev?.hule){
@@ -2725,14 +2579,7 @@ async function startMatch(config,host=null,practice=null){
     if(pending&&!resolveLocalReaction()){liveRender(pending.snapshot);scheduleAuto();}
     if(host)for(const [slot,id] of Object.entries(roomViewers))host.prioritizeRon(Number(slot),game.ronPriority(id));
   });
-  let resume;
-  if(practice){
-    game.last=()=>{if(s===session)finishPractice();};
-    resume=seekGame(game,practice.target);
-    seeking=false;
-    $('format-badge').textContent='打ち直し · 成績対象外';
-    status('打ち直し · この局のみ');
-  }else if(!host){
+  if(!host){
     const deal=game.qipai.bind(game);
     game.qipai=()=>{
       const shan=new Majiang.Shan(rules);
@@ -2761,7 +2608,7 @@ async function startMatch(config,host=null,practice=null){
     const duplicate=cpus.some((other,j)=>i!==j&&other===c&&bots[j+1]===bots[i+1]);
     return engineLabel(c,bots[i+1])+(duplicate?String(i+1):'');
   })];
-  game.dwell=0;game.wait=0;updateLayout();refreshTopOptions();if(resume)resume();else game.kaiju();
+  game.dwell=0;game.wait=0;updateLayout();refreshTopOptions();game.kaiju();
 }
 function endScreen(rank,score,point){
   handDock.hidden=true;turnChoices.replaceChildren();
@@ -2823,12 +2670,12 @@ $('home').onclick=()=>{
   if(roundCueWait)return;
   if(game||guestMatch){
     if(quit.open)return;
-    $('quit-desc').textContent=current?.practice?'打ち直しを終了して元の局面に戻るよ。':playingFriends?'退出すると全員の対局が終了します。今回の対局の牌譜とお気に入りは保存されません。':'途中で終了すると、今回の対局の牌譜とお気に入りは保存されません。';
-    quit.querySelector('[value="quit"]').textContent=current?.practice?'終了して牌譜へ':'終了してタイトルへ';
+    $('quit-desc').textContent=playingFriends?'退出すると全員の対局が終了します。今回の対局の牌譜は保存されません。':'途中で終了すると、今回の対局の牌譜は保存されません。';
+    quit.querySelector('[value="quit"]').textContent='終了してタイトルへ';
     quit.returnValue='stay';clearTimeout(autoTimer);quit.showModal();
   }else goHome();
 };
-quit.onclose=()=>{if(quit.returnValue==='quit'){if(current?.practice)finishPractice();else goHome();}else scheduleAuto();};
+quit.onclose=()=>{if(quit.returnValue==='quit')goHome();else scheduleAuto();};
 cacheResults(library);
 
 function refreshSetupSummary(){

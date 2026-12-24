@@ -1,11 +1,10 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.54.9"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.54.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.41.0"><link rel="stylesheet" href="./review-analysis.css?v=0.54.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.31.1"><link rel="stylesheet" href="./night-table.css?v=0.31.1"><link rel="stylesheet" href="./table-aids.css?v=0.36.2"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.54.0">
+<title>Mahjong Lab | 麻雀練習室</title><link rel="stylesheet" href="./style.css?v=0.55.0"><link rel="stylesheet" href="./tile-depth.css?v=0.17.6"><link rel="stylesheet" href="./dora-glow.css?v=0.17.10"><link rel="stylesheet" href="./landscape.css?v=0.54.6"><link rel="stylesheet" href="./stats.css?v=0.19.1"><link rel="stylesheet" href="./win-result.css?v=0.41.0"><link rel="stylesheet" href="./review-analysis.css?v=0.55.0"><link rel="stylesheet" href="./table-colors.css?v=0.17.0"><link rel="stylesheet" href="./webgl-table.css?v=0.19.1"><link rel="stylesheet" href="./mobile.css?v=0.55.0"><link rel="stylesheet" href="./night-table.css?v=0.31.1"><link rel="stylesheet" href="./table-aids.css?v=0.36.2"><link rel="stylesheet" href="./yaku-guide.css?v=0.25.0"><link rel="stylesheet" href="./defense.css?v=0.26.0"><link rel="stylesheet" href="./study-tools.css?v=0.55.0">
 <link rel="stylesheet" href="./archive.css?v=0.38.0">
 <link rel="stylesheet" href="./portrait.css?v=0.35.0">
 <link rel="stylesheet" href="./review-history.css?v=0.54.7">
-<link rel="stylesheet" href="./research.css?v=0.45.0">
-<link rel="stylesheet" href="./coach.css?v=0.38.0"><link rel="stylesheet" href="./focus.css?v=0.54.3"><link rel="stylesheet" href="./review-navigation.css?v=0.54.8"></head>
+<link rel="stylesheet" href="./coach.css?v=0.38.0"><link rel="stylesheet" href="./focus.css?v=0.55.0"><link rel="stylesheet" href="./review-navigation.css?v=0.54.8"></head>
 <body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
@@ -87,41 +86,6 @@
         <option value="">外部サービスを選択</option><option value="goku" id="quick-goku">極雀で解析</option><option value="naga" id="quick-naga">NAGAで解析</option><option value="miai" id="quick-miai">Miaiで解析</option>
       </select></div>
     </div></div>
-    <details id="research-panel" class="research-panel" hidden>
-      <summary>AI研究室・公開牌譜</summary>
-      <div class="research-body">
-        <section aria-labelledby="research-import-title">
-          <h2 id="research-import-title">RiichiLabの公開牌譜を検討</h2>
-          <p class="micro">終了済み四人麻雀のMJAIログ（JSONL / GZ）を読み込み、選んだ席の打牌をAIで解析できます。個人成績には入りません。</p>
-          <p><a href="https://riichi.dev/games" target="_blank" rel="noopener noreferrer">公開牌譜一覧 ↗</a> · <a href="https://riichi.dev/leaderboard" target="_blank" rel="noopener noreferrer">AIランキング ↗</a></p>
-          <div class="research-inputs">
-            <label>牌譜ファイル<input id="research-file" type="file" accept=".jsonl,.json,.gz,application/gzip,application/json,text/plain"></label>
-            <label>検討する席<select id="research-seat"><option value="0">開始時の席 1</option><option value="1">開始時の席 2</option><option value="2">開始時の席 3</option><option value="3">開始時の席 4</option></select></label>
-            <button id="research-import" type="button">読み込んで検討</button>
-          </div>
-          <p id="research-import-status" class="micro" role="status"></p>
-          <p class="micro">読み込みはこのタブ内（お気に入りで保存可）。牌譜は外部へ送信しません。出典：<a href="https://riichi.dev/terms" target="_blank" rel="noopener noreferrer">RiichiLab</a>（2026/12/13 UTC以降の終了対局は <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>、それ以前は個人・非商用研究のみ）。</p>
-          <div id="research-audit" hidden>
-            <h2>解説ロジックの検証</h2><p class="micro"><a id="research-source-link" target="_blank" rel="noopener noreferrer" href="https://riichi.dev/games">原典：RiichiLab ↗</a></p>
-            <p class="micro">実際の打牌と牌効率・対立直の危険度の目安を比較。AIの意図や正解を断定するものではありません。</p>
-            <button type="button" id="research-audit-run">選択中の牌譜を集計</button>
-            <div id="research-audit-result" aria-live="polite"></div>
-          </div>
-        </section>
-        <section aria-labelledby="benchmark-title">
-          <h2 id="benchmark-title">AI同士の自動対戦</h2>
-          <p class="micro">端末内で4席のAIを対戦させ、平均順位・トップ率・打点を比較します。少数試合の結果は実力の確定値ではありません。4戦で各AIの起家を一巡します。モデルによって初回取得や推論に数分以上かかります。pxrは非商用のみ。</p>
-          <div class="research-benchmark-grid" id="benchmark-models"></div>
-          <div class="research-inputs">
-            <label>形式<select id="benchmark-format"><option value="east">東風戦</option><option value="south">半荘戦</option></select></label>
-            <label>試合数<select id="benchmark-games"><option value="1" selected>1戦</option><option value="4">4戦</option><option value="8">8戦</option><option value="12">12戦</option></select></label>
-            <button id="benchmark-run" type="button">自動対戦を開始</button><button id="benchmark-cancel" type="button" hidden>中止</button>
-          </div>
-          <p id="benchmark-status" class="micro" role="status"></p>
-          <div id="benchmark-results" aria-live="polite"></div>
-        </section>
-      </div>
-    </details>
     <p id="empty-study">対局を終えると、ここで一手ずつ振り返れます。</p>
     <section class="review-report" id="review-report" aria-label="牌譜の採点" hidden>
       <p id="review-progress" class="review-progress" role="status"></p>
@@ -211,7 +175,7 @@
   <p id="archive-missing" hidden></p>
   <button id="archive-local">表示中の視点を保存（麻雀ラボ形式）</button>
 </dialog>
-<dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p id="quit-desc">途中で終了すると、今回の対局の牌譜とお気に入りは保存されません。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
+<dialog id="quit-dialog" aria-labelledby="quit-title"><form method="dialog"><h2 id="quit-title">対局を終了する？</h2><p id="quit-desc">途中で終了すると、今回の対局の牌譜は保存されません。</p><div class="quit-actions"><button type="submit" value="stay" autofocus>対局に戻る</button><button type="submit" value="quit" class="primary">終了してタイトルへ</button></div></form></dialog>
 <dialog id="relay-dialog" aria-labelledby="relay-title"><form method="dialog" id="relay-form">
   <h2 id="relay-title">友人卓の中継設定</h2>
   <p class="micro">別の回線で直接つながらないとき、利用中のTURN中継サービスの接続情報を入れてね。このページにだけ保持し、招待リンクや対局記録には入れないよ。</p>
@@ -250,4 +214,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script defer src="./vendor/classic.js?v=0.38.0"></script><script type="module" src="./app.js?v=0.54.9"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script defer src="./vendor/classic.js?v=0.38.0"></script><script type="module" src="./app.js?v=0.55.0"></script></body></html>

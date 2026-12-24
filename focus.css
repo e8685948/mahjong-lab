@@ -7,12 +7,12 @@
 .practice-title img:last-child{transform:rotate(12deg) translateY(4px)}
 #start-pane #setup-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:none;gap:10px;margin:0 0 10px}
 #start-pane #setup-options select,#start-pane input:not([type=checkbox]){width:100%;min-width:0;min-height:44px;font-size:16px;background:#0b2026;color:#fff;border:1px solid #486664;border-radius:10px;padding:6px}
-.setup-fold,.analysis-fold{grid-column:1/-1;background:#0c2129;border-radius:12px;border:1px solid #315054;min-width:0}
-.setup-fold summary,.analysis-fold summary,.decision-more summary{cursor:pointer;min-height:46px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;padding:10px 12px}
+.setup-fold{grid-column:1/-1;background:#0c2129;border-radius:12px;border:1px solid #315054;min-width:0}
+.setup-fold summary,.decision-more summary{cursor:pointer;min-height:46px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;padding:10px 12px}
 .setup-fold summary small{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto;max-width:48%;color:#abdbce;font-size:13px}
-.setup-fold summary::after,.analysis-fold summary::after,.decision-more summary::after{content:'＋';color:#90dec6;margin-left:auto}
+.setup-fold summary::after,.decision-more summary::after{content:'＋';color:#90dec6;margin-left:auto}
 .setup-fold>summary::after{margin-left:0}
-:is(.setup-fold,.analysis-fold,.decision-more)[open]>summary::after{content:'−'}
+:is(.setup-fold,.decision-more)[open]>summary::after{content:'−'}
 .setup-inside{display:grid;gap:12px;padding:12px;border-top:1px solid #315054;grid-template-columns:minmax(0,1fr)}
 .setup-inside label:not(.toggle){display:grid;gap:5px}
 #start-pane #cpu-setup .cpu-grid{display:grid;grid-template-columns:1fr;gap:8px}
@@ -22,18 +22,10 @@
 #start-pane #start-status:empty,.review-progress:empty{display:none}
 #start-pane p.micro{max-width:none;font-size:13px}
 #study-page .review-report,#study-page #review-jumps,.discard-explanation{background:#112a31;border:1px solid #345359;border-radius:15px}
-.analysis-fold[open]{padding:0 10px 10px}
-.analysis-fold[open] .review-model-bar{margin-top:10px}
 .review-metric{background:transparent;border:0;border-radius:0;justify-items:center}
 .review-metric+.review-metric{border-left:1px solid #395457}
-#review-jumps #jump-board{flex:none;font-size:14px;padding:4px 12px}
-#study-actions{flex-wrap:wrap}
-#study-actions button{min-height:44px;flex:1 1 auto}
-#study-actions #jump-reason,.pager button{color:#baf6dd;background:#163b3b}
+.pager button{color:#baf6dd;background:#163b3b}
 #empty-study{padding:28px 16px;border:1px dashed #4a686a;border-radius:16px;text-align:center}
-.decision-focus{margin:10px 0;padding:12px;background:#0b2027;border-left:3px solid #e6c27f;border-radius:8px;line-height:1.65;font-size:15px;color:#e8f4ef}
-.decision-focus strong{color:#ffdf9e;font-size:15px}
-.decision-focus p{margin:5px 0}
 .decision-more summary{color:#99e2ce;padding:6px 0}
 .decision-more ul.advice-details{font-size:14px;padding-left:18px;margin:6px 0 12px}
 [data-layout=stacked] #live .controls{background:#10272c;border:1px solid #32504f;border-radius:15px}

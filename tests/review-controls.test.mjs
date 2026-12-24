@@ -25,9 +25,9 @@ test('only live game retains layout and 3D toggle controls',()=>{
   assert.match(html,/id="tilt-toggle"/);assert.match(html,/id="layout-toggle"/);
 });
 
-test('streamlined review hides research and removes favorite, replay, numbered navigation and jump controls',()=>{
+test('streamlined review removes research, favorite, replay, numbered navigation and jump controls',()=>{
   const html=read('index.html'),tools=read('study-tools.js');
-  assert.match(html,/<details id="research-panel"[^>]* hidden>/);
+  assert.doesNotMatch(html,/id="research-panel"|href="\.\/research\.css/);
   for(const id of ['study-star','study-retry','study-actions','study-note','jump-board','jump-reason','review-timeline'])assert.doesNotMatch(html,new RegExp('id="'+id+'"'));
   assert.doesNotMatch(tools,/★ 保存局面/);
   assert.doesNotMatch(tools,/悪手ランキング|判断別一致率/);
@@ -50,7 +50,7 @@ test('review removes ranking and decision breakdown controls without removing ov
 
 test('AI services follow the player selector and the three overall metrics directly precede the board',()=>{
   const html=read('index.html'),focus=read('focus.css');
-  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
+  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="empty-study"'));
   assert.match(controls,/<label for="review-player">対象<\/label><select id="review-player">/);
   assert.match(controls,/<label for="review-engine">解析<\/label>\s*<select id="review-engine">/);
   assert(controls.indexOf('id="review-player"')>controls.indexOf('id="matches"'));
@@ -105,7 +105,7 @@ test('replay hides the routine friend sharing message without removing perspecti
 
 test('external analysis is a matching dropdown, not an accordion or automatic external submission',()=>{
   const html=read('index.html'),app=read('app.js');
-  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
+  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="empty-study"'));
   assert.match(controls,/<label for="review-external">外部<\/label><select id="review-external">/);
   assert.match(controls,/<option value="goku" id="quick-goku">極雀で解析<\/option>/);
   assert.match(controls,/<option value="naga" id="quick-naga">NAGAで解析<\/option>/);
@@ -183,4 +183,27 @@ test('Kumoko displays real recommendations only in replay, never live play or pu
   assert.match(app,/tileName\(graph.best.tile\)\+'を切りたいくもー'/);
   assert.match(app,/cloud.src='\.\/assets\/kumoko\.png\?v=0\.54\.9'/);
   assert.match(css,/#review-board \.kumoko-hint\{position:absolute;right:6px;bottom:7px/);
+});
+
+test('removed UI has no stale app event bindings or retry entry points, but offline research remains',()=>{
+  const app=read('app.js');
+  assert.doesNotMatch(app,/\$\('(?:research-|benchmark-)[^']+'\)|\b(?:practiceHand|finishPractice|researchEntries|benchmarkJob)\b/);
+  for(const f of ['ai-benchmark.js','research-check.js','riichilab-import.js','retry.js'])assert(read(f).length>0);
+  // Legacy bookmarked recordings, whole-table JSON, and friend review remain usable.
+  assert.match(app,/loadBookmarks\(\)/);
+  assert.match(app,/older\.map\(row=>row\.entry\)/);
+  assert.match(app,/await removeBookmarks\(id\)/);
+  assert.match(app,/openArchive\(reviewBase,activeReview,service\)/);
+  assert.match(app,/current\.paipu=paipu;current\.walls=walls/);
+});
+test('literal application DOM references match static or explicitly created DOM IDs',()=>{
+  const html=read('index.html'),app=read('app.js');
+  const ids=[...html.matchAll(/\bid="([\w-]+)"/g)].map(x=>x[1]);
+  assert.equal(new Set(ids).size,ids.length,'duplicate HTML id');
+  const available=new Set([...ids,...Array.from(app.matchAll(/\.id='([\w-]+)'/g),x=>x[1])]);
+  const referenced=new Set(Array.from(app.matchAll(/\$\('([\w-]+)'\)/g),x=>x[1]));
+  assert.deepEqual([...referenced].filter(id=>!available.has(id)),[],'missing DOM node');
+  for(const args of html.matchAll(/\baria-controls="([^"]+)"/g)){
+    for(const id of args[1].split(/\s+/))assert(available.has(id),'missing aria-controls target '+id);
+  }
 });

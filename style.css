@@ -275,7 +275,6 @@ button.brand:hover b{color:var(--gold)}
   [data-layout=wide] .review-main:has(.has-chart-layout) #seek{margin:0;min-width:0}
   [data-layout=wide] .review-main:has(.has-chart-layout) #review-board{grid-column:1/-1;min-width:0}
   [data-layout=wide] #study-page:has(.has-chart-layout) .study-head select{padding:.15rem .42rem}
-  [data-layout=wide] #study-page:has(.has-chart-layout) .study-head #export{padding:.2rem .5rem;font-size:.77rem}
   [data-layout=wide] .has-chart-layout .round-info{min-height:21px}
   [data-layout=wide] .has-chart-layout .round-info .tile{width:13px}
   [data-layout=wide] .has-chart-layout .own .hand.hand-with-charts{--lift:19px;--drop:11px;--chart-face:26px}
