@@ -1,6 +1,7 @@
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.38.0';
+import {showCoach,voteGroups} from './coach.js?v=0.42.0';
+import {comparisonCandidate,compareDiscards,situationContext} from './advice-comparison.js?v=0.42.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
@@ -1138,7 +1139,7 @@ function wideGuide(s,list,enabled,defense){
   button.hidden=false;
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
-function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null){
+function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,legal=[],deep=false){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1167,6 +1168,20 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null){
       (row.tiles.length?'（'+row.tiles.length+'種）':'')));
     if(intent.length)lines.append(create('li','','狙い（推測）：'+intent.join(' ／ ')));
     if(next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
+    if(row){
+      const nextRow=rows.find(x=>x.key===next?.key);
+      const independent=nextRow?rows:rows.concat(analyzeDiscards(snapshot,legal.map(p=>({key:'d'+p}))));
+      const comparison=comparisonCandidate(row,nextRow,independent);
+      if(comparison){
+        const item=create('li','','候補比較（'+comparison.source+'）');
+        const comparisons=create('ul','advice-details');
+        for(const fact of compareDiscards(snapshot,row,comparison.row,{deep}))comparisons.append(create('li','',fact));
+        item.append(comparisons);lines.append(item);
+      }
+      const context=situationContext(snapshot);
+      if(context)lines.append(create('li','','局面：'+context));
+    }
+
     if(lines.childElementCount)detail.append(lines);
 
     el.append(detail);
@@ -1298,7 +1313,7 @@ function liveRender(s){
     :active.length?(quickDiscardAllowed(opts)?'あなたの手番 · 1タップで打牌':'あなたの手番 · 2回タップか、卓へスライドで打牌'):'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot,current?.rule,defense);
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,current?.assistantBot,current?.rule,defense,opts.filter(a=>a.kind==='dahai').map(a=>a.p));
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1749,7 +1764,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)));
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),replayDiscards(frame),true);
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
@@ -2238,7 +2253,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.41.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.42.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

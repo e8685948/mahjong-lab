@@ -1,3 +1,4 @@
+import {compareDiscards,situationContext} from './advice-comparison.js?v=0.42.0';
 import {tileName} from './game-adapter.js?v=0.38.0';
 import {defenseChoices,replayDiscards} from './defense.js?v=0.26.0';
 import {analyzeDiscards,shantenLabel} from './tile-analysis.js?v=0.25.0';
@@ -90,7 +91,8 @@ function explain(topic,ctx){
   const played=rows.find(r=>r.key===f.key);
   const alt=played&&norm(played.key)!==norm(row.key)?played:rows.filter(r=>r.p!==row.p).sort((x,y)=>x.shanten-y.shanten||y.total-x.total)[0];
   return prefix+'\n'+stats(row)+(alt?'\n'+stats(alt):'')+
-    (alt&&row.shanten===alt.shanten&&row.total>alt.total?' 受け入れを'+(row.total-alt.total)+'枚多く残せます。':'')+
+    (alt?'\n'+compareDiscards(s,row,alt,{deep:true}).slice(1).join('\n'):'')+
+    '\n'+situationContext(s)+
     (g.names.length?'\n役の候補は'+g.names.join('・')+'。':'')+'\n手牌から推定した比較です。';
 }
 export function localQuestion(query,ctx){
