@@ -177,9 +177,10 @@ test('the live assistant choice is separate from the recorded policy and normal 
   assert.match(app,/pending!==p\|\|p.sent\|\|displayChoice\(\)!==choice/);
   assert.match(app,/advice:afterRiichi\(p.snapshot\)\?\[\]:p.advice/);
 });
-test('Kumoko appears only for a real live recommendation',()=>{
+test('Kumoko displays real recommendations only in replay, never live play or public-only frames',()=>{
   const app=read('app.js'),css=read('style.css');
-  assert.match(app,/if\(el===\$\('board'\)&&graph\?\.best\)/);
+  assert.match(app,/if\(el===\$\('review-board'\)&&!display.publicOnly&&graph\?\.best\)/);
   assert.match(app,/tileName\(graph.best.tile\)\+'を切りたいくもー'/);
-  assert.match(css,/#board \.kumoko-hint\{position:absolute;right:6px;bottom:7px/);
+  assert.match(app,/cloud.src='\.\/assets\/kumoko\.png\?v=0\.54\.9'/);
+  assert.match(css,/#review-board \.kumoko-hint\{position:absolute;right:6px;bottom:7px/);
 });

@@ -1011,11 +1011,11 @@ function board(el,s,opts=[],display={}){
   }
   const stage=create('div','stage');
   stage.append(table);
-  if(el===$('board')&&graph?.best){
+  if(el===$('review-board')&&!display.publicOnly&&graph?.best){
     const hint=create('div','kumoko-hint');
     hint.setAttribute('aria-label','くもこの打牌アドバイス');
     const say=(graph.best.riichi?'立直で':'')+tileName(graph.best.tile)+'を切りたいくもー';
-    const cloud=create('span','kumoko-cloud','•ᴗ•');cloud.setAttribute('aria-hidden','true');
+    const cloud=create('img','kumoko-cloud');cloud.src='./assets/kumoko.png?v=0.54.9';cloud.alt='';cloud.width=40;cloud.height=40;cloud.draggable=false;
     hint.append(create('span','kumoko-speech',say),cloud);
     stage.append(hint);
   }
