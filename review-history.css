@@ -23,3 +23,12 @@
 #remove-dialog button{min-height:46px;flex:1}
 #remove-confirm{background:#b33e40;border-color:#e67c74;color:white}
 [data-rotated=true] #remove-dialog{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%) rotate(90deg);width:min(92dvh,430px);max-height:92vw}
+
+/* All four review selectors share the history grid and native select styling. */
+#study-page #history-controls :is(#player-review,.review-model-bar){display:contents}
+#study-page #history-controls :is(#player-review,.review-model-bar)>label{font-size:inherit;color:inherit;text-align:left}
+#study-page #history-controls #review-player{grid-column:2/-1}
+#study-page #history-controls #player-note{grid-column:1/-1;font-size:12px}
+#study-page #history-controls #player-note:empty{display:none}
+#study-page #history-controls .review-model-bar:not(:has(button:not([hidden]))) #review-engine{grid-column:2/-1}
+#study-page #history-controls .review-model-bar button{white-space:normal;max-width:100px}

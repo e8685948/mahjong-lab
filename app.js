@@ -4,9 +4,8 @@ import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.3';
-import {showCoach,voteGroups} from './coach.js?v=0.50.0';
+import {voteGroups} from './coach.js?v=0.50.0';
 import {situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
-import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
@@ -16,7 +15,7 @@ import {friendPerspective} from './replay-analysis.js?v=0.38.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks} from './study-tools.js?v=0.54.3';
 import {locateDecision,seekGame} from './retry.js?v=0.27.0';
-import { defenseChoices, recordDiscard, passedTiles, replayDiscards } from './defense.js?v=0.26.0';
+import { defenseChoices, recordDiscard, passedTiles } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
 import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
 import { sound, enableSound, stopSounds } from './table-sound.js?v=0.28.0';
@@ -1212,9 +1211,19 @@ function futurePanel(detail,s,rows,rule){
 function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep=false,played='',matchEntry=current){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
-  if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
+  if(!list?.length){if(!deep&&defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
   const visible=list.slice(0,6), rows=analyzeDiscards(snapshot,list);
   const breakdown=rows.filter(x=>visible.some(a=>a.key===x.key));
+  const candidateFace=a=>{
+    const picked=deep&&/^([dr])([mpsz][0-9])(_?)$/.exec(a.key??'');
+    if(!picked)return create('span','',a.label);
+    const face=create('span','review-candidate-face');
+    face.setAttribute('aria-label',a.label+(picked[3]?'（ツモ切り）':''));
+    face.append(tile(picked[2],{annotation:picked[3]?'ツモ切り':''}));
+    if(picked[1]==='r')face.append(create('small','','立直'));
+    if(picked[3]&&visible.some(x=>x.key===a.key.slice(0,-1)))face.append(create('small','','ツモ切り'));
+    return face;
+  };
   const guides=new Map();
   const guideFor=row=>{
     if(!guides.has(row))guides.set(row,yakuGuide(snapshot,row,rule));
@@ -1225,17 +1234,17 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
     const {best,next,row,turn,phase,intent}=summary;
     const detail=create('section','discard-explanation');
     const meta=[snapshot?.round,turn==null?'':turn+'巡目',phase].filter(Boolean);
-    detail.append(create('h3','',[meta.slice(0,-1).join(' '),phase].filter(Boolean).join(' ・ ')));
+    if(!deep)detail.append(create('h3','',[meta.slice(0,-1).join(' '),phase].filter(Boolean).join(' ・ ')));
     const probFor=a=>reportsProbabilities(engine)&&a.recommended!==true&&
       Number.isFinite(a.prob)&&a.prob>=0&&a.prob<=1?displayProbability(a.prob).replace(/\.0%$/,'%'):'';
     const bestProb=probFor(best);
     const label=a=>a.label.replace(/^打 +/,'打');
     detail.append(create('b','advice-recommendation','おすすめ：'+label(best)+'（'+name+(bestProb?' '+bestProb:'')+'）'));
     const reasons=create('ul','advice-details discard-reasons');
-    if(row)detail.append(create('p','discard-count',shantenLabel(row.shanten)+' · '+(row.shanten?'受け入れ':'待ち')+' '+acceptanceCount(row)));
+    if(!deep&&row)detail.append(create('p','discard-count',shantenLabel(row.shanten)+' · '+(row.shanten?'受け入れ':'待ち')+' '+acceptanceCount(row)));
     for(const fact of intent)reasons.append(create('li','',fact));
     const lines=create('ul','advice-details');
-    if(next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
+    if(!deep&&next){const prob=probFor(next);lines.append(create('li','advice-next','次点：'+label(next)+(prob?' '+prob:'')));}
     if(row){
       const comparison=deep?recordedComparison(snapshot,row,played):null;
       if(comparison){
@@ -1244,30 +1253,23 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
         const reasonsForPair=positionReasons(snapshot,row,comparison.row);
         reasons.prepend(...reasonsForPair.map(fact=>create('li','',fact)));
       }
-      futurePanel(detail,snapshot,deep&&comparison?[row,comparison.row]:[row],rule);
-      const defensive=defense?.top?.p;
-      let fallback=defensive&&defensive.slice(0,2)!==row.p?
-        {p:defensive.slice(0,2),reach:false}:null;
-      if(defensive&&!fallback&&!comparison&&rows.every(r=>r.p===row.p)){
-        const legal=defense.choices.filter(c=>c.p.slice(0,2)!==row.p).map(c=>({key:'d'+c.p}));
-        fallback=analyzeDiscards(snapshot,legal).sort((a,b)=>a.shanten-b.shanten||b.total-a.total)[0];
+      // Replay keeps the essential reasons and candidates; extra trial panels remain live-only.
+      if(!deep){
+        futurePanel(detail,snapshot,[row],rule);
+        const defensive=defense?.top?.p;
+        let fallback=defensive&&defensive.slice(0,2)!==row.p?
+          {p:defensive.slice(0,2),reach:false}:null;
+        if(defensive&&!fallback&&!comparison&&rows.every(r=>r.p===row.p)){
+          const legal=defense.choices.filter(c=>c.p.slice(0,2)!==row.p).map(c=>({key:'d'+c.p}));
+          fallback=analyzeDiscards(snapshot,legal).sort((a,b)=>a.shanten-b.shanten||b.total-a.total)[0];
+        }
+        simulationPanel(detail,snapshot,[row,comparison?.row,fallback,...rows.slice().sort((a,b)=>(b.prob??0)-(a.prob??0))],
+          rule,played,matchEntry,library,defense);
       }
-      simulationPanel(detail,snapshot,[row,comparison?.row,fallback,...rows.slice().sort((a,b)=>(b.prob??0)-(a.prob??0))],
-        rule,played,matchEntry,library,defense);
-      if(deep&&row.shanten<=1){
-        const model=create('details','attack-projection');
-        model.append(create('summary','','短期ツモ期待値（仮定）'));
-        const body=create('ul','advice-details');model.append(body);
-        model.ontoggle=()=>{
-          if(!model.open||body.childElementCount)return;
-          const options=[row,...(comparison?.row?.shanten<=1?[comparison.row]:[])];
-          const result=attackProjectionLines(snapshot,options,rule);
-          for(const line of result.length?result:['この局面では計算対象がありません。'])body.append(create('li','',line));
-        };
-        detail.append(model);
+      if(!deep){
+        const context=situationContext(snapshot);
+        if(context)lines.append(create('li','','局面：'+context));
       }
-      const context=situationContext(snapshot);
-      if(context)lines.append(create('li','','局面：'+context));
     }
 
     const anchor=detail.querySelector('.decision-focus, .future-panel, .attack-projection');
@@ -1275,8 +1277,8 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
       detail.insertBefore(create('b','reason-heading','打牌理由（推測）'),anchor);
       detail.insertBefore(reasons,anchor);
     }
-    if(defense)paintDefense(detail,snapshot,defense,row,rows,name);
-    if(row){
+    if(!deep&&defense)paintDefense(detail,snapshot,defense,row,rows,name);
+    if(!deep&&row){
       paintGuide(detail,row,guideFor(row));
       paintOpponentRisk(detail,snapshot,row.p);
     }
@@ -1287,21 +1289,21 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
   for(const a of visible){
     const row=create('div','candidate');
     if(a.recommended===true){
-      row.classList.add('deterministic');row.append(create('span','',a.label),create('strong','candidate-value','推奨'));
+      row.classList.add('deterministic');row.append(candidateFace(a),create('strong','candidate-value','推奨'));
       el.append(row);continue;
     }
     const bar=create('div','prob'),fill=create('i');
     const prob=Math.min(1,Math.max(0,a.prob));
     fill.style.width=(prob*100)+'%';bar.append(fill);
     bar.setAttribute('role','img');bar.setAttribute('aria-label',name+'推奨度 '+displayProbability(prob));
-    row.append(create('span','',a.label),bar,create('strong','candidate-value',displayProbability(prob)));el.append(row);
+    row.append(candidateFace(a),bar,create('strong','candidate-value',displayProbability(prob)));el.append(row);
   }
   if(breakdown.length){
     const efficiency=create('section','discard-efficiency');
     efficiency.append(create('h3','','打牌ごとの受け入れ'));
     for(const x of breakdown){
       const row=create('div','efficiency-row efficiency-head');
-      row.append(create('b','',x.label),create('span','',acceptanceCount(x)));
+      row.append(deep?candidateFace(x):create('b','',x.label),create('span','',acceptanceCount(x)));
       efficiency.append(row);
     }
     el.append(efficiency);
@@ -1509,7 +1511,7 @@ function renderReplayReport(entry,data,summary){
   $('quick-goku').hidden=$('quick-naga').hidden=entry.source==='riichilab';
   $('quick-miai').disabled=!!(game||guestMatch||replayJob||benchmarkJob||!canReplay(entry));
   $('review-run').textContent=data.multi?'3種のAIを比較':data.maps?'4タイプを比較':'このAIで解析';
-  $('review-run').hidden=(data.engine==='miai'&&!data.maps)||data.recorded||ready||!canReplay(entry)||Boolean(replayJob);
+  $('review-run').hidden=data.recorded||ready||!canReplay(entry)||Boolean(replayJob);
   $('review-run').disabled=Boolean(game||guestMatch||benchmarkJob);
   $('review-cancel').hidden=!replayJob;
   const checked=summary.checked;
@@ -1521,7 +1523,7 @@ function renderReplayReport(entry,data,summary){
       entry.friends&&!entry.finished&&entry===current&&data.engine==='off'?'対局終了後にAIの候補を表示します。':
       entry.friends&&!checked&&!canReplay(entry)?'この友人卓には再解析用の記録がないよ。更新後に最後まで対局すれば解析できるよ。':
       !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
-      !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.multi?'Epsilon、pxr（非商用）、Miai 4タイプの順で解析します。初回はWi-Fi推奨。解析済みの結果は中止しても表示できます。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':data.engine==='miai'?'「Miaiで解析」で選んだタイプの候補を確認できます。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
+      !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.multi?'Epsilon、pxr（非商用）、Miai 4タイプの順で解析します。初回はWi-Fi推奨。解析済みの結果は中止しても表示できます。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':data.engine==='miai'?'「このAIで解析」で選んだタイプの候補を確認できます。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
       checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
       entry.friends&&data.recorded&&data.engine==='off'?'AIの記録がありません。検討するAIを選んで再解析できます。':'集計できる候補がないよ。別のAIで解析してみてね。');
 }
@@ -1621,7 +1623,7 @@ function reviewJumps(entry,moments,grades){
   for(const [id,key] of [['review-next-different','different'],['review-next-bad','bad']]){
     const btn=$(id),target=nav.forward[key],count=nav.progress[key];
     const label=key==='bad'?'悪手':'次違';
-    btn.textContent='↩️'+label+'('+count.current+'/'+count.total+')';
+    btn.textContent=label+'('+count.current+'/'+count.total+')';
     btn.setAttribute('aria-label',(key==='bad'?'次の悪手':'次のAIと違う判断')+' '+count.current+' / '+count.total+'件');
     btn.disabled=target==null;
     btn.onclick=()=>jump(target);
@@ -1698,13 +1700,13 @@ function reviewView(base){
   const menu=$('review-player'),seats=base?.moments?.[0]?.snapshot?.seats||[];
   const players=base?.finished&&base.friends&&!base.perspective&&base.friendReview?
     base.players??seats.flatMap((seat,i)=>i&&(seat.cpu==='friend'||seat.playerId===0)?[{offset:i,name:seat.name||'友人'}]:[]):[];
-  $('player-review').hidden=!players.length;
+  $('player-review').hidden=!base?.moments?.length;
   menu.replaceChildren(new Option('自分 · '+(seats[0]?.name||'あなた'),'0'));
   const relation=['自分','下家','対面','上家'];
   for(const x of players)menu.add(new Option(x.name+'（'+relation[x.offset]+'）',String(x.offset)));
   menu.value=String(viewOffset);
   const player=players.find(x=>x.offset===viewOffset);
-  $('player-note').textContent='友人卓の手牌は対局終了後に自動共有されます。';
+  $('player-note').textContent=players.length?'友人卓の手牌は対局終了後に自動共有されます。':'';
   if(!player)return base;
   if(!perspectives.has(base))perspectives.set(base,new Map());
   const cache=perspectives.get(base);
@@ -1811,19 +1813,17 @@ function study(){
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length||playingRecord(selected)||entry?.source==='riichilab';$('review-report').hidden=!m.length;
   updateLayout();
   if(!m.length){refreshTopOptions();return;}
-  const data=replayChoice(entry), assistant=data.engine, name=engineLabel(assistant,data.bot), numeric=reportsProbabilities(assistant);
+  const data=replayChoice(entry), assistant=data.engine, numeric=reportsProbabilities(assistant);
   const summary=summarizeReview(m,data.forIndex,{probabilistic:numeric,reevaluated:!data.recorded});
   renderReplayReport(entry,data,summary);
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   reviewJumps(entry,m,summary.grades);
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot);
   renderComparison(data,m,locked);
-  showCoach({entry,ptr,locked,frameAdvice,name,summary,maps:data.maps,typeLabel});
   $('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
   $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';
   $('review-candidates').hidden=locked||!!entry.publicOnly;
   $('review-engine').closest('.review-model-bar').hidden=!!entry.publicOnly;
-  $('review-assistant-title').textContent=assistant==='off'?'打牌ヒント':name+'の候補';
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&entry.source!=='riichilab'&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends&&entry.source!=='riichilab'));
   $('review-hand-view').disabled=!show;
@@ -1835,7 +1835,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),true,frame.key,entry);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,null,true,frame.key,entry);
 }
 // Research is separate from the player's own match history and statistics.
 const researchBlocked=()=>Boolean(game||guestMatch||guest||lobby||replayJob||benchmarkJob||gameResearchBusy);
@@ -2449,7 +2449,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.3'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.4'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

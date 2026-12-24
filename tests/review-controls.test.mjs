@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('the replay navigation and quick decisions are below the table and before explanation',()=>{
-  const html=read('index.html'),board=html.indexOf('id="review-board"'),nav=html.indexOf('id="review-jumps"'),actions=html.indexOf('id="compare-panel"');
+  const html=read('index.html'),board=html.indexOf('id="review-board"'),nav=html.indexOf('id="review-jumps"'),actions=html.indexOf('id="review-advice"');
   assert(board>0&&nav>board&&actions>nav);
+  assert(html.indexOf('id="compare-panel"')<board);
+  assert.doesNotMatch(html,/id="coach"/);
   const controls=html.slice(nav,actions);
   for(const id of ['prev','next','review-next-different','review-next-bad','review-round','review-filter','seek'])assert.match(controls,new RegExp('id="'+id+'"'));
 });
@@ -48,7 +50,12 @@ test('review removes ranking and decision breakdown controls without removing ov
 
 test('AI services follow the player selector and the three overall metrics directly precede the board',()=>{
   const html=read('index.html'),focus=read('focus.css');
-  assert.match(html,/id="player-review"[^>]*>[\s\S]*?<\/div>\s*<section class="review-report"[^>]*>\s*<details class="analysis-fold">/);
+  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
+  assert.match(controls,/<label for="review-player">対象<\/label><select id="review-player">/);
+  assert.match(controls,/<label for="review-engine">解析するAI<\/label>\s*<select id="review-engine">/);
+  assert(controls.indexOf('id="review-player"')>controls.indexOf('id="matches"'));
+  assert(controls.indexOf('id="review-engine"')>controls.indexOf('id="review-player"'));
+  assert.match(read('review-history.css'),/#study-page #history-controls :is\(#player-review,\.review-model-bar\)\{display:contents\}/);
   assert.match(html,/<div class="review-main">\s*<dl class="review-numbers">[\s\S]*?<\/dl>\s*<div id="review-board">/);
   assert.doesNotMatch(focus,/\.review-numbers\{order:-1/);
 });
@@ -63,9 +70,10 @@ test('review reserves identical chart tracks when advice is absent, without disp
 
 test('both review shortcuts display the chronological counter and preserve their action',()=>{
   const html=read('index.html'),app=read('app.js');
-  assert.match(html,/↩️悪手\(0\/0\)/);
-  assert.match(html,/↩️次違\(0\/0\)/);
+  assert.match(html,/悪手\(0\/0\)/);
+  assert.match(html,/次違\(0\/0\)/);
+  assert.doesNotMatch(app,/↩️/);
   assert.match(app,/count=nav.progress\[key\]/);
-  assert.match(app,/btn.textContent='↩️'\+label\+'\('\+count.current/);
+  assert.match(app,/btn.textContent=label\+'\('\+count.current/);
   assert.match(app,/btn.onclick=\(\)=>jump\(target\)/);
 });
