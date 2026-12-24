@@ -1,8 +1,9 @@
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.43.0';
+import {showCoach,voteGroups} from './coach.js?v=0.44.0';
 import {outcomeLines,pressureNote} from './advice-outcomes.js?v=0.43.0';
-import {comparisonCandidate,compareDiscards,situationContext} from './advice-comparison.js?v=0.42.0';
+import {comparisonCandidate,compareEvidence,situationContext} from './advice-comparison.js?v=0.44.0';
+import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
@@ -1176,8 +1177,26 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
       if(comparison){
         const item=create('li','','候補比較（'+comparison.source+'）');
         const comparisons=create('ul','advice-details');
-        for(const fact of compareDiscards(snapshot,row,comparison.row,{deep}))comparisons.append(create('li','',fact));
+        for(const group of compareEvidence(snapshot,row,comparison.row,{deep})){
+          const evidence=create('li','','【'+group.title+'】');
+          const facts=create('ul','advice-details');
+          for(const fact of group.facts)facts.append(create('li','',fact));
+          evidence.append(facts);comparisons.append(evidence);
+        }
         item.append(comparisons);lines.append(item);
+      }
+      if(deep&&row.shanten<=1){
+        const model=create('details','attack-projection');
+        model.append(create('summary','','短期ツモ期待値（仮定）'));
+        model.append(create('p','micro','聴牌は次の自分の1ツモ、一向聴は2ツモ。未見牌を一様に引く仮想計算。次の聴牌打牌はツモ得点期待値を最大化する。ロン・他家の行動・放銃・新たな立直・裏ドラ・一発・本場・供託を含めず、将来の赤5は通常5として扱う。実際の和了率や局収支・AIの期待値ではありません。ツモ回数が異なる候補の数値は直接比較できません。'));
+        const body=create('ul','advice-details');model.append(body);
+        model.ontoggle=()=>{
+          if(!model.open||body.childElementCount)return;
+          const options=[row,...(comparison?.row?.shanten<=1?[comparison.row]:[])];
+          const result=attackProjectionLines(snapshot,options,rule);
+          for(const line of result.length?result:['この局面では計算対象がありません。'])body.append(create('li','',line));
+        };
+        detail.append(model);
       }
       const context=situationContext(snapshot);
       if(context)lines.append(create('li','','局面：'+context));
@@ -1199,7 +1218,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
 
     }
 
-    if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.score-scenarios'));
+    if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.attack-projection, .score-scenarios'));
 
     el.append(detail);
   }
@@ -2270,7 +2289,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.43.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.44.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

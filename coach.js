@@ -1,5 +1,5 @@
 import {outcomeLines} from './advice-outcomes.js?v=0.43.0';
-import {compareDiscards,situationContext} from './advice-comparison.js?v=0.42.0';
+import {compareDiscards,situationContext} from './advice-comparison.js?v=0.44.0';
 import {tileName} from './game-adapter.js?v=0.38.0';
 import {defenseChoices,replayDiscards} from './defense.js?v=0.26.0';
 import {analyzeDiscards,shantenLabel} from './tile-analysis.js?v=0.25.0';
