@@ -75,34 +75,13 @@ function button(text,action){
   b.onclick=action;return b;
 }
 let panel='';
-export function renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh,temporary}){
+export function renderTools({entry,ptr,summary,data,jump}){
   const {groups,ranking}=trainingReport(entry,summary.grades,data.forIndex);
-  const saved=bookmarks.get(entry.id)?.indices||[],star=el('study-star'),note=el('study-note');
-  const favorites=[...bookmarks.values()].reverse().flatMap(x=>x.indices.map(i=>({entry:x.entry,i})));
-  const active=saved.includes(ptr);
-  star.textContent=active?(temporary?'★ 仮保存':'★ 保存済み'):'☆ お気に入り';
-  star.setAttribute('aria-pressed',String(active));star.disabled=!db;
-  star.onclick=async()=>{
-    star.disabled=true;
-    try{
-      await saveBookmarks(entry,active?saved.filter(i=>i!==ptr):[ptr,...saved],temporary);
-      refresh();
-    }catch{star.disabled=false;note.textContent='保存できなかったよ。ブラウザの空き容量を確認してね。';}
-  };
-  const f=entry.moments[ptr];
-  const reason=temporary?'牌譜とお気に入りは、対局を最後まで終えると保存されます。':entry.friends?'友人卓は相手の手牌が非公開のため打ち直し対象外。':
-    !entry.finished||!entry.paipu?'打ち直しは終了した一人対局で使えるよ。':
-    blocked?'対局や解析が終わると打ち直せるよ。':
-    f.snapshot.seats[0].riichi?'自分の立直前の判断を選んでね。':'';
-  note.textContent=reason||('CPU標準とこの局だけ練習 · 成績対象外'+(entry.walls?'':' · 未記録の山はランダム'));
-  if(!db)note.textContent+=' お気に入り保存は利用できません。';
-  const play=el('study-retry');play.disabled=!!reason;
-  play.onclick=()=>retry(entry,ptr);
   const body=el('study-list'),tabs=el('study-tabs');
-  const names=['悪手ランキング '+ranking.length,'判断別一致率','★ 保存局面 '+favorites.length];
+  const names=['悪手ランキング '+ranking.length,'判断別一致率'];
   function select(n){
     panel=panel===n?'':n;
-    renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh,temporary});
+    renderTools({entry,ptr,summary,data,jump});
     tabs.children[n].focus({preventScroll:true});
   }
   tabs.replaceChildren(...names.map((name,n)=>{
@@ -123,8 +102,6 @@ export function renderTools({entry,ptr,summary,data,jump,retry,blocked,refresh,t
         ()=>go(entry,g.misses.find(i=>i>ptr)??g.misses[0]));
       b.disabled=!g.misses.length;body.append(b);
     }
-  }else if(panel===2){
-    body.textContent=favorites.length?'この端末の保存局面 · ★ 保存済みで解除':'見直したい判断で「☆ お気に入り」をタップ。';
-    for(const {entry:x,i} of favorites)body.append(button(x.label+'\n'+position(x,i)+'　'+x.moments[i].chosen,()=>go(x,i)));
+
   }
 }

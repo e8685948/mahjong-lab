@@ -32,3 +32,27 @@ test('explicit next-error shortcuts skip matching and unevaluated decisions, cro
   assert.equal(reviewNavigation(moments,grades,5).forward.different,undefined);
   assert.equal(reviewNavigation(moments,new Map(),0).forward.bad,undefined);
 });
+test('review forces stacked 3D independent of live preferences and device rotation',async()=>{
+  const {tablePresentation}=await import('../review-navigator.js');
+  for(const tilt of [false,true])for(const layoutPreference of ['stacked','wide',null])for(const landscape of [true,false]){
+    const live={tilt,playing:true,layoutPreference,autoWide:landscape,landscape};
+    const original=tablePresentation(live);
+    assert.deepEqual(tablePresentation({...live,review:true}),{tilt:true,wide:false,rotated:false});
+    assert.deepEqual(tablePresentation(live),original);
+    assert.equal(original.tilt,tilt);
+    assert.equal(original.wide,layoutPreference?layoutPreference==='wide':landscape);
+    assert.equal(original.rotated,original.wide&&!landscape);
+  }
+});
+test('review highlights exactly the recorded tile, separating red, hand and drawn duplicates',async()=>{
+  const {reviewDiscardIndex}=await import('../review-navigator.js');
+  const h={tiles:['m5','m0','m5','z1'],draw:'m5'};
+  assert.equal(reviewDiscardIndex(h,'dm5'),0);
+  assert.equal(reviewDiscardIndex(h,'dm0'),1);
+  assert.equal(reviewDiscardIndex(h,'dm5_'),4);
+  assert.equal(reviewDiscardIndex(h,'rm5_'),4);
+  assert.equal(reviewDiscardIndex(h,'dm0_'),-1);
+  assert.equal(reviewDiscardIndex(h,'dp1'),-1);
+  assert.equal(reviewDiscardIndex(h,'pass'),-1);
+  assert.equal(reviewDiscardIndex({tiles:[],draw:null},'dz1_'),-1);
+});

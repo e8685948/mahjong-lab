@@ -48,4 +48,5 @@ for(const deep of [false,true])test((deep?'review':'live')+' renders counts, rea
   assert.match(content(el),/打牌理由（推測）/);
   assert.match(content(el),/順位・局収支の試算/);
   assert.match(content(el),/打牌ごとの受け入れ/);
+  assert.doesNotMatch(content(el),/受け入れ・打点・安全度を比較/);
 });

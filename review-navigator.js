@@ -29,3 +29,20 @@ export function reviewNavigation(moments,grades,ptr,stars=[],filter='all'){
     next:hits.find(i=>i>ptr)??hits[0]
   };
 }
+
+
+// Review always uses the single-column 3D presentation. Saved live settings
+// remain untouched so returning to an active match restores its own mode.
+export function tablePresentation({review=false,tilt=false,playing=false,layoutPreference=null,autoWide=false,landscape=false}={}){
+  const wide=!review&&playing&&(layoutPreference?layoutPreference==='wide':autoWide);
+  return {tilt:review||tilt,wide,rotated:wide&&!landscape};
+}
+
+
+// Distinguish the physical red tile and the separate drawn tile. A recorded
+// hand discard marks one identical copy, never the draw or every duplicate.
+export function reviewDiscardIndex(hand,key){
+  const picked=/^[dr]((?:[mps][0-9]|z[1-7]))(_?)$/.exec(key??'');
+  if(!picked||!Array.isArray(hand?.tiles))return -1;
+  return picked[2]?hand.draw===picked[1]?hand.tiles.length:-1:hand.tiles.indexOf(picked[1]);
+}
