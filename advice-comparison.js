@@ -1,5 +1,5 @@
 import {tileName} from './game-adapter.js?v=0.41.0';
-import {knownTiles,shantenLabel} from './tile-analysis.js?v=0.25.0';
+import {analyzeDiscards,knownTiles,shantenLabel} from './tile-analysis.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
 import {dangerLevels} from './hand-charts.js?v=0.26.0';
 
@@ -55,6 +55,7 @@ export function compareEvidence(s,best,other,{deep=false}={}){
   if(a!==b)lines.push(label+'は'+alt+'より向聴数が'+Math.abs(a-b)+(a<b?'少ない。':'多い。速度以外の要素も考慮する必要がある。'));
   else if(best.total!==other.total)lines.push(label+'の'+(a===0?'待ち':'受入れ')+'は'+Math.abs(best.total-other.total)+'枚'+(best.total>other.total?'多い。':'少ない。'));
   else lines.push('向聴数と未見枚数は同じ。役・待ちの質・安全度を比較する。');
+  lines.push(...tileDifference(best,other));
   if(a===0&&b===0&&best.furiten!==other.furiten)
     groups.defense.push((best.furiten?label:alt)+'はフリテンのためロンできない。');
   const map=doraIndicators(s.dora),da=doraForTile(best.p,map)?.count??0,db=doraForTile(other.p,map)?.count??0;
@@ -94,4 +95,25 @@ export function situationContext(s){
   if(seats[0].wind==='東')parts.push('自分が親');
   if(Number.isFinite(s.wall))parts.push('残り'+s.wall+'枚');
   return parts.filter(Boolean).join('・')+'。点差・親番・残り巡目によって速度、打点、守備の優先度が変わる。';
+}
+
+// Compare recorded decisions even when the AI only reports its top discard.
+export function recordedComparison(s,best,key){
+  if(!best||!key||identity(best)===key.replace(/_$/,''))return null;
+  const [row]=analyzeDiscards(s,[{key}]);
+  return row?{row,source:'実際の選択'}:null;
+}
+
+export function tileDifference(a,b){
+  if(a.shanten!==b.shanten)return [];
+  const uniqueTo=(x,y)=>x.tiles.filter(t=>t.count>0&&!y.tiles.some(u=>kind(u.p)===kind(t.p)&&u.count>0));
+  const result=[];
+  for(const [x,y] of [[a,b],[b,a]]){
+    const extra=uniqueTo(x,y);
+    if(!extra.length)continue;
+    const n=extra.reduce((sum,t)=>sum+t.count,0);
+    const examples=extra.slice(0,5).map(t=>tileName(t.p)+'×'+t.count).join('・');
+    result.push(name(x)+'だけに残る'+(x.shanten?'受け入れ':'待ち')+'は'+examples+(extra.length>5?'ほか':'')+'（計'+n+'枚）。');
+  }
+  return result;
 }

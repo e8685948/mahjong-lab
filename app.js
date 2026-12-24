@@ -1,9 +1,9 @@
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.44.0';
+import {showCoach,voteGroups} from './coach.js?v=0.46.0';
 import {outcomeLines,pressureNote} from './advice-outcomes.js?v=0.43.0';
-import {comparisonCandidate,compareEvidence,situationContext} from './advice-comparison.js?v=0.44.0';
+import {comparisonCandidate,compareEvidence,situationContext,recordedComparison} from './advice-comparison.js?v=0.46.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
@@ -1143,7 +1143,7 @@ function wideGuide(s,list,enabled,defense){
   button.hidden=false;
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
-function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,legal=[],deep=false){
+function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,legal=[],deep=false,played=''){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1175,17 +1175,28 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
     if(row){
       const nextRow=rows.find(x=>x.key===next?.key);
       const independent=nextRow?rows:rows.concat(analyzeDiscards(snapshot,legal.map(p=>({key:'d'+p}))));
-      const comparison=comparisonCandidate(row,nextRow,independent);
+      const comparison=recordedComparison(snapshot,row,played)??comparisonCandidate(row,nextRow,independent);
       if(comparison){
-        const item=create('li','','候補比較（'+comparison.source+'）');
-        const comparisons=create('ul','advice-details');
-        for(const group of compareEvidence(snapshot,row,comparison.row,{deep})){
-          const evidence=create('li','','【'+group.title+'】');
+        const other=comparison.row;
+        const groups=compareEvidence(snapshot,row,other,{deep});
+        const focus=create('div','decision-focus');
+        const title=x=>(x.reach?'立直・':'')+'打'+tileName(x.p);
+        focus.append(create('strong','',title(row)+' と '+title(other)+'（'+comparison.source+'）'));
+        const speed=groups.find(g=>g.kind==='efficiency').facts;
+        const caution=groups.find(g=>g.kind==='defense')?.facts[0];
+        const value=groups.find(g=>g.kind==='value')?.facts[0];
+        const headline=caution||value||speed[2]||speed[1];
+        focus.append(create('p','',headline));
+        const more=create('details','decision-more');
+        more.append(create('summary','','受け入れ・打点・安全度を比較'));
+        for(const group of groups){
           const facts=create('ul','advice-details');
-          for(const fact of group.facts)facts.append(create('li','',fact));
-          evidence.append(facts);comparisons.append(evidence);
+          for(const fact of group.facts)if(fact!==headline)facts.append(create('li','',fact));
+          if(facts.childElementCount)more.append(create('b','',group.title),facts);
         }
-        item.append(comparisons);lines.append(item);
+        more.append(create('p','micro','枚数は手牌と公開情報から数えた未見牌。山に残る枚数やAIの内部評価とは異なります。'));
+        focus.append(more);
+        detail.querySelector('.advice-recommendation').after(focus);
       }
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
@@ -1805,7 +1816,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),replayDiscards(frame),true);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),replayDiscards(frame),true,frame.key);
 }
 // Research is separate from the player's own match history and statistics.
 const researchBlocked=()=>Boolean(game||guestMatch||guest||lobby||replayJob||benchmarkJob||gameResearchBusy);
@@ -2407,7 +2418,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.45.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.46.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2883,3 +2894,15 @@ $('home').onclick=()=>{
 };
 quit.onclose=()=>{if(quit.returnValue==='quit'){if(current?.practice)finishPractice();else goHome();}else scheduleAuto();};
 cacheResults(library);
+
+function refreshSetupSummary(){
+  const label=id=>$(id).selectedOptions[0]?.textContent||'';
+  const friends=cpuInputs.filter(x=>x.value==='friend').length;
+  $('opponent-summary').textContent=friends?'友人 '+friends+'人と対局':new Set(cpuInputs.map(x=>x.value)).size===1?label('cpu-1')+' × 3':'AI 3人・個別設定';
+  $('assist-summary').textContent=label(friends?'friend-assist':'assistant-ai');
+  $('play-summary').textContent=label('cpu-speed')+' · '+label('decision-limit')+($('quick-discard').checked?' · 1タップ':' · 2タップ');
+}
+$('setup-options').addEventListener('change',refreshSetupSummary);
+refreshSetupSummary();
+$('jump-board').onclick=()=>$('analysis-page').scrollIntoView({block:'start'});
+$('jump-reason').onclick=()=>document.querySelector('.review-side').scrollIntoView({block:'start'});

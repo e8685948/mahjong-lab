@@ -5,29 +5,27 @@
 <link rel="stylesheet" href="./portrait.css?v=0.35.0">
 <link rel="stylesheet" href="./review-history.css?v=0.36.0">
 <link rel="stylesheet" href="./research.css?v=0.45.0">
-<link rel="stylesheet" href="./coach.css?v=0.38.0"></head>
+<link rel="stylesheet" href="./coach.css?v=0.38.0"><link rel="stylesheet" href="./focus.css?v=0.46.0"></head>
 <body><div id="app-surface">
 <header class="shell mast"><button class="brand" id="home" type="button" aria-label="Mahjong Labのタイトルへ"><span class="mon">雀</span><span><b>Mahjong Lab</b><small>麻雀練習室</small></span></button><span id="format-badge" class="pill">四人麻雀 · 東風戦</span></header>
 <main class="shell">
   <nav class="tabs" aria-label="画面"><button id="compact-home" type="button" aria-label="Mahjong Labのタイトルへ" hidden>雀</button><button id="screen-switch" type="button" hidden>分析・設定</button><button id="play-tab" type="button" aria-pressed="true">対局</button><button id="study-tab" type="button" aria-pressed="false">牌譜検討</button><button id="stats-tab" type="button" aria-pressed="false">成績</button><span id="status" role="status"></span><button id="tilt-toggle" type="button" aria-pressed="false" hidden>立体卓</button><button id="layout-toggle" type="button" aria-pressed="false" hidden>横画面</button><button type="button" id="yaku-shortcut" hidden></button><div id="mobile-scores" aria-label="持ち点"></div></nav>
   <div id="view-options" class="top-view-options" hidden>
-    <div id="live-view-options" hidden><button id="table-options" type="button" aria-expanded="false" aria-controls="live-hint-controls live-opponent-panel">表示設定</button><div class="hint-controls" id="live-hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> <span id="live-hints-label">Miaiの候補・グラフ</span></label></div><section class="opponent-panel" id="live-opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家の手牌を表示</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section></div>
+    <div id="live-view-options" hidden><button id="table-options" type="button" aria-expanded="false" aria-controls="live-hint-controls live-opponent-panel">卓の設定</button><div class="hint-controls" id="live-hint-controls"><label class="toggle"><input type="checkbox" id="live-hints"> <span id="live-hints-label">Miaiの候補・グラフ</span></label></div><section class="opponent-panel" id="live-opponent-panel" aria-label="他家の手牌"><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="live-reveal" checked> 他家の手牌を表示</label><label for="live-hand-view" class="sr">表示する牌</label><select id="live-hand-view"><option value="current">現在の手牌</option><option value="opening">配牌</option></select></div></section></div>
     <section class="opponent-panel" id="review-opponent-panel" aria-label="検討用の他家の手牌" hidden><div class="opponent-controls"><label class="toggle"><input type="checkbox" id="review-reveal" checked> 他家3人の牌を表向きにする</label><label for="review-hand-view" class="sr">検討で表示する牌</label><select id="review-hand-view"><option value="current">この時点の手牌</option><option value="opening">配牌</option></select></div></section>
 
   </div>
   <section id="play-page">
-    <section id="start-pane" class="welcome"><p class="eyebrow">PERSONAL TRAINING TABLE</p><h1>麻雀練習室</h1><p>卓の中央をタップすると、点差の確認やAIの打牌速度の変更ができます。</p>
-    <label class="name-field">自分の名前<input id="player-name" maxlength="16" placeholder="あなた" autocomplete="nickname"></label>
+    <section id="start-pane" class="welcome"><div class="practice-title"><h1>対局を始める</h1><div aria-hidden="true"><img src="./assets/tiles/Man5-Dora.svg" alt=""><img src="./assets/tiles/Hatsu.svg" alt=""><img src="./assets/tiles/Pin1.svg" alt=""></div></div>
     <div class="setup-options" id="setup-options">
       <label>対局形式<select id="match-format"><option value="east">東風戦</option><option value="south">半荘戦（東南戦）</option></select></label>
       <label>ルール<select id="match-rule"><option value="soul">雀魂（練習用）</option><option value="tenhou">天鳳（練習用）</option><option value="lab">従来ルール</option><option value="saikouisen">最高位戦</option><option value="jpml">連盟公式</option></select></label>
-      <label id="solo-assistant">アシスタントAI<select id="assistant-ai">
+      <details class="setup-fold"><summary>対戦相手・友人卓<small id="opponent-summary"></small></summary><div class="setup-inside"><fieldset id="cpu-setup"><legend>対戦相手（席順はランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
+      </div></details>
+<details class="setup-fold"><summary>打牌アシスト<small id="assist-summary"></small></summary><div class="setup-inside"><label id="solo-assistant">アシスタントAI<select id="assistant-ai">
         <option value="miai">Miai</option><option value="epsilon">Epsilon-Prism</option><option value="pxr">pxr（非商用）</option>
         <option value="denno">電脳麻将 AI</option><option value="efficiency">電脳・受け入れ</option><option value="pressure">電脳・押し引き</option><option value="off">なし</option>
       </select></label>
-      <label>AIの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
-      <label>打牌・鳴きの持ち時間<select id="decision-limit"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option><option value="999">999秒</option></select></label>
-      <fieldset id="cpu-setup"><legend>対戦相手（席順はランダム）</legend><div class="cpu-grid"><label>相手1<select id="cpu-1"></select></label><label>相手2<select id="cpu-2"></select></label><label>相手3<select id="cpu-3"></select></label></div></fieldset>
       <div id="friend-assist-options" hidden>
         <label for="friend-assist">友人卓のモード</label>
         <select id="friend-assist">
@@ -42,10 +40,15 @@
         <small id="friend-assist-note"></small>
       </div>
       <p class="micro">Epsilon-Prism は初回に約14MBを読み込みます。四麻の推奨手を端末で計算します。</p><details id="miai-guide"><summary>Miaiのタイプの違い</summary><p>A はトップ重視、B は順位差を均等に評価、C と H はラス回避重視です。現在の四麻モデルでは C と H は同じ順位配点です。対局ルールの得点計算は変わりません。</p></details>
+      </div></details>
+<details class="setup-fold"><summary>名前・速度・操作<small id="play-summary"></small></summary><div class="setup-inside"><label class="name-field">自分の名前<input id="player-name" maxlength="16" placeholder="あなた" autocomplete="nickname"></label>
+    <label>AIの打牌速度<select id="cpu-speed"><option value="fast">速い</option><option value="normal" selected>普通</option><option value="slow">遅い</option></select></label>
+      <label>打牌・鳴きの持ち時間<select id="decision-limit"><option value="15">15秒</option><option value="30" selected>30秒</option><option value="60">60秒</option><option value="999">999秒</option></select></label>
       <label class="toggle"><input type="checkbox" id="sound-setting"> 対局の効果音・ボイス</label>
       <label class="toggle" id="quick-label"><input type="checkbox" id="quick-discard"> 1タップで打牌（通常は2タップ）</label>
       <label class="toggle"><input type="checkbox" id="setup-reveal" checked> 他家3人の牌を表向きにする</label>
-    </div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回の通信量はMiaiが約50 MB、pxrが約60 MBです。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button> <button type="button" data-relay-open>友人卓の中継設定</button></section>
+    </div></details>
+</div><p class="micro" id="competition-note" hidden>競技規定を元にした練習用。対面の進行や罰則は再現しないよ。</p><button id="start" type="button" class="primary">東風戦を始める</button><p class="micro">初回の通信量はMiaiが約50 MB、pxrが約60 MBです。</p><p class="micro" id="pxr-note" hidden>pxrは四人麻雀の非商用練習用。初回はWi-Fi推奨。</p><p id="start-status" role="status"></p><button id="join-open" type="button">招待された卓に入る</button> <button type="button" data-relay-open>友人卓の中継設定</button></section>
     <section class="welcome friend-panel" id="friend-lobby" hidden>
       <p class="eyebrow">PRIVATE MATCH</p><h1>友人卓</h1>
       <p>リンクをコピーしてLINEに貼るか、「LINEで送る」から友人を選んでね。全員そろったら対局を始めよう。ホストはこの画面を開いたまま待っていてね。</p>
@@ -113,7 +116,7 @@
     <div id="player-review" hidden><label for="review-player">検討する人</label><select id="review-player"></select><small id="player-note"></small></div>
     <p id="empty-study">対局を終えると、ここで一手ずつ振り返れます。</p>
     <section class="review-report" id="review-report" aria-label="牌譜の採点" hidden>
-      <div id="analysis-links" role="group" aria-label="牌譜解析">
+      <details class="analysis-fold"><summary>解析するAI・外部サービス</summary><div id="analysis-links" role="group" aria-label="牌譜解析">
         <button id="quick-goku">極雀で解析</button>
         <button id="quick-naga">NAGAで解析</button>
         <button id="quick-miai">Miaiで解析</button>
@@ -124,7 +127,7 @@
         <button type="button" id="review-run" hidden>このAIで解析</button><button type="button" id="review-cancel" hidden>中止</button>
       </div>
       <p class="micro" id="review-type-note" hidden>A はトップ重視、B は均等、C・H はラス回避重視。現在の四麻モデルでは C と H は同じ順位配点です。</p>
-      <p id="review-progress" class="review-progress" role="status"></p>
+      </details><p id="review-progress" class="review-progress" role="status"></p>
       <p id="compare-focus" class="micro" hidden></p><dl class="review-numbers">
         <div class="review-metric"><dt>一致度</dt><dd id="review-match-rate">—</dd></div>
         <div class="review-metric"><dt>悪手率</dt><dd id="review-bad-rate">—</dd></div>
@@ -136,7 +139,7 @@
       <div id="study-tabs"></div><div id="study-list" hidden></div>
     </section>
     <div id="review-jumps" hidden>
-      <div class="review-nav-head"><strong>局面ナビ</strong><small id="review-nav-count" aria-live="polite"></small></div>
+      <div class="review-nav-head"><strong>局面ナビ</strong><button type="button" id="jump-board">卓へ</button><small id="review-nav-count" aria-live="polite"></small></div>
       <div class="review-nav-controls">
         <select id="review-round" aria-label="局の先頭へ移動"></select>
         <select id="review-filter" aria-label="判断の絞り込み"></select>
@@ -153,7 +156,7 @@
         <button type="button" id="review-tilt"></button><button type="button" id="review-layout"></button>
       </div>
       <div id="review-board"></div>
-      <div id="study-actions"><button type="button" id="study-star"></button><button type="button" id="study-retry">ここから打ち直す</button></div>
+      <div id="study-actions"><button type="button" id="jump-reason">解説へ</button><button type="button" id="study-star"></button><button type="button" id="study-retry">打ち直す</button></div>
       <p id="study-note" class="micro" role="status"></p>
       <section id="compare-panel" hidden aria-label="AIの第1候補">
         <div class="compare-head"><strong id="compare-state"></strong><button type="button" id="compare-next">意見が分かれた手</button></div>
@@ -262,4 +265,4 @@
     <div class="win-footer"><span id="win-wait" role="status" hidden>ほかの人の確認を待っているよ。</span><button type="button" class="primary" id="win-next" autofocus>次へ</button></div>
   </div>
 </dialog>
-<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script defer src="./vendor/classic.js?v=0.38.0"></script><script type="module" src="./app.js?v=0.45.0"></script></body></html>
+<script src="./vendor/core.js?v=0.13.1"></script><script defer src="./vendor/ai.js?v=1.3.0"></script><script defer src="./vendor/classic.js?v=0.38.0"></script><script type="module" src="./app.js?v=0.46.0"></script></body></html>
