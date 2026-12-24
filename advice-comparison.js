@@ -108,3 +108,63 @@ export function recordedComparison(s,best,key){
 export function acceptanceCount(row){
   return row.tiles.length+'種'+row.total+'枚';
 }
+
+// Explain observable tradeoffs only. No weights, hidden hands or model scores.
+export function positionReasons(s,best,other){
+  if(!best||!other||identity(best)===identity(other))return [];
+  const a=name(best),b=name(other);
+  if(best.p===other.p&&best.reach!==other.reach)return [best.reach?
+    '立直で1翻を加える代わりに、以後は原則ツモ切り。':
+    '立直を保留すると、待ち替えや守備に回る余地が残る。'];
+  const threats=(s.seats??[]).slice(1,4).flatMap((seat,i)=>{
+    if(!seat?.riichi)return [];
+    const safe=new Set([...(seat.river??[]),...(seat.passed??[])].filter(x=>typeof x==='string').map(kind));
+    return [{label:['下家','対面','上家'][i]+(seat.wind==='東'?'（親）':''),safe}];
+  });
+  const safeFor=(t,r)=>t.safe.has(kind(r.p));
+  const common=p=>threats.every(t=>t.safe.has(kind(p)));
+  const gains=[],costs=[],notes=[];
+  const compare=(diff,plus,minus)=>{
+    if(diff>0)gains.push(plus);
+    if(diff<0)costs.push(minus);
+  };
+  if(threats.length){
+    const covered=r=>threats.filter(t=>safeFor(t,r)).map(t=>t.label);
+    const x=covered(best),y=covered(other);
+    if(common(best.p)!==common(other.p)){
+      const scope=threats.length===1?threats[0].label+'の立直':'立直者全員';
+      compare(common(best.p)?1:-1,scope+'に通る牌を切れる',scope+'に通ると確認できるのは'+b+'の方');
+    }else if(!common(best.p)&&x.join()!==y.join()){
+      for(const r of [best,other]){
+        const labels=covered(r);
+        if(labels.length)notes.push(name(r)+'は'+labels.join('・')+'には通るが、他の立直者への安全は未確認。');
+      }
+    }
+    if(!common(best.p)&&!common(other.p)&&!notes.length)
+      notes.push('どちらも立直者全員への安全は確認できない。');
+    if(!best.reach&&!other.reach&&Array.isArray(best.after)&&Array.isArray(other.after)){
+      const reserve=r=>r.after.filter(common).length;
+      const u=reserve(best),v=reserve(other);
+      const label=threats.length>1?'立直者全員への共通安牌':threats[0].label+'への安牌';
+      if(u!==v)notes.push('打牌後に残る'+label+'は'+a+'で'+u+'枚、'+b+'で'+v+'枚。');
+    }
+  }
+  if(best.shanten===0&&other.shanten===0)
+    compare(Number(other.furiten)-Number(best.furiten),'捨て牌によるフリテンを避けられる','フリテンでロンできない');
+  const diff=other.shanten-best.shanten;
+  if(diff)compare(diff,'和了までの向聴数が'+diff+'つ少ない','向聴数が'+(-diff)+'つ多い');
+  else{
+    const n=best.total-other.total,what=best.shanten?'受け入れ':'待ち';
+    compare(n,what+'が'+n+'枚多い',what+'が'+(-n)+'枚少ない');
+  }
+  const map=doraIndicators(s.dora);
+  const drop=r=>doraForTile(r.p,map)?.count??0;
+  const d=drop(other)-drop(best);
+  compare(d,'ドラを'+d+'枚分多く残せる','ドラを'+(-d)+'枚分多く手放す');
+  const out=[];
+  if(gains.length||costs.length){
+    out.push(b+'と比べて、'+a+'は'+gains.join('。')+(gains.length&&costs.length?'。一方で、':'')+costs.join('。')+'。');
+    if(!gains.length)notes.push('この比較だけでは推奨の決め手は分からない。');
+  }else if(!notes.length)out.push('向聴数・未見枚数・残せるドラは同じ。これだけでは優劣を決められない。');
+  return out.concat(notes);
+}

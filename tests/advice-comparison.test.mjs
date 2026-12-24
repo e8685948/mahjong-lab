@@ -46,3 +46,32 @@ test('acceptance is summarized without per-tile details',()=>{
  assert.equal(acceptanceCount({tiles:[{p:'m1',count:2},{p:'s3',count:4}],total:6}),'2種6枚');
  assert.doesNotMatch(compareDiscards(s,rows[0],rows[1]).join(' '),/×|だけに残る/);
 });
+
+import {positionReasons} from '../advice-comparison.js';
+const sample=(p,total=10,after=[])=>({key:'d'+p,p,total,after,shanten:1,reach:false});
+test('speed vs immediate safety, reserve counts and private-hand independence',()=>{
+ const state={seats:[{}, {riichi:true,wind:'東',passed:['m5'],river:[]}]};
+ const a=sample('m0',6,['s2']),b=sample('s2',10,['m5']);
+ const lines=positionReasons(state,a,b);
+ assert.match(lines[0],/親.*通る.*4枚少ない.*ドラを1枚分/);
+ assert.match(lines[1],/0枚.*1枚/);
+ assert.deepEqual(positionReasons({...state,opponents:[{hand:{tiles:['s2']}}]},a,b),lines);
+ assert.match(positionReasons(state,b,a)[0],/4枚多い.*ドラ.*安全|4枚多い.*ドラ.*通る/);
+});
+test('split safety never assumes a common safe discard',()=>{
+ const result=positionReasons(s,sample('m5'),sample('z1')).join(' ');
+ assert.match(result,/下家には通る/);assert.match(result,/対面（親）には通る/);
+ assert.doesNotMatch(result,/全員に通る/);
+});
+test('no fabricated benefit, no comparing different shanten by raw counts',()=>{
+ const a=sample('s2',2),b=sample('m3',4);
+ assert.match(positionReasons({},a,b).join(''),/決め手は分からない/);
+ assert.match(positionReasons({},a,{...b,total:2})[0],/優劣/);
+ assert.doesNotMatch(positionReasons({},a,{...b,shanten:2})[0],/枚多い|枚少ない/);
+ assert.deepEqual(positionReasons({},a,a),[]);
+});
+test('discard furiten and riichi have distinct explanations',()=>{
+ const a={...sample('z1'),shanten:0,furiten:false},b={...sample('s1'),shanten:0,furiten:true};
+ assert.match(positionReasons({},a,b)[0],/フリテンを避け/);
+ assert.match(positionReasons({},a,{...a,key:'rz1',reach:true})[0],/立直を保留/);
+});

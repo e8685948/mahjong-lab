@@ -1,9 +1,9 @@
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.47.0';
+import {showCoach,voteGroups} from './coach.js?v=0.48.0';
 import {outcomeLines,pressureNote} from './advice-outcomes.js?v=0.43.0';
-import {comparisonCandidate,compareEvidence,situationContext,recordedComparison,acceptanceCount} from './advice-comparison.js?v=0.47.0';
+import {comparisonCandidate,compareEvidence,situationContext,recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
 import {attackProjectionLines} from './attack-projection.js?v=0.44.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
@@ -1182,16 +1182,13 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
         const focus=create('div','decision-focus');
         const title=x=>(x.reach?'立直・':'')+'打'+tileName(x.p);
         focus.append(create('strong','',title(row)+' と '+title(other)+'（'+comparison.source+'）'));
-        const speed=groups.find(g=>g.kind==='efficiency').facts;
-        const caution=groups.find(g=>g.kind==='defense')?.facts[0];
-        const value=groups.find(g=>g.kind==='value')?.facts[0];
-        const headline=caution||value||speed[1];
-        reasons.prepend(create('li','',headline));
+        const reasonsForPair=positionReasons(snapshot,row,other);
+        reasons.prepend(...reasonsForPair.map(fact=>create('li','',fact)));
         const more=create('details','decision-more');
         more.append(create('summary','','受け入れ・打点・安全度を比較'));
         for(const group of groups){
           const facts=create('ul','advice-details');
-          for(const fact of group.facts)if(fact!==headline)facts.append(create('li','',fact));
+          for(const fact of group.facts)facts.append(create('li','',fact));
           if(facts.childElementCount)more.append(create('b','',group.title),facts);
         }
         more.append(create('p','micro','枚数は手牌と公開情報から数えた未見牌。山に残る枚数やAIの内部評価とは異なります。'));
@@ -2410,7 +2407,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.47.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.48.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
