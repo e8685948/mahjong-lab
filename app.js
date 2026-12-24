@@ -1,4 +1,5 @@
-import {simulationPanel} from './simulation-panel.js?v=0.52.0';
+import {learnHistory} from './placement.js?v=0.53.0';
+import {simulationPanel} from './simulation-panel.js?v=0.53.0';
 import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
@@ -1193,7 +1194,7 @@ function futurePanel(detail,s,rows,rule){
     }catch{fail();}
   };
 }
-function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep=false,played=''){
+function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep=false,played='',context=current){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1241,7 +1242,15 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
         detail.append(focus);
       }
       futurePanel(detail,snapshot,deep&&comparison?[row,comparison.row]:[row],rule);
-      simulationPanel(detail,snapshot,[row,comparison?.row,...rows.slice().sort((a,b)=>(b.prob??0)-(a.prob??0))],rule,played);
+      const defensive=defense?.top?.p;
+      let fallback=defensive&&defensive.slice(0,2)!==row.p?
+        {p:defensive.slice(0,2),reach:false}:null;
+      if(defensive&&!fallback&&!comparison&&rows.every(r=>r.p===row.p)){
+        const legal=defense.choices.filter(c=>c.p.slice(0,2)!==row.p).map(c=>({key:'d'+c.p}));
+        fallback=analyzeDiscards(snapshot,legal).sort((a,b)=>a.shanten-b.shanten||b.total-a.total)[0];
+      }
+      simulationPanel(detail,snapshot,[row,comparison?.row,fallback,...rows.slice().sort((a,b)=>(b.prob??0)-(a.prob??0))],
+        rule,played,context,library,defense);
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
         model.append(create('summary','','短期ツモ期待値（仮定）'));
@@ -1835,7 +1844,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),true,frame.key);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,entry.rule,defenseChoices(frame.snapshot,replayDiscards(frame)),true,frame.key,entry);
 }
 // Research is separate from the player's own match history and statistics.
 const researchBlocked=()=>Boolean(game||guestMatch||guest||lobby||replayJob||benchmarkJob||gameResearchBusy);
@@ -1977,6 +1986,21 @@ $('stats-reset').onclick=()=>{for(const id of statFilters)$(id).value='';statsLi
 function paintStats(){
   const list=filterStats(results,{format:$('stats-format').value,opponent:$('stats-opponent').value,rule:$('stats-rule').value});
   rankReport(list);
+  const learning=$('learning-history');
+  learning.replaceChildren(create('summary','','保存牌譜からの学習'));
+  const ids=new Set(list.map(r=>r.id));
+  const records=library.filter(e=>ids.has(e.id));
+  const groups=new Map(records.map(e=>[e.format+'-'+e.rule,e]));
+  for(const e of groups.values()){
+    const profile=learnHistory(records,{format:e.format,rule:e.rule});
+    const active=profile.matches>=3&&profile.hands.length>=12;
+    const block=create('section','');
+    block.append(create('strong','',matchFormat(e.format).label+' · '+ruleLabel(e.rule)),
+      create('p','',profile.matches+'戦・'+profile.hands.length+'局'+(active?'　終局予測に利用可能':'　3戦・12局から終局予測')));
+    if(profile.choices)block.append(create('p','','対立直で全立直者に通る牌を選べた'+profile.choices+'回のうち、選んだのは'+profile.safe+'回'));
+    learning.append(block);
+  }
+  if(!groups.size)learning.append(create('p','','対局を終えると、この端末の保存牌譜から自動で集計します。'));
   const a=summarizeStats(list), m=a.matches, h=a.hands;
   const rows=[
     ['平均順位',m?(a.position/m).toFixed(2)+'位':'—',m+'戦'],
@@ -2437,7 +2461,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.52.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.53.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

@@ -1,3 +1,4 @@
+import {projectRank} from './placement.js?v=0.53.0';
 import {kindOf} from './hand-charts.js?v=0.26.0';
 import {meldParts} from './game-adapter.js?v=0.41.0';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
@@ -137,7 +138,8 @@ export function play(input,world,option,rule){
       lizhi:a.reach?1:0,haidi:remaining?0:tsumo?1:2,changbang:honba,lizhibang:input.sticks+deposit});
     const r=Majiang.Util.hule(tsumo?a.h.clone().zimo(p):a.h,tsumo?null:p+'_+=-'[(4+from-i)%4],params);
     if(!r?.defen)return null;
-    return {points:i===0?r.defen:0,loss:from===0&&i!==0,net:r.fenpei[me]-1000*deposit};
+    const changes=players.map((_,j)=>r.fenpei[(me+j)%4]-(j?0:1000*deposit));
+    return {changes,repeat:rule['連荘方式']>0&&(me+i)%4===0,points:i===0?r.defen:0,loss:from===0&&i!==0,net:r.fenpei[me]-1000*deposit};
   }
   function discard(i,p){
     players[i].river.add(kindOf(p));
@@ -156,22 +158,33 @@ export function play(input,world,option,rule){
     if(result)return result;
   }
   const ready=players.filter(a=>a.distance===0).length;
-  const payment=rule['ノーテン罰あり']&&ready&&ready<4?
-    (players[0].distance===0?3000/ready:-3000/(4-ready)):0;
-  return {points:0,loss:false,net:payment-1000*deposit};
+  const changes=players.map((a,j)=>{
+    const payment=rule['ノーテン罰あり']&&ready&&ready<4?
+      (a.distance===0?3000/ready:-3000/(4-ready)):0;
+    return payment-(j?0:1000*deposit);
+  });
+  const repeat=rule['連荘方式']===3||(rule['連荘方式']===2&&players[(4-me)%4].distance===0);
+  return {changes,repeat,points:0,loss:false,net:changes[0]};
 }
 
 export function simulate(input,trials=256,progress=()=>{},seed=73129){
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const rule=matchRules(matchFormat('south'),input.rule);
   const totals=input.options.map(()=>({wins:0,losses:0,points:0,net:0}));
+  const ranks=totals.map(()=>0),pairSquares=totals.map(()=>totals.map(()=>0));
   let n=0,squares=0;
   for(let attempt=0;n<trials&&attempt<trials*3;attempt++){
     const world=deal(input,random);
     if(!world)continue;
     let first;
+    const sample=[];
     input.options.forEach((option,i)=>{
       const r=play(input,world,option,rule),t=totals[i];
+      if(input.placement){
+        sample[i]=projectRank(input,r,rule,n);
+        ranks[i]+=sample[i];
+        for(let j=0;j<i;j++)pairSquares[j][i]=pairSquares[i][j]+=(sample[i]-sample[j])**2;
+      }
       if(i===0)first=r.net;
       if(i===1)squares+=(r.net-first)**2;
       if(r.points)t.wins++;
@@ -183,5 +196,8 @@ export function simulate(input,trials=256,progress=()=>{},seed=73129){
   if(n!==trials)throw Error('Insufficient valid samples');
   const delta=(totals[0].net-(totals[1]?.net??0))/n;
   const error=totals.length>1&&n>1?Math.sqrt(Math.max(0,squares/n-delta**2)/(n-1)):null;
-  return totals.map(t=>({win:t.wins/n,loss:t.losses/n,average:t.wins?t.points/t.wins:null,net:t.net/n,error}));
+  return totals.map((t,i)=>({
+    rank:input.placement?ranks[i]/n:null,
+    errors:input.placement?pairSquares[i].map((v,j)=>Math.sqrt(Math.max(0,v/n-((ranks[i]-ranks[j])/n)**2)/Math.max(1,n-1))):[],
+    win:t.wins/n,loss:t.losses/n,average:t.wins?t.points/t.wins:null,net:t.net/n,error}));
 }
