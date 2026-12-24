@@ -1,6 +1,7 @@
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
-import {showCoach,voteGroups} from './coach.js?v=0.42.0';
+import {showCoach,voteGroups} from './coach.js?v=0.43.0';
+import {outcomeLines,pressureNote} from './advice-outcomes.js?v=0.43.0';
 import {comparisonCandidate,compareDiscards,situationContext} from './advice-comparison.js?v=0.42.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?v=0.36.0';
@@ -1180,9 +1181,25 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
       }
       const context=situationContext(snapshot);
       if(context)lines.append(create('li','','局面：'+context));
+      const pressure=pressureNote(snapshot,row.p);
+      if(pressure)lines.append(create('li','','着順への影響（仮定）：'+pressure));
+      const outcomes=outcomeLines(snapshot,row.p);
+      if(outcomes.length){
+        const scenarios=create('details','score-scenarios');
+        scenarios.append(create('summary','','点棒・着順シミュレーション'));
+        scenarios.append(create('p','micro','現在の持ち点から単独ロンを仮定。本場・供託を反映。新たな立直・連荘・複数和了は含めない。発生確率やAIの内部評価ではありません。'));
+        for(const outcome of outcomes){
+          scenarios.append(create('b','',outcome.heading),create('p','micro',outcome.note));
+          const cases=create('ul','advice-details');
+          for(const text of outcome.lines)cases.append(create('li','',text));
+          scenarios.append(cases);
+        }
+        detail.append(scenarios);
+      }
+
     }
 
-    if(lines.childElementCount)detail.append(lines);
+    if(lines.childElementCount)detail.insertBefore(lines,detail.querySelector('.score-scenarios'));
 
     el.append(detail);
   }
@@ -2253,7 +2270,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.42.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.43.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

@@ -1,3 +1,4 @@
+import {outcomeLines} from './advice-outcomes.js?v=0.43.0';
 import {compareDiscards,situationContext} from './advice-comparison.js?v=0.42.0';
 import {tileName} from './game-adapter.js?v=0.38.0';
 import {defenseChoices,replayDiscards} from './defense.js?v=0.26.0';
@@ -71,7 +72,10 @@ function explain(topic,ctx){
   }
   if(topic===3){
     const targets=pointTargets(s,entry.rule).filter(t=>t.i&&!t.ahead);
-    return targets.length?targets.map(t=>seatNames[t.i]+'との差 '+t.gap+'点。直撃 '+(t.direct??'範囲外')+' ／ 他家から '+(t.other??'範囲外')+' ／ ツモ '+(t.draw?t.draw.child+(s.seats[0].wind==='東'?'オール':'・'+t.draw.parent):'範囲外')).join('\n')+'\n本場・供託を考慮した相手別の逆転目安。連荘や終局条件は含みません。':'現在トップ。点差と親番を確認し、失点した場合の順位変動に注意しましょう。';
+    const guide=targets.length?targets.map(t=>seatNames[t.i]+'との差 '+t.gap+'点。直撃 '+(t.direct??'範囲外')+' ／ 他家から '+(t.other??'範囲外')+' ／ ツモ '+(t.draw?t.draw.child+(s.seats[0].wind==='東'?'オール':'・'+t.draw.parent):'範囲外')).join('\n')+'\n本場・供託を考慮した相手別の逆転目安。連荘や終局条件は含みません。':'現在トップ。点差と親番を確認し、失点した場合の順位変動に注意しましょう。';
+    const scenarios=outcomeLines(s,/^[dr][mpsz]/.test(a?.key??'')?a.key.slice(1,3):null);
+    return guide+(scenarios.length?'\n\n単独ロンを仮定した点棒・着順の変動（本場・供託込み、発生確率ではありません）\n'+scenarios.map(x=>[x.heading,x.note,...x.lines].join('\n')).join('\n\n'):'');
+
   }
   if(locked)return '立直後のため通常の打牌選択はできません。直前の立直判断を確認してみましょう。';
   const legal=replayDiscards(f);
