@@ -114,13 +114,14 @@ export function friendDiagnostic(stage,conn,error){
   return [safeState(stage),safeState(error?.type||error?.errorDetail||error?.error?.errorDetail||error?.name),
     safeState(rtc?.iceConnectionState),safeState(rtc?.connectionState),safeState(conn?.dataChannel?.readyState)].join('/');
 }
-const missingDelays=[600,1100,1800,2500,3800,4800];
+const missingDelays=[600,1100,1800,2500,3800,4800,6500];
+const NO_ANSWER_MS=8000, JOIN_TIMEOUT_MS=52000;
 
 export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,onAvailability,onChange,onEnd,relay}={}){
   const id=freshRoom(), peer=await peerInstance(id,relay), members=new Map(), pending=new Map();
   const wanted=[...seats], waiting=new Set();
   let closed=false, phase='lobby', count=0, series=0, resultGate=null,limit=null;
-  let registered=false, lastOnline=false, reconnectTimer=null, retries=0;
+  let registered=false, lastOnline=false, reconnectTimer=null, retries=0, hiddenAt=null;
   const emitAvailability=online=>{
     if(lastOnline===online)return;
     lastOnline=online;onAvailability?.(online);
@@ -137,9 +138,29 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
       if(peer.disconnected)scheduleReconnect();
     },immediate?0:Math.min(550*2**Math.min(retries,4),7000));
   };
+  // An iPhone can suspend the signaling socket while visiting LINE. On return,
+  // the JavaScript 'open' flag may still be stale, although the server no longer
+  // knows this room. Re-register the SAME room while nobody is connected.
+  function refreshInvite({manual=false}={}){
+    if(closed||!registered||peer.destroyed||phase==='match'||members.size||(!manual&&waiting.size))return false;
+    // Pending, unaccepted attempts can be discarded by an explicit repair.
+    // Never drop an admitted guest. PeerJS close() may not emit a close event
+    // for a data channel that never opened.
+    if(manual)for(const c of waiting){waiting.delete(c);c.close();}
+    if(peer.open){
+      emitAvailability(false);
+      try{peer.disconnect();}catch{return false;}
+      scheduleReconnect(false);return true;
+    }
+    if(peer.disconnected){scheduleReconnect(true);return true;}
+    return false;
+  }
   const inForeground=()=>{
+    if(document.visibilityState==='hidden'){hiddenAt=Date.now();return;}
     if(document.visibilityState==='visible'){
-      // A socket close may arrive while LINE puts the browser in the background.
+      const wasAway=hiddenAt!==null&&Date.now()-hiddenAt>=5000;
+      hiddenAt=null;
+      if(wasAway&&refreshInvite())return;
       if(registered&&!peer.open)emitAvailability(false);
       scheduleReconnect(true);
     }
@@ -210,9 +231,9 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
     if(closed){conn.close();return;}
     waiting.add(conn);
     let seat;
-    const expires=setTimeout(()=>{if(seat==null)conn.close();},40000);
+    const expires=setTimeout(()=>{if(seat==null){waiting.delete(conn);conn.close();}},40000);
     conn.on('data',m=>{
-      if(closed||!message(m))return;
+      if(closed||!message(m)||seat==null&&!waiting.has(conn))return;
       if(seat!=null){
         if(m.type==='choose'&&phase==='match'&&!expire(seat,pending.get(seat)?.deadline))
           consumeChoice(pending,seat,m,(choice,p)=>outcome(seat,p,choice,false));
@@ -242,7 +263,7 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
     conn.on('close',gone);conn.on('error',gone);
   });
   return {
-    id,roster,close,shares:slot=>members.get(slot)?.share===true,
+    id,roster,close,refreshInvite,shares:slot=>members.get(slot)?.share===true,
     begin(config){
       if(closed||!canStartFriendMatch(phase,wanted.length,members.size))return null;
       phase='match';limit=config.clockSeconds==null?null:clockLimit(config.clockSeconds);const number=++series;
@@ -349,15 +370,16 @@ export async function joinRoom(id,name,{share=true,onStatus,onMessage,onEnd,onDi
   const badge='（部屋番号 '+roomBadge(id)+'）';
   let archive=null;
   const shared=new Map(),scores=new Map();
-  let conn,closed=false,accepted=false,missing=0,retryTimer=null,matchNumber=null,receiver=null;
+  let conn,closed=false,accepted=false,missing=0,unanswered=0,retryTimer=null,answerTimer=null,matchNumber=null,receiver=null;
   const discardConnection=()=>{
+    clearTimeout(answerTimer);answerTimer=null;
     const old=conn;
     conn=null;
     if(old)old.close();
   };
   const close=(notify=true)=>{
     if(closed)return;
-    closed=true;clearTimeout(timer);clearTimeout(retryTimer);
+    closed=true;clearTimeout(timer);clearTimeout(retryTimer);clearTimeout(answerTimer);
     if(notify)send(conn,'leave');
     const old=conn;conn=null;
     setTimeout(()=>{old?.close();peer.destroy();},100);
@@ -368,31 +390,53 @@ export async function joinRoom(id,name,{share=true,onStatus,onMessage,onEnd,onDi
     close(false);onEnd?.(reason);
   };
   const networkHelp=relay?' 中継設定と招待リンクを確認してね。':' 別の回線なら、同じWi‑Fiか中継設定で試してね。';
-  const timer=setTimeout(()=>fail('ホストとの通信が始まらなかったよ。'+connectionHelp+networkHelp,'timeout'),36000);
-  const retryMissing=()=>{
+  const timer=setTimeout(()=>fail('ホストとの通信が始まらなかったよ。'+connectionHelp+networkHelp,'timeout'),JOIN_TIMEOUT_MS);
+  const retryMissing=error=>{
     if(closed||accepted||retryTimer)return;
     const delay=missingDelays[missing++];
     if(delay==null){
-      fail('部屋を見つけられなかったよ。'+badge+' ホストの画面が「招待を受け付け中」で部屋番号が同じか確認してから、もう一度「参加する」を押してね。','room-missing');
+      fail('部屋を見つけられなかったよ。'+badge+' ホストに「招待を復旧」を押してもらい、同じ部屋番号で再参加してね。','room-missing',error);
       return;
     }
     discardConnection();
     onStatus?.('ホストがSafariに戻るのを待ちながら、部屋を探し直しているよ… '+badge);
-    retryTimer=setTimeout(()=>{retryTimer=null;dial();},delay);
+    retryTimer=setTimeout(()=>{
+      retryTimer=null;
+      // A fresh signal registration may recover from a stale guest socket.
+      // Do this once, rather than continually restarting its connection.
+      if(missing===3&&peer.open&&typeof peer.disconnect==='function'){
+        try{peer.disconnect();}catch{}
+      }
+      dial();
+    },delay);
   };
   function dial(){
     if(closed||accepted||conn||retryTimer)return;
     if(peer.disconnected&&!peer.destroyed){try{peer.reconnect();}catch{}return;}
     if(!peer.open)return;
-    if(!missing)onStatus?.('ホストに接続中… '+badge);
+    if(!missing&&!unanswered)onStatus?.('ホストに接続中… '+badge);
     const attempt=peer.connect(id,{reliable:true,serialization:'json',label:'mahjong-lab-v1'});
     if(!attempt){retryMissing();return;}
     conn=attempt;
     const current=()=>!closed&&conn===attempt;
-    attempt.on('open',()=>{if(current())send(attempt,'hello',{archive:true,reviewAI:true,views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});});
+    // A dropped OFFER can leave PeerJS permanently in new/new/connecting,
+    // without a peer-unavailable event. Retry only before receiving an answer;
+    // let actual ICE/TURN negotiation continue without interrupting it.
+    answerTimer=setTimeout(()=>{
+      answerTimer=null;
+      if(!current()||accepted||attempt.open||attempt.peerConnection?.remoteDescription||unanswered>=2)return;
+      unanswered++;
+      discardConnection();
+      onStatus?.('ホストからの応答を待ち、接続し直しているよ… '+badge);
+      retryTimer=setTimeout(()=>{retryTimer=null;dial();},700);
+    },NO_ANSWER_MS);
+    attempt.on('open',()=>{if(current()){
+      clearTimeout(answerTimer);answerTimer=null;
+      send(attempt,'hello',{archive:true,reviewAI:true,views:true,share,name:cleanName(name),winCard:true,drawCard:true,reviewParts:true,decisionClock:true});
+    }});
     attempt.on('data',m=>{
       if(!current()||!message(m))return;
-      if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);}
+      if(m.type==='welcome'){accepted=true;clearTimeout(timer);clearTimeout(retryTimer);clearTimeout(answerTimer);}
       if(m.type==='reject'||m.type==='end'){fail(typeof m.reason==='string'?m.reason:'友人卓が閉じたよ。',m.type);return;}
       if(!accepted)return;
       if(m.type==='start'){archive=archiveReceiver();scores.clear();shared.clear();matchNumber=m.number;receiver=reviewReceiver();}
@@ -440,7 +484,7 @@ export async function joinRoom(id,name,{share=true,onStatus,onMessage,onEnd,onDi
   peer.on('open',dial);
   peer.on('error',e=>{
     if(closed||accepted)return;
-    if(e?.type==='peer-unavailable')retryMissing();
+    if(e?.type==='peer-unavailable')retryMissing(e);
     else if(e?.type==='network'||e?.type==='disconnected'||e?.type==='socket-error'||e?.type==='socket-closed'){
       discardConnection();
       onStatus?.('招待の接続サービスが切れたため、つなぎ直しているよ。'+badge);

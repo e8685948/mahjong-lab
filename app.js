@@ -35,7 +35,7 @@ import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDraw
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.38.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.34.0';
+import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.53.2';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.41.0';
@@ -2413,6 +2413,7 @@ function lobbyStatus(list){
   $('room-seats').replaceChildren(...list.map(({name},i)=>create('li','','友人 '+(i+1)+'：'+(name||'参加待ち'))));
   const missing=!list.length||list.some(x=>!x.name),busy=$('room-start').dataset.busy==='1';
   $('room-start').disabled=busy||missing;
+  $('invite-recover').disabled=busy||!lobby||list.some(x=>x.name);
   const next=$('next-room-match');
   if(next){
     next.disabled=busy||missing;
@@ -2461,7 +2462,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.53.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.53.2'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2469,18 +2470,25 @@ async function showHost(config){
       onAvailability(online){if(attempt!==session)return;
         $('invite-copy').disabled=!online;
         $('invite-line').hidden=!online;
+        if(online)$('lobby-status').textContent='友人の参加を待っているよ。';
         $('room-connection').textContent=(online?'招待を受け付け中':'招待サービスに接続し直しているよ')+
           ' · 部屋番号 '+$('room-connection').dataset.badge;},
       onChange(list){if(attempt===session)lobbyStatus(list);},
       onEnd(reason){if(lobby?.id&&lobby.id===room.id)failRoom(reason);}
     });
     if(attempt!==session){room.close();return;}
-    lobby=room;
+    lobby=room;lobbyStatus(room.roster());
   }catch(e){if(attempt===session){goHome();status(e.message);}}
 }
 $('invite-copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('invite-link').value);$('lobby-status').textContent='コピーしたよ。LINEのトークに貼り付けてね。';}
   catch{$('invite-link').focus();$('invite-link').select();$('invite-link').setSelectionRange(0,$('invite-link').value.length);$('lobby-status').textContent='リンクをコピーして、LINEのトークに貼ってね。';}
+};
+$('invite-recover').onclick=()=>{
+  if(lobby?.refreshInvite({manual:true})){
+    $('invite-copy').disabled=true;$('invite-line').hidden=true;
+    $('lobby-status').textContent='招待の登録を復旧中… 同じ招待リンクで参加できます。';
+  }else $('lobby-status').textContent='参加者がいない時に、招待を復旧できるよ。';
 };
 $('lobby-exit').onclick=()=>goHome();
 $('room-start').onclick=()=>{if(lobby&&roomConfig)void startMatch(roomConfig,lobby);};
