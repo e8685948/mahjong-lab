@@ -2,7 +2,7 @@ import {installPageSwipe} from './page-swipe.js?v=0.54.5';
 import {learnHistory} from './placement.js?v=0.53.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
-import {REVIEW_FILTERS,reviewNavigation,reviewStatus,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.3';
+import {REVIEW_FILTERS,reviewNavigation,tablePresentation,reviewDiscardIndex} from './review-navigator.js?v=0.54.3';
 import {voteGroups} from './coach.js?v=0.50.0';
 import {recordedComparison,acceptanceCount,positionReasons} from './advice-comparison.js?v=0.48.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
@@ -1340,7 +1340,6 @@ function replayChoice(entry){
 function renderReplayReport(entry,data,summary){
   const select=$('review-engine'), m=entry.moments.length;
   select.value=replayEngine;
-  $('review-type-note').hidden=data.engine!=='miai';
   select.options[0].textContent=(entry.reviewAI?'自動解析（':'対局時のAI（')+engineLabel(recordedEngine(entry),entry.assistantBot)+'）';
   for(let i=1;i<select.options.length;i++)select.options[i].disabled=!canReplay(entry);
   select.disabled=!canReplay(entry);
@@ -1362,10 +1361,11 @@ function renderReplayReport(entry,data,summary){
     (replayJob?'解析中… '+replayJob.done+' / '+(replayJob.total||m)+'手確認':
       entry.friends&&!entry.finished&&entry===current&&data.engine==='off'?'対局終了後にAIの候補を表示します。':
       entry.friends&&!checked&&!canReplay(entry)?'この友人卓には再解析用の記録がないよ。更新後に最後まで対局すれば解析できるよ。':
-      !canReplay(entry)?(checked?'記録された '+checked+' / '+m+'手を集計。':'集計できる候補の記録がないよ。')+' 完了した練習対局なら別のAIでも確認できるよ。':
+      !canReplay(entry)?(checked?'':'集計できる候補の記録がないよ。完了した練習対局なら別のAIでも確認できるよ。'):
       !data.recorded&&!ready?game||guestMatch?'対局を終えてから解析できるよ。':data.multi?'Epsilon、pxr（非商用）、Miai 4タイプの順で解析します。初回はWi-Fi推奨。解析済みの結果は中止しても表示できます。':data.maps?'「4タイプを比較」で未解析のタイプをまとめて解析します。':data.engine==='miai'?'「このAIで解析」で選んだタイプの候補を確認できます。':'「このAIで解析」を押すと、選んだAIで牌譜を振り返れるよ。':
-      checked?'評価できた '+checked+' / '+m+'手を集計。'+(!reportsProbabilities(data.engine)?' このAIは一致度のみ。':''):
+      checked?'':
       entry.friends&&data.recorded&&data.engine==='off'?'AIの記録がありません。検討するAIを選んで再解析できます。':'集計できる候補がないよ。別のAIで解析してみてね。');
+  $('review-report').hidden=!$('review-progress').textContent&&!data.maps;
 }
 async function runMulti(entry){
   if(replayJob)return;
@@ -1461,12 +1461,9 @@ function reviewJumps(entry,moments,grades){
   next.onclick=()=>jump(nav.next);
   const pos=nav.hits.indexOf(ptr);
   $('review-nav-count').textContent=nav.hits.length?(pos>=0?(pos+1)+' / '+nav.hits.length+'件':nav.hits.length+'件 · 現在は対象外'):'該当なし';
-  const names={match:'一致',different:'不一致',bad:'悪手',unknown:'評価なし'};
-  const activeStatus=reviewStatus(grades.get(ptr)),badge=$('review-current-status');
-  badge.dataset.status=activeStatus;const grade=grades.get(ptr);badge.textContent=names[activeStatus]+(grade?.points!=null?' '+grade.points.toFixed(1)+'点':'');
   for(const [id,key] of [['review-next-different','different'],['review-next-bad','bad']]){
     const btn=$(id),target=nav.forward[key],count=nav.progress[key];
-    const label=key==='bad'?'悪手':'次違';
+    const label=key==='bad'?'悪手':'不一致';
     btn.textContent=label+'('+count.current+'/'+count.total+')';
     btn.setAttribute('aria-label',(key==='bad'?'次の悪手':'次のAIと違う判断')+' '+count.current+' / '+count.total+'件');
     btn.disabled=target==null;
@@ -1574,6 +1571,7 @@ $('review-player').onchange=()=>{
   viewOffset=Number($('review-player').value);ptr=0;study();
 };
 let filterDay='',deleting=false;
+const REMOVE_REPLAY_OPTION='__remove-replay__';
 const dateLabel=day=>day==='unknown'?'日付不明':day.replaceAll('-','/');
 function historyLabel(entry,includeDay){
   const day=reviewDay(entry);
@@ -1585,21 +1583,27 @@ function paintHistory(){
   const entries=reviewEntries(),{days,day,visible,entry}=historyList(entries,filterDay,selected);
   const list=$('matches'),dates=$('review-day');
   filterDay=day;
+  const removeOption=new Option('牌譜削除',REMOVE_REPLAY_OPTION);
+  removeOption.disabled=!entry||playingRecord(entry.id)||deleting;
   dates.replaceChildren(new Option('すべての日付（'+entries.length+'件）',''),
-    ...Array.from(days,([d,n])=>new Option(dateLabel(d)+'（'+n+'件）',d)));
+    ...Array.from(days,([d,n])=>new Option(dateLabel(d)+'（'+n+'件）',d)),removeOption);
   dates.value=day;
   list.replaceChildren(...visible.map(x=>new Option(historyLabel(x,!day),x.id)));
   if(selected!==entry?.id)ptr=0;
   selected=list.value=entry?.id||'';
   $('history-controls').hidden=!entry;
-  $('remove-review').disabled=!entry||playingRecord(selected)||deleting;
   return entry;
 }
 $('review-day').onchange=()=>{
-  filterDay=$('review-day').value;selected='';ptr=0;study();
+  const dates=$('review-day');
+  if(dates.value===REMOVE_REPLAY_OPTION){
+    dates.value=filterDay;
+    openRemoveReview();return;
+  }
+  filterDay=dates.value;selected='';ptr=0;study();
 };
 const removeDialog=$('remove-dialog');
-$('remove-review').onclick=()=>{
+function openRemoveReview(){
   if(!reviewBase||playingRecord(selected)||deleting)return;
   const id=matchId(selected);
   const target=reviewEntries().find(e=>e.id===id)||reviewBase;
@@ -1607,7 +1611,7 @@ $('remove-review').onclick=()=>{
   $('remove-error').textContent='';
   $('remove-confirm').onclick=()=>void removeReview(id);
   removeDialog.showModal();
-};
+}
 $('remove-cancel').onclick=()=>removeDialog.close();
 removeDialog.addEventListener('cancel',e=>{if(deleting)e.preventDefault();});
 async function removeReview(id){
@@ -1665,7 +1669,6 @@ function study(){
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot);
   renderComparison(data,m,locked);
   $('prev').disabled=ptr===0;$('next').disabled=ptr===m.length-1;$('seek').max=m.length-1;$('seek').value=ptr;
-  $('counter').textContent=(ptr+1)+' / '+m.length+' 判断';
   $('review-candidates').hidden=locked||!!entry.publicOnly;
   $('review-engine').closest('.review-model-bar').hidden=!!entry.publicOnly;
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&entry.source!=='riichilab'&&$('review-reveal').checked;
@@ -2294,7 +2297,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.6'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.7'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

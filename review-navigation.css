@@ -1,12 +1,6 @@
 /* Gokujan-inspired compact replay controls, with every action under the
    player's hand. The table and the navigation remain separate from advice. */
 #study-page #review-jumps{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin:5px 0 8px;padding:7px 8px;min-width:0;overflow:hidden}
-#study-page #review-jumps .review-nav-head{display:flex;gap:6px;align-items:center;justify-content:space-between;grid-column:1/-1;font-size:13px}
-#review-jumps #counter{font-size:12px;white-space:nowrap;color:var(--muted);font-variant-numeric:tabular-nums}
-#review-current-status{margin-left:auto;font-size:12px;border-radius:6px;padding:3px 7px;color:#b7cbd0;background:#22383d;white-space:nowrap}
-#review-current-status[data-status=match]{color:#a9efca;background:#204b3e}
-#review-current-status[data-status=different]{color:#ffdc94;background:#534326}
-#review-current-status[data-status=bad]{color:#ffb2a7;background:#572f32}
 #study-page #review-jumps .review-quick-nav{position:static;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0;padding:0;background:none;border:0;min-width:0}
 #study-page #review-jumps .review-quick-nav button{min-width:0;min-height:44px;padding:3px 2px;line-height:1.15;font-size:13px;font-weight:750;white-space:nowrap;touch-action:manipulation}
 #study-page #review-jumps #review-next-different{color:#ffdc94;background:#534326;border-color:#a88c59}

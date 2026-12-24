@@ -7,8 +7,6 @@
   color:#f3faf5;background:#0e2428;border:1px solid #42625f;border-radius:10px;text-overflow:ellipsis;
 }
 #history-controls button{min-height:44px;font-size:14px;padding:5px 9px}
-#remove-review{grid-column:2/-1;justify-self:end;color:#ffb7af;border-color:#975b5a;background:#34282d}
-#remove-review:disabled{opacity:.5}
 #remove-dialog{
   margin:auto;max-height:90dvh;overflow:auto;width:min(92vw,390px);padding:18px;
   background:#122932;color:#edf9f6;border:1px solid #52787b;border-radius:16px

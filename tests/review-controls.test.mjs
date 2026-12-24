@@ -79,7 +79,7 @@ test('review reserves identical chart tracks when advice is absent, without disp
 test('both review shortcuts display the chronological counter and preserve their action',()=>{
   const html=read('index.html'),app=read('app.js');
   assert.match(html,/悪手\(0\/0\)/);
-  assert.match(html,/次違\(0\/0\)/);
+  assert.match(html,/不一致\(0\/0\)/);
   assert.doesNotMatch(app,/↩️/);
   assert.match(app,/count=nav.progress\[key\]/);
   assert.match(app,/btn.textContent=label\+'\('\+count.current/);
@@ -120,10 +120,37 @@ test('moment navigation changes the replay without forcing a jump to the board',
   assert.doesNotMatch(move,/focusReviewBoard|scrollIntoView|scrollSurface/);
 });
 
-test('delete replay is below all dropdowns and maintains the existing delete workflow',()=>{
-  const html=read('index.html'),app=read('app.js'),css=read('review-history.css');
-  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
-  assert(controls.indexOf('id="remove-review"')>controls.indexOf('id="review-external"'));
-  assert.match(css,/#remove-review\{grid-column:2\/-1;justify-self:end/);
-  assert.match(app,/\$\('remove-review'\).onclick/);
+test('delete replay is the last date option and opens the existing confirmation without changing the date',()=>{
+  const html=read('index.html'),app=read('app.js');
+  assert.doesNotMatch(html,/id="remove-review"/);
+  assert.match(app,/const removeOption=new Option\('牌譜削除',REMOVE_REPLAY_OPTION\)/);
+  assert.match(app,/dates.replaceChildren\([\s\S]*?\),removeOption\)/);
+  assert.match(app,/if\(dates.value===REMOVE_REPLAY_OPTION\)\{\s*dates.value=filterDay;\s*openRemoveReview\(\);return;/);
+  assert.match(app,/removeDialog.showModal\(\)/);
+  assert.match(app,/\$\('remove-confirm'\).onclick=\(\)=>void removeReview\(id\)/);
+});
+
+test('replay quick navigation displays bad, mismatch, previous, next in order',()=>{
+  const html=read('index.html'),app=read('app.js');
+  const nav=html.slice(html.indexOf('class="pager review-quick-nav"'),html.indexOf('id="review-navigation-details"'));
+  const ids=[...nav.matchAll(/<button id="([^"]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(ids,['review-next-bad','review-next-different','prev','next']);
+  assert.match(app,/key==='bad'\?'悪手':'不一致'/);
+});
+
+test('the overall metrics remain visible without the completed summary or rubric',()=>{
+  const html=read('index.html'),app=read('app.js');
+  assert.doesNotMatch(html,/集計の基準|id="review-type-note"/);
+  assert.doesNotMatch(app,/評価できた.*手を集計|記録された.*手を集計/);
+  assert.match(app,/解析中…/);
+  assert.match(app,/review-report'\).hidden=!\$\('review-progress'\).textContent&&!data.maps/);
+  for(const id of ['review-match-rate','review-bad-rate','review-points'])assert.match(html,new RegExp('id="'+id+'"'));
+});
+
+test('navigation no longer renders the redundant heading, judgment points or overall decision counter',()=>{
+  const html=read('index.html'),app=read('app.js');
+  assert.doesNotMatch(html,/class="review-nav-head"|id="review-current-status"|id="counter"/);
+  assert.doesNotMatch(app,/\$\('review-current-status'\)|\$\('counter'\)/);
+  assert.match(html,/aria-label="局面ナビ"/);
+  assert.match(html,/id="review-next-bad"/);
 });
