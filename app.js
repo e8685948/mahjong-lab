@@ -1194,7 +1194,7 @@ function futurePanel(detail,s,rows,rule){
     }catch{fail();}
   };
 }
-function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep=false,played='',context=current){
+function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep=false,played='',matchEntry=current){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){if(defense)paintDefense(el,snapshot,defense,null,[],name);el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1250,7 +1250,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
         fallback=analyzeDiscards(snapshot,legal).sort((a,b)=>a.shanten-b.shanten||b.total-a.total)[0];
       }
       simulationPanel(detail,snapshot,[row,comparison?.row,fallback,...rows.slice().sort((a,b)=>(b.prob??0)-(a.prob??0))],
-        rule,played,context,library,defense);
+        rule,played,matchEntry,library,defense);
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
         model.append(create('summary','','短期ツモ期待値（仮定）'));
@@ -2461,7 +2461,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.53.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.53.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
