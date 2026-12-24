@@ -97,7 +97,7 @@
   --seat-outset:max(0px,calc((var(--usable-w) - var(--plane-size)) * .36 - 10px));
   position:relative;display:block;
 }
-[data-layout=wide][data-screen=table] #live[data-hints-enabled] {
+[data-layout=wide][data-screen=table] #live[data-chart-layout] {
   --chart-reserve:calc(var(--chart-fall) + 5px);
 }
 [data-layout=wide][data-screen=table] #live .board {
@@ -231,7 +231,7 @@
   position:absolute;z-index:4;left:9px;right:194px;bottom:calc(var(--hand-base) + 4px);
   margin:0;padding:0;background:none;border:0;max-height:none;overflow:visible;pointer-events:none;font-size:.8rem;
 }
-[data-layout=wide][data-screen=table] #live:has(.has-hand-charts) .controls {
+[data-layout=wide][data-screen=table] #live:has(.has-chart-layout) .controls {
   bottom:calc(var(--hand-base) + var(--chart-rise));
 }
 [data-layout=wide][data-screen=table] #live .controls #turn-text[data-quiet] {display:none}

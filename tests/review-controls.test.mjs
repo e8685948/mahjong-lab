@@ -55,17 +55,25 @@ test('AI services follow the player selector and the three overall metrics direc
   assert.match(controls,/<label for="review-engine">解析<\/label>\s*<select id="review-engine">/);
   assert(controls.indexOf('id="review-player"')>controls.indexOf('id="matches"'));
   assert(controls.indexOf('id="review-engine"')>controls.indexOf('id="review-player"'));
-  assert.match(read('review-history.css'),/#study-page #history-controls :is\(#player-review,\.review-model-bar\)\{display:contents\}/);
+  assert.match(read('review-history.css'),/#study-page #history-controls :is\(#player-review,\.review-model-bar,#analysis-links\)\{display:contents;margin:0\}/);
   assert.match(html,/<div class="review-main">\s*<dl class="review-numbers">[\s\S]*?<\/dl>\s*<div id="review-board">/);
   assert.doesNotMatch(focus,/\.review-numbers\{order:-1/);
 });
 
 test('review reserves identical chart tracks when advice is absent, without displaying invented recommendations',()=>{
   const app=read('app.js'),css=read('review-navigation.css');
-  assert.match(app,/chartLayout=!!graph\|\|\(el===\$\('review-board'\)&&!display.publicOnly\)/);
+  assert.match(app,/chartLayout=!!graph\|\|\(!display.publicOnly&&\(el===\$\('review-board'\)\|\|\s*\(el===\$\('board'\)&&display.assistant&&display.assistant!=='off'\)\)\)/);
+  assert.match(app,/if\(chartLayout\)root.classList.add\('has-chart-layout'\)/);
+  assert.match(app,/if\(graph\)root.classList.add\('has-hand-charts'\)/);
+  assert.match(app,/toggleAttribute\('data-chart-layout',assistant!=='off'\)/);
+  const landscape=read('landscape.css'),style=read('style.css');
+  assert.match(landscape,/#live\[data-chart-layout\]/);
+  assert.match(landscape,/#live \.board:not\(\.has-hand-charts\) \{display:none\}/);
+  assert.match(style,/\.board.has-chart-layout \.table/);
+  assert.doesNotMatch(style,/\.has-hand-charts/);
   assert.match(app,/hand.append\(chartLayout\?chartTile\(p,face,analysis,cls==='drawn'\):face\)/);
   assert.match(app,/if\(!graph\)\{legend.classList.add\('graph-legend-placeholder'\);legend.setAttribute\('aria-hidden','true'\)/);
-  assert.match(css,/#review-board \.graph-legend-placeholder\{visibility:hidden\}/);
+  assert.match(css,/:is\(#review-board,#board\) \.graph-legend-placeholder\{visibility:hidden\}/);
 });
 
 test('both review shortcuts display the chronological counter and preserve their action',()=>{
@@ -83,7 +91,7 @@ test('match history has no save button and all four selector labels share typogr
   assert.doesNotMatch(html,/id="export"/);
   assert.doesNotMatch(app,/\$\('export'\)/);
   assert.match(css,/#study-page #history-controls label\{font-size:\.75rem;color:var\(--muted\);font-weight:400/);
-  assert.match(css,/#study-page #history-controls :is\(#matches,#review-player\)\{grid-column:2\/-1\}/);
+  assert.match(css,/#study-page #history-controls :is\(#review-day,#matches,#review-player,#review-external\)\{grid-column:2\/-1\}/);
   assert.match(html,/id="quick-goku"/);
   assert.match(html,/id="quick-naga"/);
 });
@@ -93,4 +101,29 @@ test('replay hides the routine friend sharing message without removing perspecti
   assert.doesNotMatch(app,/友人卓の手牌は対局終了後に自動共有されます/);
   assert.match(html,/id="review-player"/);
   assert.match(app,/friendPerspective\(base,player\)/);
+});
+
+test('external analysis is a matching dropdown, not an accordion or automatic external submission',()=>{
+  const html=read('index.html'),app=read('app.js');
+  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
+  assert.match(controls,/<label for="review-external">外部<\/label><select id="review-external">/);
+  assert.match(controls,/<option value="goku" id="quick-goku">極雀で解析<\/option>/);
+  assert.match(controls,/<option value="naga" id="quick-naga">NAGAで解析<\/option>/);
+  assert.doesNotMatch(html,/<summary>外部サービス<\/summary>/);
+  assert.match(app,/openArchive\(reviewBase,activeReview,service\)/);
+});
+
+test('moment navigation changes the replay without forcing a jump to the board',()=>{
+  const app=read('app.js');
+  const move=app.slice(app.indexOf('function moveReview('),app.indexOf('function reviewJumps('));
+  assert.match(move,/ptr=i;study\(\)/);
+  assert.doesNotMatch(move,/focusReviewBoard|scrollIntoView|scrollSurface/);
+});
+
+test('delete replay is below all dropdowns and maintains the existing delete workflow',()=>{
+  const html=read('index.html'),app=read('app.js'),css=read('review-history.css');
+  const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
+  assert(controls.indexOf('id="remove-review"')>controls.indexOf('id="review-external"'));
+  assert.match(css,/#remove-review\{grid-column:2\/-1;justify-self:end/);
+  assert.match(app,/\$\('remove-review'\).onclick/);
 });
