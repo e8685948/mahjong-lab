@@ -46,3 +46,8 @@
 .discard-explanation .discard-count,.discard-explanation .discard-reasons{font-size:15px;line-height:1.6}
 .discard-reasons li::marker,.yaku-plan li::marker{color:#93e6ca}
 .discard-efficiency .efficiency-head{margin:0;padding:8px 0;font-size:15px;line-height:1.4}
+.discard-explanation .future-panel{margin:10px 0;padding:0 10px;background:#0b2027;border-radius:10px}
+.discard-explanation .future-panel p{font-size:14px;line-height:1.65;margin:6px 0}
+.discard-explanation .future-panel p.micro{font-size:13px;color:#bad0cc}
+.future-panel strong{color:#ffdf9e}
+.future-panel[open]{padding-bottom:8px}

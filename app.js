@@ -1,3 +1,4 @@
+import {futureInput} from './future-lines.js?v=0.49.0';
 import {auditResearch,readResearchFile} from './research-check.js?v=0.45.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
 import {REVIEW_FILTERS,reviewNavigation,reviewStatus} from './review-navigator.js?v=0.39.0';
@@ -1145,6 +1146,40 @@ function wideGuide(s,list,enabled,defense){
   button.hidden=false;
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
+function futurePanel(detail,s,rows,rule){
+  const inputs=rows.map(r=>futureInput(s,r,rule)).filter(Boolean);
+  if(!inputs.length)return;
+  const panel=create('details','decision-more future-panel');
+  panel.append(create('summary','','手役と待ちの変化を見る'));
+  panel.append(create('p','micro','自分の次の1〜2ツモで聴牌する例、またはダマ聴牌からの手変わり。ツモ和了まで最大3ツモ。鳴き・新たな立直・他家の進行・将来の赤牌・一発・海底・裏ドラ・本場・供託は除外。2向聴では受け入れの広い途中形から最大6経路を調べます。'));
+  const body=create('ul','advice-details');panel.append(body);detail.append(panel);
+  let worker,observer,done=0;
+  const stop=()=>{worker?.terminate();worker=null;observer?.disconnect();};
+  const fail=()=>{stop();body.replaceChildren(create('li','','先読みを計算できませんでした。閉じて開くと再試行できます。'));};
+  panel.ontoggle=()=>{
+    if(!panel.open||!panel.isConnected){stop();return;}
+    if(done===inputs.length||worker)return;
+    done=0;
+    const busy=create('li','','手変わりを確認中…');
+    body.replaceChildren(busy);
+    try{
+      worker=new Worker(new URL('./future-worker.js?v=0.49.0',import.meta.url),{type:'module'});
+      observer=new MutationObserver(()=>{if(!panel.isConnected)stop();});
+      observer.observe(document.body,{childList:true,subtree:true});
+      worker.onerror=fail;
+      worker.onmessage=({data})=>{
+        const input=inputs[done++];
+        const item=create('li','');
+        item.append(create('strong','','打'+tileName(input.discard)+'の後'));
+        for(const line of data.lines?.length?data.lines:[data.failed?'この候補は計算できませんでした。':'探索した範囲に該当する変化はありません。'])
+          item.append(create('p','',line));
+        body.insertBefore(item,busy);
+        if(done===inputs.length){busy.remove();stop();}
+      };
+      worker.postMessage(inputs);
+    }catch{fail();}
+  };
+}
 function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,legal=[],deep=false,played=''){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
@@ -1195,6 +1230,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
         focus.append(more);
         detail.append(focus);
       }
+      futurePanel(detail,snapshot,deep&&comparison?[row,comparison.row]:[row],rule);
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
         model.append(create('summary','','短期ツモ期待値（仮定）'));
@@ -1228,7 +1264,7 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,lega
 
     }
 
-    const anchor=detail.querySelector('.decision-focus, .attack-projection, .score-scenarios');
+    const anchor=detail.querySelector('.decision-focus, .future-panel, .attack-projection, .score-scenarios');
     if(reasons.childElementCount){
       detail.insertBefore(create('b','reason-heading','打牌理由（推測）'),anchor);
       detail.insertBefore(reasons,anchor);
@@ -2407,7 +2443,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.48.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.49.0'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
