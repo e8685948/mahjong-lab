@@ -52,7 +52,7 @@ test('AI services follow the player selector and the three overall metrics direc
   const html=read('index.html'),focus=read('focus.css');
   const controls=html.slice(html.indexOf('id="history-controls"'),html.indexOf('id="research-panel"'));
   assert.match(controls,/<label for="review-player">対象<\/label><select id="review-player">/);
-  assert.match(controls,/<label for="review-engine">解析するAI<\/label>\s*<select id="review-engine">/);
+  assert.match(controls,/<label for="review-engine">解析<\/label>\s*<select id="review-engine">/);
   assert(controls.indexOf('id="review-player"')>controls.indexOf('id="matches"'));
   assert(controls.indexOf('id="review-engine"')>controls.indexOf('id="review-player"'));
   assert.match(read('review-history.css'),/#study-page #history-controls :is\(#player-review,\.review-model-bar\)\{display:contents\}/);
@@ -76,4 +76,21 @@ test('both review shortcuts display the chronological counter and preserve their
   assert.match(app,/count=nav.progress\[key\]/);
   assert.match(app,/btn.textContent=label\+'\('\+count.current/);
   assert.match(app,/btn.onclick=\(\)=>jump\(target\)/);
+});
+
+test('match history has no save button and all four selector labels share typography',()=>{
+  const html=read('index.html'),app=read('app.js'),css=read('review-history.css');
+  assert.doesNotMatch(html,/id="export"/);
+  assert.doesNotMatch(app,/\$\('export'\)/);
+  assert.match(css,/#study-page #history-controls label\{font-size:\.75rem;color:var\(--muted\);font-weight:400/);
+  assert.match(css,/#study-page #history-controls :is\(#matches,#review-player\)\{grid-column:2\/-1\}/);
+  assert.match(html,/id="quick-goku"/);
+  assert.match(html,/id="quick-naga"/);
+});
+
+test('replay hides the routine friend sharing message without removing perspective controls',()=>{
+  const app=read('app.js'),html=read('index.html');
+  assert.doesNotMatch(app,/友人卓の手牌は対局終了後に自動共有されます/);
+  assert.match(html,/id="review-player"/);
+  assert.match(app,/friendPerspective\(base,player\)/);
 });

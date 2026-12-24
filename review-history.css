@@ -26,8 +26,8 @@
 
 /* All four review selectors share the history grid and native select styling. */
 #study-page #history-controls :is(#player-review,.review-model-bar){display:contents}
-#study-page #history-controls :is(#player-review,.review-model-bar)>label{font-size:inherit;color:inherit;text-align:left}
-#study-page #history-controls #review-player{grid-column:2/-1}
+#study-page #history-controls label{font-size:.75rem;color:var(--muted);font-weight:400;text-align:left}
+#study-page #history-controls :is(#matches,#review-player){grid-column:2/-1}
 #study-page #history-controls #player-note{grid-column:1/-1;font-size:12px}
 #study-page #history-controls #player-note:empty{display:none}
 #study-page #history-controls .review-model-bar:not(:has(button:not([hidden]))) #review-engine{grid-column:2/-1}

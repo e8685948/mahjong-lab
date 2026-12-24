@@ -1,3 +1,4 @@
+import {installPageSwipe} from './page-swipe.js?v=0.54.5';
 import {learnHistory} from './placement.js?v=0.53.0';
 import {simulationPanel} from './simulation-panel.js?v=0.53.0';
 import {futureInput} from './future-lines.js?v=0.49.0';
@@ -1287,23 +1288,30 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
     el.append(detail);
   }
   for(const a of visible){
-    const row=create('div','candidate');
+    const row=create('div','candidate'+(deep?' review-inline-count':''));
+    row.append(candidateFace(a));
+    if(deep){
+      const analyzed=breakdown.find(x=>x.key===a.key);
+      const count=create('span','candidate-count',analyzed?acceptanceCount(analyzed):'—');
+      count.setAttribute('aria-label',analyzed?'受け入れ '+acceptanceCount(analyzed):'受け入れ対象外');
+      row.append(count);
+    }
     if(a.recommended===true){
-      row.classList.add('deterministic');row.append(candidateFace(a),create('strong','candidate-value','推奨'));
+      row.classList.add('deterministic');row.append(create('strong','candidate-value','推奨'));
       el.append(row);continue;
     }
     const bar=create('div','prob'),fill=create('i');
     const prob=Math.min(1,Math.max(0,a.prob));
     fill.style.width=(prob*100)+'%';bar.append(fill);
     bar.setAttribute('role','img');bar.setAttribute('aria-label',name+'推奨度 '+displayProbability(prob));
-    row.append(candidateFace(a),bar,create('strong','candidate-value',displayProbability(prob)));el.append(row);
+    row.append(bar,create('strong','candidate-value',displayProbability(prob)));el.append(row);
   }
-  if(breakdown.length){
+  if(!deep&&breakdown.length){
     const efficiency=create('section','discard-efficiency');
     efficiency.append(create('h3','','打牌ごとの受け入れ'));
     for(const x of breakdown){
       const row=create('div','efficiency-row efficiency-head');
-      row.append(deep?candidateFace(x):create('b','',x.label),create('span','',acceptanceCount(x)));
+      row.append(create('b','',x.label),create('span','',acceptanceCount(x)));
       efficiency.append(row);
     }
     el.append(efficiency);
@@ -1706,7 +1714,7 @@ function reviewView(base){
   for(const x of players)menu.add(new Option(x.name+'（'+relation[x.offset]+'）',String(x.offset)));
   menu.value=String(viewOffset);
   const player=players.find(x=>x.offset===viewOffset);
-  $('player-note').textContent=players.length?'友人卓の手牌は対局終了後に自動共有されます。':'';
+  $('player-note').textContent='';
   if(!player)return base;
   if(!perspectives.has(base))perspectives.set(base,new Map());
   const cache=perspectives.get(base);
@@ -1810,7 +1818,7 @@ function study(){
   refreshResearch(entry);
   configureReplayEntry(entry);
   $('review-jumps').hidden=!m.length;
-  $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('export').hidden=!m.length||playingRecord(selected)||entry?.source==='riichilab';$('review-report').hidden=!m.length;
+  $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('review-report').hidden=!m.length;
   updateLayout();
   if(!m.length){refreshTopOptions();return;}
   const data=replayChoice(entry), assistant=data.engine, numeric=reportsProbabilities(assistant);
@@ -2355,7 +2363,6 @@ function openArchive(base,view=base,service=''){
   }else $('archive-missing').textContent=base.finished?'全員分の記録がない過去の牌譜は外部解析用に変換できません。':'外部解析用の牌譜は対局終了後に保存できます。';
   dialog.showModal();
 }
-$('export').onclick=()=>openArchive(reviewEntries().find(x=>x.id===selected),activeReview);
 let worker, req=0, requests=new Map(),gameSeats,pxr,prism;
 function closePrism(reason){prism?.close(reason);prism=null;}
 function closePxr(reason){pxr?.close(reason);pxr=null;}
@@ -2449,7 +2456,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.54.4'});
+        const link=friendInviteURL(location.href,id,{revision:'0.54.5'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
@@ -2942,3 +2949,10 @@ function refreshSetupSummary(){
 }
 $('setup-options').addEventListener('change',refreshSetupSummary);
 refreshSetupSummary();
+
+// Route swipe navigation through the exact same functions as the tab buttons.
+installPageSwipe(surface,{
+  currentPage:()=>statsOpen?2:review?1:0,
+  blocked:()=>roundCueWait||document.documentElement.dataset.rotated==='true'||document.documentElement.dataset.screen==='table'||!!document.querySelector('dialog[open]'),
+  navigate:page=>{if(page===2)showStats();else{tab(page===1);scrollSurface();}}
+});

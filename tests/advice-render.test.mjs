@@ -53,16 +53,22 @@ for(const deep of [false,true])test((deep?'review':'live')+' renders counts and 
     assert.equal(el.children[1].children[0].className,'review-candidate-face');
     assert.equal(el.children[1].children[0].children[0].textContent,'z1');
     assert.equal(el.children[2].children[0].children[0].textContent,'m0');
-    const rows=el.children.at(-1).children.slice(1);
+    const rows=el.children.slice(1);
     assert.equal(rows.length,2);
-    assert.equal(rows[0].children[0].className,'review-candidate-face');
-    assert.match(content(rows[0]),/\d+種\d+枚/);
+    for(const row of rows){
+      assert.equal(row.children[0].className,'review-candidate-face');
+      assert.equal(row.children[1].className,'candidate-count');
+      assert.match(content(row.children[1]),/\d+種\d+枚/);
+      assert.equal(row.children[2].className,'prob');
+      assert.equal(row.children[3].className,'candidate-value');
+    }
+    assert.doesNotMatch(content(el),/打牌ごとの受け入れ/);
   }
   else{
     assert.match(content(el),/手役と待ちの変化を見る/);
     assert.match(content(el),/順位・局収支の試算/);
     assert.match(content(el),/放銃リスク（CPU参考値）/);
   }
-  assert.match(content(el),/打牌ごとの受け入れ/);
+  if(!deep)assert.match(content(el),/打牌ごとの受け入れ/);
   assert.doesNotMatch(content(el),/受け入れ・打点・安全度を比較/);
 });

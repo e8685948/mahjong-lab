@@ -37,6 +37,8 @@
 #review-advice .review-candidate-face{display:inline-flex;align-items:center;gap:5px;min-width:0}
 #review-advice .review-candidate-face .tile{width:26px;height:auto;aspect-ratio:.72;flex:0 0 auto;margin:0;padding:0}
 #review-advice .review-candidate-face small{font-size:11px;color:var(--muted)}
-#review-advice .candidate{grid-template-columns:minmax(0,1fr) minmax(38px,45%) auto;align-items:center}
-#review-advice .candidate.deterministic{grid-template-columns:minmax(0,1fr) auto}
-#review-advice .efficiency-head{align-items:center}
+#review-advice .candidate.review-inline-count{grid-template-columns:minmax(40px,64px) 74px minmax(12px,1fr) 64px;gap:6px;align-items:center}
+#review-advice .candidate.review-inline-count .prob{grid-column:3}
+#review-advice .candidate.review-inline-count .candidate-count{font-size:13px;white-space:nowrap;color:var(--mint);font-variant-numeric:tabular-nums}
+#review-advice .candidate.review-inline-count.deterministic{grid-template-columns:minmax(40px,64px) minmax(74px,1fr) 64px}
+#review-advice .candidate.review-inline-count .review-candidate-face small{overflow-wrap:anywhere}
