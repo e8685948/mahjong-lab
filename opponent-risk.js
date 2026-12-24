@@ -1,6 +1,6 @@
 import {dangerLevels} from './hand-charts.js?v=0.26.0';
 import {bucket,tileBucket} from './risk-buckets.js?v=0.51.0';
-import {riskCounts,sampleGames,sampleHands} from './risk-data.js?v=0.51.0';
+import {riskCounts} from './risk-data.js?v=0.51.0';
 
 const classes={suji:'スジ',end:'無筋の一九牌',honor:'字牌',other:'その他の数牌'};
 function rate(key){
@@ -27,5 +27,3 @@ export function opponentRisk(snapshot,p){
     return {label,state,text:ready+' ／ '+risk};
   });
 }
-
-export const riskNote='CPU東風戦'+sampleGames+'戦（'+sampleHands+'局）の参考値。立直の有無、未立直なら副露数と河の枚数で分類。聴牌は役なしを含みます。ロン可能は同じ牌分類でその相手がロンできた割合。実際の放銃率とは異なります。同じ局の複数の観測を含み、200件未満または該当8件未満は資料不足。危険度は見えている牌から別に判定します。';

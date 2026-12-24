@@ -42,7 +42,7 @@ import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuT
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import { analyzeDiscards, adviceSummary, shantenLabel } from './tile-analysis.js?v=0.25.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
-import {opponentRisk,riskNote} from './opponent-risk.js?v=0.51.0';
+import {opponentRisk} from './opponent-risk.js?v=0.51.1';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
@@ -1063,14 +1063,14 @@ function paintOpponentRisk(detail,snapshot,p){
   const estimates=opponentRisk(snapshot,p);
   if(!estimates.length)return;
   const panel=create('details','decision-more future-panel');
-  panel.append(create('summary','','他家の聴牌と打'+tileName(p)+'の放銃リスク（推定）'));
+  panel.append(create('summary','','他家の聴牌と打'+tileName(p)+'の放銃リスク（CPU参考値）'));
   const list=create('ul','advice-details');
   for(const {label,state,text} of estimates){
     const item=create('li','');
     item.append(create('strong','',label),document.createTextNode(state??''),create('br',''),document.createTextNode(text));
     list.append(item);
   }
-  panel.append(list,create('p','micro',riskNote));
+  panel.append(list);
   detail.append(panel);
 }
 
@@ -1096,7 +1096,6 @@ function paintGuide(detail,row,guide){
     else text.append(create('span','', 'ロン　'+ron),create('span','','ツモ　'+tsumo));
     line.append(tile(w.p),text);section.append(line);
   }
-  section.append(create('p','micro',row.shanten?'打牌後の手牌と公開情報から推測。AIの推奨度は打牌に対するものです。':'通常の和了で判定。ドラや一発・海底などは除きます。'));
   detail.append(section);
 }
 function paintDefense(detail,s,plan,row,rows,name){
@@ -1136,7 +1135,6 @@ function paintDefense(detail,s,plan,row,rows,name){
     for(const c of rest)extra.append(line(c,'候補'));
     section.append(extra);
   }
-  section.append(create('p','micro','立直者への危険度を優先し、同程度なら他家も考慮。公開情報による目安で、AIの思考や放銃率を示すものではありません。'));
   detail.append(section);
 }
 function wideGuide(s,list,enabled,defense){
@@ -1166,7 +1164,6 @@ function futurePanel(detail,s,rows,rule){
   if(!inputs.length)return;
   const panel=create('details','decision-more future-panel');
   panel.append(create('summary','','手役と待ちの変化を見る'));
-  panel.append(create('p','micro','自分の次の1〜2ツモで聴牌する例、またはダマ聴牌からの手変わり。ツモ和了まで最大3ツモ。鳴き・新たな立直・他家の進行・将来の赤牌・一発・海底・裏ドラ・本場・供託は除外。2向聴では受け入れの広い途中形から最大6経路を調べます。'));
   const body=create('ul','advice-details');panel.append(body);detail.append(panel);
   let worker,observer,done=0;
   const stop=()=>{worker?.terminate();worker=null;observer?.disconnect();};
@@ -1239,7 +1236,6 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
           for(const fact of group.facts)facts.append(create('li','',fact));
           if(facts.childElementCount)more.append(create('b','',group.title),facts);
         }
-        more.append(create('p','micro','枚数は手牌と公開情報から数えた未見牌。山に残る枚数やAIの内部評価とは異なります。'));
         focus.append(more);
         detail.append(focus);
       }
@@ -1247,7 +1243,6 @@ function advice(el,list,snapshot,engine,bot,rule=current?.rule,defense=null,deep
       if(deep&&row.shanten<=1){
         const model=create('details','attack-projection');
         model.append(create('summary','','短期ツモ期待値（仮定）'));
-        model.append(create('p','micro','聴牌は次の自分の1ツモ、一向聴は2ツモ。未見牌を一様に引く仮想計算。次の聴牌打牌はツモ得点期待値を最大化する。ロン・他家の行動・放銃・新たな立直・裏ドラ・一発・本場・供託を含めず、将来の赤5は通常5として扱う。実際の和了率や局収支・AIの期待値ではありません。ツモ回数が異なる候補の数値は直接比較できません。'));
         const body=create('ul','advice-details');model.append(body);
         model.ontoggle=()=>{
           if(!model.open||body.childElementCount)return;
@@ -1826,9 +1821,6 @@ function study(){
   $('review-candidates').hidden=locked||!!entry.publicOnly;
   $('review-engine').closest('.review-model-bar').hidden=!!entry.publicOnly;
   $('review-assistant-title').textContent=assistant==='off'?'打牌ヒント':name+'の候補';
-  $('review-assistant-note').textContent=assistant==='off'?'':(numeric?
-    '推奨度はMiaiがその手を選ぶ確率。':'このAIは推奨打牌のみ表示し、確率は出さないよ。')+
-    ' 牌の下の3本は公開情報から計算した危険度の目安で、実測の放銃率ではないよ。';
   const opponents=frame.snapshot?.opponents, show=!entry.friends&&entry.source!=='riichilab'&&$('review-reveal').checked;
   refreshTopOptions(Boolean(opponents?.length&&!entry.friends&&entry.source!=='riichilab'));
   $('review-hand-view').disabled=!show;
@@ -2443,7 +2435,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.51.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.51.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
