@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import '../vendor/core.js';
-import {knownTiles,analyzeDiscards,adviceSummary} from '../tile-analysis.js';
+import {knownTiles,analyzeDiscards,adviceSummary,replayLegalDiscards} from '../tile-analysis.js';
 
 const s={round:'東1局',hand:{tiles:[...Array.from({length:9},(_,i)=>'m'+(i+1)),'p2','p2','s3','s4'],draw:'z1',melds:[]},
   seats:[
@@ -76,4 +76,54 @@ test('explains a safe discard against riichi as possible defense, and labels a r
   assert.match(adviceSummary(s,[p],[row,{key:'dp4',p:'p4',shanten:1}]).intent.join(' '),/降り.*タンヤオ|タンヤオ.*降り/);
   const r={key:'rz1_',label:'立直 · 東',prob:.9};
   assert.match(adviceSummary(s,[r],[{...row, key:r.key, reach:true, shanten:0}]).intent.join(' '),/立直して聴牌/);
+});
+
+const fullView={round:'東1局',hand:{tiles:[...Array.from({length:9},(_,i)=>'m'+(i+1)),'p2','p2','s3','s4'],draw:'z1',melds:[]},
+  seats:[{wind:'東',river:[],melds:[]},{wind:'南',river:['z7'],passed:['m5'],riichi:true,melds:[]},{wind:'西',river:[],melds:[]},{wind:'北',river:[],melds:[]}],dora:[]};
+const summarize=(view,key,opts={})=>{
+  const picks=[{key,label:key,recommended:true}];
+  return adviceSummary(view,picks,analyzeDiscards(view,picks),{includeShapes:false,...opts});
+};
+test('deterministic top-only recommendation independently compares every legal discard',()=>{
+  const legal=replayLegalDiscards({snapshot:fullView});
+  const x=summarize(fullView,'dm5',{legalDiscards:legal});
+  assert.match(x.intent.join(' '),/打東なら聴牌・待ち8枚（推奨は1向聴・受入れ11枚）/);
+  assert.match(x.intent.join(' '),/立直者全員に通る牌/);
+  assert.match(x.intent.join(' '),/南家の立直後に通過した牌/);
+  assert.doesNotMatch(x.intent.join(' '),/現物|受入れが最多/);
+  assert.equal(x.best.prob,undefined);
+  assert.equal(x.next,null);
+  assert.match(summarize(fullView,'dz1_',{legalDiscards:legal}).intent.join(' '),/合法な打牌全体では向聴数が最小/);
+});
+test('does not infer full legality for an older after-call frame or unknown candidate',()=>{
+  const h={...fullView.hand,draw:null};
+  assert.deepEqual(replayLegalDiscards({snapshot:{...fullView,hand:h}}),[]);
+  assert.deepEqual(replayLegalDiscards({snapshot:{...fullView,hand:h},discards:['m2','p2']}),['m2','p2']);
+  assert.deepEqual(replayLegalDiscards({snapshot:{...fullView,seats:[{riichi:true}]}}),[]);
+  const x=summarize(fullView,'dm5',{legalDiscards:['m5','z1_','p9']});
+  assert.doesNotMatch(x.intent.join(' '),/合法な打牌全体|打東なら|降り・回し打ち/);
+});
+test('no defense tradeoff is inferred if an equally efficient legal discard is also safe',()=>{
+  const v={...fullView,seats:[fullView.seats[0],{...fullView.seats[1],passed:['m5','z1']},...fullView.seats.slice(2)]};
+  const x=summarize(v,'dm5',{legalDiscards:replayLegalDiscards({snapshot:v})});
+  assert.match(x.intent.join(' '),/速度以外の狙いは断定できない/);
+  assert.doesNotMatch(x.intent.join(' '),/降り・回し打ち|速度を落としても/);
+});
+test('partial safety against one of two riichi does not imply safety against both',()=>{
+  const v={...fullView,seats:[...fullView.seats.slice(0,2),{wind:'西',riichi:true,river:[],melds:[]},fullView.seats[3]]};
+  const x=summarize(v,'dm5',{legalDiscards:replayLegalDiscards({snapshot:v})});
+  assert.match(x.intent.join(' '),/ほかの立直者には安全とは限らない/);
+  assert.doesNotMatch(x.intent.join(' '),/降り・回し打ち|立直者全員に通る牌/);
+});
+
+test('core normal-five alias removes the drawn normal five, not the concealed red five',()=>{
+  const v={hand:{tiles:['m4','m5','m6','m6','p1','p2','p3','p0','s1','s2','s3','s4','s6'],draw:'p5',melds:[]},seats:[]};
+  const h=Majiang.Shoupai.fromString(v.hand.tiles.join('')).zimo('p5');
+  const legal=h.get_dapai();
+  assert(legal.includes('p5')&&legal.includes('p5_'));
+  const rows=analyzeDiscards(v,legal.map(p=>({key:'d'+p})));
+  assert.equal(rows.length,legal.length);
+  const a=rows.find(x=>x.key==='dp5'),b=rows.find(x=>x.key==='dp5_');
+  assert.deepEqual([a.shanten,a.tiles,a.total],[b.shanten,b.tiles,b.total]);
+  assert.equal(a.after.filter(p=>p==='p5').length,1);
 });

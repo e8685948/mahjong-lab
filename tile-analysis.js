@@ -39,7 +39,11 @@ export function analyzeDiscards(s,list) {
     if(!match)continue;
     const [,mode,p,drawOnly]=match;
     const copy=[...base]; if(draws)copy.push(draws);
-    const i=drawOnly?(p===draws?copy.length-1:-1):base.indexOf(p);
+    let i=drawOnly?(p===draws?copy.length-1:-1):base.indexOf(p);
+    // The core can expose both p5 and p5_ when the only normal five
+    // is the draw but a red five is concealed. Both remove the normal
+    // five for efficiency; don't silently remove the red five instead.
+    if(i<0&&!drawOnly&&p===draws&&/[mps]5$/.test(p)&&base.includes(p[0]+'0'))i=copy.length-1;
     if(i<0)continue;
     copy.splice(i,1);
     const cacheKey=copy.slice().sort().join(' ')+'|'+kind(p);
@@ -56,15 +60,42 @@ export function analyzeDiscards(s,list) {
     }
     const after=copy.map(kind).filter(Boolean), publicOwn=meldTiles(melds).map(kind);
     const safeAgainst=riichi.filter(seat=>(seat.river??[]).some(x=>kind(x)===kind(p))).map(x=>x.wind);
+    const passedAgainst=riichi.filter(seat=>!(seat.river??[]).some(x=>kind(x)===kind(p))&&
+      (seat.passed??[]).some(x=>kind(x)===kind(p))).map(x=>x.wind);
     const ownCount=after.concat(publicOwn).filter(x=>x===kind(p)).length+1;
     const openSequence=melds.some(m=>new Set(meldTiles([m]).map(kind)).size>1);
     rows.push({...result,externalCopies:Math.max(0,(seen.get(kind(p))||0)-ownCount),openSequence,key:option.key,label:option.label,p,reach:mode==='r',prob:option.prob,safeAgainst,
-      threats:riichi.length,after,publicOwn,seatWind:s.seats?.[0]?.wind,roundWind:s.round?.[0]});
+      passedAgainst,threats:riichi.length,after,publicOwn,seatWind:s.seats?.[0]?.wind,roundWind:s.round?.[0]});
   }
   return rows;
 }
 export const shantenLabel=shapes;
-function recommendationIntent(row,alternatives,includeShapes){
+// Compare ordinary legal discards independently of the model's reported
+// candidates. Old call records with unknown kuikae restrictions stay partial.
+export function replayLegalDiscards(frame){
+  if(!frame||frame.snapshot?.seats?.[0]?.riichi)return [];
+  if(Array.isArray(frame.discards))return frame.discards;
+  const h=frame.snapshot?.hand;
+  if(!h?.draw)return [];
+  return [...new Set([...h.tiles,h.draw+'_'])];
+}
+function efficiencyComparison(row,alternatives,complete){
+  const others=alternatives.filter(x=>kind(x.p)!==kind(row.p));
+  if(!others.length)return {facts:[],defense:false};
+  const better=others.filter(x=>x.shanten<row.shanten||(x.shanten===row.shanten&&x.total>row.total));
+  const scope=complete?'合法な打牌全体':'AI候補の中';
+  if(!better.length)return {facts:[scope+'では向聴数が最小で、同じ向聴数の中では受入れが最多'],defense:false};
+  const safe=r=>r.threats>0&&new Set([...(r.safeAgainst??[]),...(r.passedAgainst??[])]).size===r.threats;
+  const ranked=better.sort((a,b)=>a.shanten-b.shanten||b.total-a.total);
+  const best=ranked[0];
+  const tied=ranked.filter(x=>x.shanten===best.shanten&&x.total===best.total);
+  const alt=tied.find(safe)??best;
+  const efficiency='打'+tileName(alt.p)+'なら'+shapes(alt.shanten)+'・'+(alt.shanten?'受入れ':'待ち')+alt.total+'枚';
+  const chosen=shapes(row.shanten)+'・'+(row.shanten?'受入れ':'待ち')+row.total+'枚';
+  const defense=safe(row)&&!tied.some(safe);
+  return {facts:[efficiency+'（推奨は'+chosen+'）'+(defense?'。速度を落としても立直者全員に通る牌を選ぶ形':'。速度以外の狙いは断定できない')],defense};
+}
+function recommendationIntent(row,alternatives,includeShapes,complete=false){
   const removed=kind(row.p), hand=row.after.concat(row.publicOwn);
   const counts=new Map();
   for(const t of hand)counts.set(t,(counts.get(t)||0)+1);
@@ -72,10 +103,10 @@ function recommendationIntent(row,alternatives,includeShapes){
   const add=(name,reason='')=>plans.push({name,reason});
   if(row.reach)add('立直して聴牌');
   else if(row.shanten===0)add('聴牌を取る');
-  if(row.safeAgainst.length){
-    facts.push(row.safeAgainst.map(w=>w+'家').join('・')+'の立直に対する現物'+
-      (row.safeAgainst.length<row.threats?'（ほかの立直者には安全とは限らない）':''));
-  }
+  const coverage=new Set([...row.safeAgainst,...(row.passedAgainst??[])]).size;
+  const caution=coverage<row.threats?'（ほかの立直者には安全とは限らない）':'';
+  if(row.safeAgainst.length)facts.push(row.safeAgainst.map(w=>w+'家').join('・')+'の立直に対する現物'+caution);
+  if(row.passedAgainst?.length)facts.push(row.passedAgainst.map(w=>w+'家').join('・')+'の立直後に通過した牌'+caution);
   if(includeShapes&&!row.reach&&row.shanten>0){
     const tokens=[...new Set(['z5','z6','z7',windTile(row.seatWind),windTile(row.roundWind)].filter(Boolean))];
     for(const t of tokens){
@@ -104,14 +135,9 @@ function recommendationIntent(row,alternatives,includeShapes){
       facts.push(tileName(removed)+'は手の中で順子につながっていない孤立牌');
   }
   if(row.furiten)facts.push('自分の河に待ち牌があり、ロンはフリテン');
-  const others=alternatives.filter(x=>kind(x.p)!==removed);
-  if(others.length){
-    const better=others.some(x=>x.shanten<row.shanten||
-      (x.shanten===row.shanten&&x.total>row.total));
-    if(!better)facts.push('AI候補の中では向聴数が最小で、同じ向聴数の中では受入れが最多');
-    else if(row.safeAgainst.length&&row.safeAgainst.length===row.threats)add('降り・回し打ち');
-    else facts.push('向聴数や受入れで有利な別候補もあり、狙いは断定できない');
-  }
+  const comparison=efficiencyComparison(row,alternatives,complete);
+  facts.push(...comparison.facts);
+  if(comparison.defense)add('降り・回し打ち');
   if(includeShapes&&!plans.length&&!facts.length)facts.push('この一打を選んだ狙いは、手牌と公開情報だけでは断定できない');
   return [...(plans.length?[plans.map(p=>p.name).join('・')]:[]),...facts];
 }
@@ -119,7 +145,7 @@ function recommendationIntent(row,alternatives,includeShapes){
 const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
-export function adviceSummary(snapshot,list,rows,{includeShapes=true}={}){
+export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscards}={}){
   const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
     (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
     (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
@@ -131,5 +157,15 @@ export function adviceSummary(snapshot,list,rows,{includeShapes=true}={}){
   const turn=Array.isArray(river)?river.length+1:null;
   const phase=row||ranked.some(a=>/^[dr][mpsz][0-9]_?$/.test(a.key))?'打牌':
     best.key==='hora'?'和了判断':/^(ankan|kakan)/.test(best.key)?'カン判断':'鳴き・見送り';
-  return {best,next,row,turn,phase,intent:row?recommendationIntent(row,rows,includeShapes):[]};
+  // Do not guess omitted policy scores or label an incomplete list exhaustive.
+  const legal=Array.isArray(legalDiscards)?[...new Set(legalDiscards)].map(p=>'d'+p):[];
+  // Most probabilistic models already report all ordinary discards. Reuse
+  // those rows (riichi and ordinary discard have identical tile efficiency)
+  // and calculate only missing choices, in one bounded pass.
+  const existing=new Map(rows.filter(x=>/^[dr][mpsz][0-9]_?$/.test(x.key)).map(x=>['d'+x.key.slice(1),x]));
+  const evaluated=row&&legal.length&&!snapshot?.seats?.[0]?.riichi?
+    [...legal.filter(key=>existing.has(key)).map(key=>({...existing.get(key),key})),
+      ...analyzeDiscards(snapshot,legal.filter(key=>!existing.has(key)).map(key=>({key})))] : [];
+  const complete=legal.length>0&&evaluated.length===legal.length&&evaluated.some(x=>x.p===row?.p);
+  return {best,next,row,turn,phase,intent:row?recommendationIntent(row,complete?evaluated:rows,includeShapes,complete):[]};
 }

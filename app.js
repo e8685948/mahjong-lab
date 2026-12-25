@@ -39,7 +39,7 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary } from './tile-analysis.js?v=0.25.0';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.55.1';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
@@ -1103,7 +1103,7 @@ function wideGuide(s,list,enabled,defense){
   button.hidden=false;
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
-function advice(el,list,snapshot,engine,bot,played=''){
+function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[]){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1118,7 +1118,7 @@ function advice(el,list,snapshot,engine,bot,played=''){
     if(picked[3]&&visible.some(x=>x.key===a.key.slice(0,-1)))face.append(create('small','','ツモ切り'));
     return face;
   };
-  const summary=adviceSummary(snapshot,list,rows,{includeShapes:false});
+  const summary=adviceSummary(snapshot,list,rows,{includeShapes:false,legalDiscards});
   if(summary){
     const {best,row,intent}=summary,detail=create('section','discard-explanation');
     const bestProb=reportsProbabilities(engine)&&best.recommended!==true&&Number.isFinite(best.prob)&&best.prob>=0&&best.prob<=1?
@@ -1274,7 +1274,7 @@ function liveRender(s){
     :active.length?'':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,bot);
+  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,bot,'',opts.filter(a=>a.kind==='dahai').map(a=>a.p));
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1693,7 +1693,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key,replayLegalDiscards(frame));
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
@@ -2204,7 +2204,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.55.0'});
+        const link=friendInviteURL(location.href,id,{revision:'0.55.1'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);
