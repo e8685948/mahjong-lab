@@ -125,7 +125,7 @@
   transform:perspective(800px) rotateX(24deg) scaleX(.99);
 }
 [data-layout=wide][data-tilt=on][data-screen=table] #live #board .table {
-  transform:perspective(1450px) rotateX(22deg);
+  transform:perspective(1450px) rotateX(22deg) scale(1.08);
 }
 /* Opposite and side racks have different apparent tile dimensions in the
    reference. Cap both by the seat width so a full rack never overflows. */

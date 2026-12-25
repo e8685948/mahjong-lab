@@ -1,6 +1,6 @@
 import {advanceRack} from './discard-motion.js?v=0.31.2';
 import {tileSource,tilesReady} from './tile-art.js?v=0.29.0';
-import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, PORTRAIT_HUB, HUB_TOP } from './spatial-table.js?v=0.35.0';
+import { spatialFrames, backingFacesTop, worldTable, worldCamera, worldProject, TILE_WIDTH, TILE_LENGTH, TILE_THICKNESS, BACK_FRACTION, RIM_HALF, HUB_HALF, PORTRAIT_HUB, HUB_TOP } from './spatial-table.js?v=0.55.3';
 
 // Optional live scene. This renderer receives only the already-public visual
 // state; HTML remains responsible for the local player's input and labels.

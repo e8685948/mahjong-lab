@@ -19,7 +19,7 @@ import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
 import { sound, enableSound, stopSounds } from './table-sound.js?v=0.28.0';
 import {cachedTypes} from './miai-compare.js?v=0.22.0';
 import { miaiTypes, miaiType, engineOf, botOf, miaiOption, sessionBots, analysisKey } from './miai-types.js?v=0.21.0';
-import { spatialFrames } from './spatial-table.js?v=0.35.0';
+import { spatialFrames } from './spatial-table.js?v=0.55.3';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
@@ -1917,7 +1917,7 @@ paintAuto();
 let tilt=prefs.tilt===true;
 const tiltButton=$('tilt-toggle'), layoutButton=$('layout-toggle');
 function updateTilt(effective){
-  if(effective&&document.documentElement.dataset.tilt!=='on')void import('./webgl-table.js?v=0.54.0').catch(()=>{});
+  if(effective&&document.documentElement.dataset.tilt!=='on')void import('./webgl-table.js?v=0.55.3').catch(()=>{});
   document.documentElement.dataset.tilt=effective?'on':'off';
   tiltButton.setAttribute('aria-pressed',String(tilt));
   tiltButton.textContent=tilt?'平面卓':'立体卓';
@@ -2206,7 +2206,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.55.2'});
+        const link=friendInviteURL(location.href,id,{revision:'0.55.3'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

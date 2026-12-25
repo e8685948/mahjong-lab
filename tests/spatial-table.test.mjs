@@ -174,3 +174,29 @@ test('the larger score panel leaves space for four rows and the open hand',async
     assert(tile.y+radius<RACK_LINE-.12-TILE_LENGTH/2);
   }
 });
+
+test('landscape enlarges far, center and near river faces while keeping every seat inside the fixed viewport',()=>{
+  const kan=[{}, {}, {side:true}, {}];
+  for(const [w,h] of [[550,210],[800,260],[844,285],[1100,480]]){
+    const view=worldCamera(w,h);
+    // Previous wide camera, before the tighter fitting of visible pieces.
+    const previous={sin:.628,cos:Math.sqrt(1-.628**2),focal:h/(2*Math.tan(44*Math.PI/360)),distance:27.235858609588234,rise:-2.2};
+    for(const y of [-9,0,9]){
+      const span=c=>worldProject(1,y,TILE_THICKNESS,c,w,h).x-worldProject(0,y,TILE_THICKNESS,c,w,h).x;
+      assert(span(view)>span(previous)*1.09);
+    }
+    for(let n=1;n<4;n++){
+      const seats=[0,1,2,3].map(i=>({...seat(36),rack:Array(i===n?2:14).fill({}),melds:i===n?Array(4).fill(kan):[]}));
+      for(const p of worldTable({seats}).pieces.filter(p=>['meld','rack','river'].includes(p.type))){
+        for(const x of [-TILE_WIDTH/2,TILE_WIDTH/2])for(const y of [-TILE_LENGTH/2,TILE_LENGTH/2])for(const z of [0,TILE_THICKNESS]){
+          const v=p.standing?z-TILE_THICKNESS/2:y,scale=p.scale??1;
+          const pt=worldProject(p.x+(x*Math.cos(p.angle)-v*Math.sin(p.angle))*scale,
+            p.y+(x*Math.sin(p.angle)+v*Math.cos(p.angle))*scale,
+            (p.standing?TILE_LENGTH/2-y:z)*scale,view,w,h);
+          assert(pt.x>0&&pt.x<w&&pt.y>0&&pt.y<h,JSON.stringify({pt,n,w,h,p}));
+        }
+      }
+    }
+  }
+  assert.deepEqual(worldCamera(390,390,true),{sin:.48,cos:Math.sqrt(1-.48**2),distance:37,focal:390*.042*37,rise:.47});
+});

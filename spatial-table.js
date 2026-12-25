@@ -110,6 +110,34 @@ const framingPoints=[-1,1].flatMap(sx=>[-1,1].flatMap(sy=>[
   [sx*across,sy*radial,0],
   [sx*radial,sy*across,0],
 ]));
+// The landscape scene has no near rack in WebGL: the interactive hand is
+// rendered separately below it. Fit the actual outer rack/river envelope
+// instead of reserving an imaginary fourth rack at the near edge.
+const wideFramingPoints=[
+  ...[-1,1].flatMap(sign=>[-11,11].flatMap(y=>[0,TILE_LENGTH].map(z=>[sign*radial,y,z]))),
+  ...[-11,11].flatMap(x=>[-radial,-RACK_LINE+.7].flatMap(y=>[0,TILE_LENGTH].map(z=>[x,y,z]))),
+  ...[-4.1,4.1].flatMap(x=>[rowRiverEnd+TILE_LENGTH/2].flatMap(y=>[0,TILE_THICKNESS].map(z=>[x,y,z]))),
+];
+function fitWideCamera(width,height,sin,cos,focal){
+  const marginX=width*.475,marginY=height*.465;
+  const limits=distance=>{
+    let low=-Infinity,high=Infinity;
+    for(const [x,y,z] of wideFramingPoints){
+      const depth=distance-y*sin-z*cos;
+      if(depth<=0||Math.abs(x)*focal>marginX*depth)return null;
+      const offset=y*cos-z*sin,span=marginY*depth/focal;
+      low=Math.max(low,-span-offset);high=Math.min(high,span-offset);
+    }
+    return low<=high?[low,high]:null;
+  };
+  let lo=18,hi=60;
+  for(let i=0;i<36;i++){
+    const middle=(lo+hi)/2;
+    if(limits(middle))hi=middle;else lo=middle;
+  }
+  const distance=hi+.16,[low,high]=limits(distance);
+  return {sin,cos,focal,distance,rise:(low+high)/2};
+}
 export function worldCamera(width,height,portrait=false){
   if(portrait){
     // A longer lens keeps the side rows in view and the near river legible.
@@ -119,6 +147,9 @@ export function worldCamera(width,height,portrait=false){
   const wide=Math.min(1,Math.max(0,(width/height-1)/.7));
   const sin=viewPitch+.11*wide,cos=Math.sqrt(1-sin*sin);
   const focal=height/(2*Math.tan(44*Math.PI/360));
+  // A slightly longer lens and tighter framing enlarge the rivers while
+  // retaining the existing tile geometry and a stable view for every call.
+  if(wide===1)return fitWideCamera(width,height,.67,Math.sqrt(1-.67**2),height*1.45);
   const rise=-.22-1.98*wide;
   let distance=20;
   for(const [x,y,z] of framingPoints){
