@@ -127,3 +127,31 @@ test('core normal-five alias removes the drawn normal five, not the concealed re
   assert.deepEqual([a.shanten,a.tiles,a.total],[b.shanten,b.tiles,b.total]);
   assert.equal(a.after.filter(p=>p==='p5').length,1);
 });
+
+test('decision axes distinguish efficiency, defense with increased shanten, and position',()=>{
+  const legal=replayLegalDiscards({snapshot:fullView});
+  assert.deepEqual(summarize(fullView,'dm5',{legalDiscards:legal}).axes,['降り','場況']);
+  assert.deepEqual(summarize(fullView,'dz1_',{legalDiscards:legal}).axes,['牌効率']);
+  const v={...fullView,seats:[fullView.seats[0],{...fullView.seats[1],passed:['m5','z1']},...fullView.seats.slice(2)]};
+  assert.deepEqual(summarize(v,'dm5',{legalDiscards:legal}).axes,['場況']);
+});
+test('preserving shanten while choosing a safe tile over more acceptance is playing around',()=>{
+  const v={hand:{tiles:['m1','m3','m5','m7','m9','p1','p3','p5','p7','s1','s3','s5','z1'],draw:'z2',melds:[]},
+    seats:[{wind:'東',river:[],score:30000},{wind:'南',river:['m5'],riichi:true,score:25000},{wind:'西',river:[],score:25000},{wind:'北',river:[],score:20000}],wall:15};
+  const x=summarize(v,'dm5',{legalDiscards:replayLegalDiscards({snapshot:v})});
+  assert.deepEqual(x.axes,['降りて回る','場況']);
+  assert.match(x.intent.join(' '),/現在1位・残り15枚/);
+  const noThreat={...v,seats:v.seats.map(x=>({...x,riichi:false})),dora:['m8']};
+  const y=summarize(noThreat,'dm1',{legalDiscards:replayLegalDiscards({snapshot:noThreat})});
+  assert(y.axes.includes('打点'));assert.match(y.intent.join(' '),/打9萬よりドラを1枚分多く残せる/);
+});
+test('mountain reading only uses visible copies; unknown decisions are not assigned invented motives',()=>{
+  const v={...fullView,seats:[fullView.seats[0],{wind:'南',river:['z1']},{wind:'西',river:['z1']},{wind:'北',river:[]}],
+    opponents:[{hand:{tiles:['m5','m5','m5']}}]};
+  const legal=replayLegalDiscards({snapshot:v});
+  const x=summarize(v,'dz1_',{legalDiscards:legal});
+  assert(x.axes.includes('山読み'));assert.match(x.intent.join(' '),/東は場に2枚見えていて/);
+  assert(!summarize(v,'dm5',{legalDiscards:legal}).axes.includes('山読み'));
+  const r=summarize(v,'rz1_',{legalDiscards:legal});assert(r.axes.includes('打点'));assert.match(r.intent.join(' '),/立直で1翻/);
+  assert.deepEqual(summarize(v,'dm5').axes,['判断材料不足']);
+});

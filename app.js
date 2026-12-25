@@ -39,7 +39,7 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.55.1';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.55.2';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
@@ -1120,7 +1120,7 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[]){
   };
   const summary=adviceSummary(snapshot,list,rows,{includeShapes:false,legalDiscards});
   if(summary){
-    const {best,row,intent}=summary,detail=create('section','discard-explanation');
+    const {best,row,intent,axes}=summary,detail=create('section','discard-explanation');
     const bestProb=reportsProbabilities(engine)&&best.recommended!==true&&Number.isFinite(best.prob)&&best.prob>=0&&best.prob<=1?
       displayProbability(best.prob).replace(/\.0%$/,'%'):'';
     detail.append(create('b','advice-recommendation','おすすめ：'+best.label.replace(/^打 +/,'打')+
@@ -1129,10 +1129,12 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[]){
     // Only a completed replay has an actual recorded action to compare.
     const comparison=row&&played?recordedComparison(snapshot,row,played):null;
     if(comparison)facts.unshift(...positionReasons(snapshot,row,comparison.row));
-    if(facts.length){
+    if(facts.length||axes.length){
       const reasons=create('ul','advice-details discard-reasons');
       for(const fact of facts)reasons.append(create('li','',fact));
-      detail.append(create('b','reason-heading','打牌理由（推測）'),reasons);
+      detail.append(create('b','reason-heading','打牌理由（推測）'));
+      if(axes.length)detail.append(create('b','reason-axis','判断の軸：'+axes.join('・')));
+      detail.append(reasons);
     }
     el.append(detail);
   }
@@ -2204,7 +2206,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.55.1'});
+        const link=friendInviteURL(location.href,id,{revision:'0.55.2'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

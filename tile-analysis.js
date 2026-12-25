@@ -1,4 +1,5 @@
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
+import { doraIndicators, doraForTile } from './dora-tile.js';
 
 const tilePattern=/^(?:[mps][0-9]|z[1-7])/;
 const valid=p=>typeof p==='string'&&tilePattern.test(p);
@@ -84,7 +85,7 @@ function efficiencyComparison(row,alternatives,complete){
   if(!others.length)return {facts:[],defense:false};
   const better=others.filter(x=>x.shanten<row.shanten||(x.shanten===row.shanten&&x.total>row.total));
   const scope=complete?'合法な打牌全体':'AI候補の中';
-  if(!better.length)return {facts:[scope+'では向聴数が最小で、同じ向聴数の中では受入れが最多'],defense:false};
+  if(!better.length)return {facts:[scope+'では向聴数が最小で、同じ向聴数の中では受入れが最多'],defense:false,optimal:true};
   const safe=r=>r.threats>0&&new Set([...(r.safeAgainst??[]),...(r.passedAgainst??[])]).size===r.threats;
   const ranked=better.sort((a,b)=>a.shanten-b.shanten||b.total-a.total);
   const best=ranked[0];
@@ -93,9 +94,39 @@ function efficiencyComparison(row,alternatives,complete){
   const efficiency='打'+tileName(alt.p)+'なら'+shapes(alt.shanten)+'・'+(alt.shanten?'受入れ':'待ち')+alt.total+'枚';
   const chosen=shapes(row.shanten)+'・'+(row.shanten?'受入れ':'待ち')+row.total+'枚';
   const defense=safe(row)&&!tied.some(safe);
-  return {facts:[efficiency+'（推奨は'+chosen+'）'+(defense?'。速度を落としても立直者全員に通る牌を選ぶ形':'。速度以外の狙いは断定できない')],defense};
+  return {facts:[efficiency+'（推奨は'+chosen+'）'+(defense?'。速度を落としても立直者全員に通る牌を選ぶ形':'。速度以外の狙いは断定できない')],defense,alternative:alt};
 }
-function recommendationIntent(row,alternatives,includeShapes,complete=false){
+// Classify visible evidence, not a model's private reasoning. A safe
+// shanten-increasing discard suggests folding; preserving shanten while
+// giving up acceptance suggests playing around the threat.
+function decisionAxes(snapshot,row,alternatives,comparison){
+  const axes=[],facts=[];
+  if(comparison.defense)axes.push(row.shanten>comparison.alternative.shanten?'降り':'降りて回る');
+  if(comparison.optimal||row.shanten===0&&!comparison.alternative)axes.push('牌効率');
+  const map=doraIndicators(snapshot?.dora),drop=p=>doraForTile(p,map)?.count??0;
+  const value=alternatives.filter(x=>x.p!==row.p&&drop(x.p)>drop(row.p)&&
+    (x.shanten<row.shanten||x.shanten===row.shanten&&x.total>=row.total))
+    .sort((a,b)=>a.shanten-b.shanten||b.total-a.total||drop(b.p)-drop(a.p))[0];
+  if(row.reach||value){
+    axes.push('打点');
+    if(row.reach)facts.push('立直で1翻を加える');
+    if(value)facts.push('打'+tileName(value.p)+'よりドラを'+(drop(value.p)-drop(row.p))+'枚分多く残せる');
+  }
+  // Never estimate exact wall contents from unseen copies.
+  const discarded=kind(row.p);
+  if(row.externalCopies>=2&&!row.after.includes(discarded)&&!row.publicOwn.includes(discarded))axes.push('山読み');
+  const knownSafe=(row.safeAgainst?.length??0)+(row.passedAgainst?.length??0);
+  if(knownSafe){
+    axes.push('場況');
+    const s=snapshot?.seats,rank=Array.isArray(s)&&s.length===4&&s.every(x=>Number.isFinite(x.score))?
+      1+s.slice(1).filter(x=>x.score>s[0].score).length:null;
+    const parts=[rank!==null?'現在'+rank+'位'+(s.slice(1).some(x=>x.score===s[0].score)?'相当（同点あり）':''):'',
+      Number.isFinite(snapshot.wall)?'残り'+snapshot.wall+'枚':''];
+    if(parts.some(Boolean))facts.push(parts.filter(Boolean).join('・')+'。立直者への安全度を考慮できる場面');
+  }
+  return {axes:axes.length?axes:['判断材料不足'],facts};
+}
+function recommendationIntent(row,alternatives,includeShapes,complete=false,comparison=efficiencyComparison(row,alternatives,complete)){
   const removed=kind(row.p), hand=row.after.concat(row.publicOwn);
   const counts=new Map();
   for(const t of hand)counts.set(t,(counts.get(t)||0)+1);
@@ -135,9 +166,8 @@ function recommendationIntent(row,alternatives,includeShapes,complete=false){
       facts.push(tileName(removed)+'は手の中で順子につながっていない孤立牌');
   }
   if(row.furiten)facts.push('自分の河に待ち牌があり、ロンはフリテン');
-  const comparison=efficiencyComparison(row,alternatives,complete);
   facts.push(...comparison.facts);
-  if(comparison.defense)add('降り・回し打ち');
+  if(comparison.defense&&includeShapes)add('降り・回し打ち');
   if(includeShapes&&!plans.length&&!facts.length)facts.push('この一打を選んだ狙いは、手牌と公開情報だけでは断定できない');
   return [...(plans.length?[plans.map(p=>p.name).join('・')]:[]),...facts];
 }
@@ -167,5 +197,9 @@ export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscar
     [...legal.filter(key=>existing.has(key)).map(key=>({...existing.get(key),key})),
       ...analyzeDiscards(snapshot,legal.filter(key=>!existing.has(key)).map(key=>({key})))] : [];
   const complete=legal.length>0&&evaluated.length===legal.length&&evaluated.some(x=>x.p===row?.p);
-  return {best,next,row,turn,phase,intent:row?recommendationIntent(row,complete?evaluated:rows,includeShapes,complete):[]};
+  const alternatives=complete?evaluated:rows;
+  const comparison=row?efficiencyComparison(row,alternatives,complete):null;
+  const decision=row?decisionAxes(snapshot,row,alternatives,comparison):{axes:[],facts:[]};
+  return {best,next,row,turn,phase,axes:decision.axes,
+    intent:row?[...recommendationIntent(row,alternatives,includeShapes,complete,comparison),...decision.facts]:[]};
 }
