@@ -6,6 +6,7 @@ import '../vendor/core.js';
 import * as analysis from '../tile-analysis.js';
 import * as comparison from '../advice-comparison.js';
 import {tileName} from '../game-adapter.js';
+import {miaiOption} from '../miai-types.js';
 
 // Run the real renderer without starting the game, network or browser workers.
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
@@ -29,7 +30,7 @@ for(const review of [false,true])test((review?'review':'live')+' renders the sam
     seats:[...'東南西北'].map(wind=>({wind,score:25000,river:[],melds:[],riichi:false}))};
   const list=[{key:'dz1_',label:'打 東',prob:.8},{key:'dm0',label:'打 赤5萬',prob:.2}];
   const render=runInNewContext(renderer+'\nadvice',{...analysis,...comparison,create,
-    tileName,tile:p=>create('img','',p),
+    miaiOption,tileName,tile:p=>create('img','',p),
     engineLabel:()=>'Miai',reportsProbabilities:()=>true,displayProbability:p=>p*100+'%'});
   const el=create('div');
   render(el,list,s,'miai',null,review?'dm0':'');

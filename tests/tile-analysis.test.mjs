@@ -150,8 +150,16 @@ test('mountain reading only uses visible copies; unknown decisions are not assig
     opponents:[{hand:{tiles:['m5','m5','m5']}}]};
   const legal=replayLegalDiscards({snapshot:v});
   const x=summarize(v,'dz1_',{legalDiscards:legal});
-  assert(x.axes.includes('山読み'));assert.match(x.intent.join(' '),/東は場に2枚見えていて/);
+  assert(!x.axes.includes('山読み'));assert.match(x.intent.join(' '),/東は場に2枚見えていて/);
   assert(!summarize(v,'dm5',{legalDiscards:legal}).axes.includes('山読み'));
   const r=summarize(v,'rz1_',{legalDiscards:legal});assert(r.axes.includes('打点'));assert.match(r.intent.join(' '),/立直で1翻/);
   assert.deepEqual(summarize(v,'dm5').axes,['判断材料不足']);
+});
+
+test('equal-visibility East and South alternatives never get a mountain-reading explanation',()=>{
+ const v={round:'東1局',hand:{tiles:['m1','m2','m3','p2','p3','p4','s2','s3','s4','z4','z4','z1','z2'],draw:'z3',melds:[]},seats:[{wind:'東',river:[],melds:[]},{wind:'南',river:['z1','z2'],melds:[]},{wind:'西',river:['z1','z2'],melds:[]},{wind:'北',river:[],melds:[]}],dora:[]};
+ for(const key of ['dz1','dz2']){
+  const x=summarize(v,key,{legalDiscards:replayLegalDiscards({snapshot:v}),model:'miai-A'});
+  assert(!x.axes.includes('山読み'));assert.match(x.intent.join(' '),/場に2枚見えていて/);
+ }
 });

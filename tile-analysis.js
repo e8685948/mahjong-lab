@@ -1,5 +1,6 @@
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
+import {learnedEvidence} from './learned-reason.js';
 
 const tilePattern=/^(?:[mps][0-9]|z[1-7])/;
 const valid=p=>typeof p==='string'&&tilePattern.test(p);
@@ -114,7 +115,19 @@ function decisionAxes(snapshot,row,alternatives,comparison){
   }
   // Never estimate exact wall contents from unseen copies.
   const discarded=kind(row.p);
-  if(row.externalCopies>=2&&!row.after.includes(discarded)&&!row.publicOwn.includes(discarded))axes.push('山読み');
+  if(row.externalCopies>=2&&!row.after.includes(discarded)&&!row.publicOwn.includes(discarded)){
+    // Visibility is a fact, but cannot distinguish two equally visible
+    // alternatives. Compare the strongest efficiency alternatives only.
+    const rivals=alternatives.filter(r=>kind(r.p)!==discarded);
+    const min=rivals.length?Math.min(...rivals.map(r=>r.shanten)):Infinity;
+    const max=rivals.length?Math.max(...rivals.filter(r=>r.shanten===min).map(r=>r.total)):-1;
+    const comparable=rivals.filter(r=>r.shanten===min&&r.total===max&&r.shanten<=row.shanten&&
+      (r.shanten<row.shanten||r.total>=row.total));
+    if(comparable.length&&comparable.every(r=>r.externalCopies<row.externalCopies)){
+      axes.push('山読み');
+      facts.push('牌効率の比較候補より外部に見えている枚数が多い。重なりの少なさを考慮した可能性（山の中身は不明）');
+    }
+  }
   const knownSafe=(row.safeAgainst?.length??0)+(row.passedAgainst?.length??0);
   if(knownSafe){
     axes.push('場況');
@@ -175,7 +188,7 @@ function recommendationIntent(row,alternatives,includeShapes,complete=false,comp
 const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
-export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscards}={}){
+export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscards,model}={}){
   const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
     (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
     (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
@@ -200,6 +213,8 @@ export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscar
   const alternatives=complete?evaluated:rows;
   const comparison=row?efficiencyComparison(row,alternatives,complete):null;
   const decision=row?decisionAxes(snapshot,row,alternatives,comparison):{axes:[],facts:[]};
-  return {best,next,row,turn,phase,axes:decision.axes,
-    intent:row?[...recommendationIntent(row,alternatives,includeShapes,complete,comparison),...decision.facts]:[]};
+  const learned=complete?learnedEvidence(snapshot,row,alternatives,model):null;
+  const axes=learned?[...new Set([learned.axis,...decision.axes.filter(a=>a!=='判断材料不足')])]:decision.axes;
+  return {best,next,row,turn,phase,axes,learned:!!learned,
+    intent:row?[...(learned?[learned.fact]:[]),...recommendationIntent(row,alternatives,includeShapes,complete,comparison),...decision.facts]:[]};
 }
