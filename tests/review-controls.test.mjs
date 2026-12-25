@@ -207,3 +207,13 @@ test('literal application DOM references match static or explicitly created DOM 
     for(const id of args[1].split(/\s+/))assert(available.has(id),'missing aria-controls target '+id);
   }
 });
+
+test('Kumoko animation is purely visual, uses the original image and respects reduced motion',()=>{
+  const app=read('app.js'),css=read('style.css'),html=read('index.html');
+  assert.match(app,/avatar.append\(cloud,create\('span','kumoko-eye kumoko-eye-left'\),create\('span','kumoko-eye kumoko-eye-right'\)\)/);
+  assert.match(app,/--kumoko-float-delay/);assert.match(app,/--kumoko-blink-delay/);
+  assert.match(css,/#review-board \.kumoko-avatar\{[^}]*width:40px;height:40px;[^}]*animation:kumoko-float/);
+  assert.match(css,/@keyframes kumoko-blink/);assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{#review-board \.kumoko-avatar,#review-board \.kumoko-eye\{animation:none/);
+  assert.match(css,/\.kumoko-hint\{[^}]*pointer-events:none/);
+  assert.match(html,/style\.css\?v=0\.55\.4/);
+});

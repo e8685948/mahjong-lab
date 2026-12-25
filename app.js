@@ -1013,7 +1013,13 @@ function board(el,s,opts=[],display={}){
     hint.setAttribute('aria-label','くもこの打牌アドバイス');
     const say=(graph.best.riichi?'立直で':'')+tileName(graph.best.tile)+'を切りたいくもー';
     const cloud=create('img','kumoko-cloud');cloud.src='./assets/kumoko.png?v=0.54.9';cloud.alt='';cloud.width=40;cloud.height=40;cloud.draggable=false;
-    hint.append(create('span','kumoko-speech',say),cloud);
+    const avatar=create('span','kumoko-avatar');avatar.setAttribute('aria-hidden','true');
+    // Keep the breathing/blink phase across replay navigation and redraws.
+    const phase=performance.now();
+    avatar.style.setProperty('--kumoko-float-delay',(-phase%4600)+'ms');
+    avatar.style.setProperty('--kumoko-blink-delay',(-phase%6800)+'ms');
+    avatar.append(cloud,create('span','kumoko-eye kumoko-eye-left'),create('span','kumoko-eye kumoko-eye-right'));
+    hint.append(create('span','kumoko-speech',say),avatar);
     stage.append(hint);
   }
   if(display.controls){
@@ -2206,7 +2212,7 @@ async function showHost(config){
     const room=await hostRoom(seats,{trainingAI:config.trainingAI,assistantBot:config.assistantBot,
       relay:relaySettings,
       onReady(id){if(attempt!==session)return;
-        const link=friendInviteURL(location.href,id,{revision:'0.55.3'});
+        const link=friendInviteURL(location.href,id,{revision:'0.55.4'});
         $('invite-link').value=link;
         $('invite-line').href=lineShareURL(link);
         $('room-connection').dataset.badge=roomBadge(id);

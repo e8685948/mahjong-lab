@@ -519,6 +519,16 @@ button.brand:hover b{color:var(--gold)}
 /* Kumoko follows the current recommendation only during replay analysis. */
 #review-board .kumoko-hint{position:absolute;right:6px;bottom:7px;z-index:5;display:flex;align-items:center;gap:5px;max-width:min(205px,65%);pointer-events:none}
 #review-board .kumoko-speech{font-size:clamp(9px,2.6vw,12px);line-height:1.25;color:#162b36;background:#e9f7fa;border:1px solid #8ed5d9;border-radius:10px;padding:5px 7px;box-shadow:0 2px 4px #10232b66}
-#review-board .kumoko-cloud{display:block;flex:0 0 40px;width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 2px 3px #16333d77)}
+/* Animate only the existing review mascot, without moving the speech or table. */
+#review-board .kumoko-avatar{position:relative;display:block;flex:0 0 40px;width:40px;height:40px;transform-origin:50% 56%;filter:drop-shadow(0 2px 3px #16333d77);animation:kumoko-float 4.6s ease-in-out infinite;animation-delay:var(--kumoko-float-delay,0ms)}
+#review-board .kumoko-cloud{display:block;width:40px;height:40px;object-fit:contain}
+#review-board .kumoko-eye{position:absolute;top:31.4%;width:11.5%;height:17.2%;border-radius:50%;background:linear-gradient(180deg,#ebeff9,#eaedf9);opacity:0;animation:kumoko-blink 6.8s linear infinite;animation-delay:var(--kumoko-blink-delay,0ms)}
+#review-board .kumoko-eye-left{left:34.1%}
+#review-board .kumoko-eye-right{left:54.5%}
+#review-board .kumoko-eye::after{content:"";position:absolute;left:8%;right:8%;top:46%;height:12%;min-height:1px;border-radius:100%;background:#18191a}
+@keyframes kumoko-float{0%,100%{transform:translateY(0) rotate(-2deg) scale(1.025,.985)}25%{transform:translateY(-2px) rotate(0) scale(1,1.02)}50%{transform:translateY(-4px) rotate(2deg) scale(.985,1.025)}75%{transform:translateY(-2px) rotate(0) scale(1,1.02)}}
+@keyframes kumoko-blink{0%,39%,43%,78%,82%,100%{opacity:0}40%,42%,79%,81%{opacity:1}}
+@media(prefers-reduced-motion:reduce){#review-board .kumoko-avatar,#review-board .kumoko-eye{animation:none;transform:none}#review-board .kumoko-eye{opacity:0}}
+
 
 .discard-explanation .reason-axis{color:var(--gold);font-size:.92rem;line-height:1.4;margin:.3rem 0 .22rem;overflow-wrap:anywhere}
