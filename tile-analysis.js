@@ -1,6 +1,6 @@
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
-import {learnedEvidence} from './learned-reason.js';
+import {learnedEvidence} from './learned-reason.js?v=0.55.7';
 
 const tilePattern=/^(?:[mps][0-9]|z[1-7])/;
 const valid=p=>typeof p==='string'&&tilePattern.test(p);

@@ -173,3 +173,5 @@ AIの第1候補と次点を、向聴数・未見の受入れ/待ち・ドラの�
 - Attribution and license: **Miai Mahjong by nanomena** (https://riichi.miai.moe/). `learned-reason-weights.js` is an independent, distilled/modified derivative choice-tendency model trained on synthetic game selections, not a modification of Miai's neural weights or a replacement for Miai. These derived weights are distributed under the unchanged [Miai Model License 1.0](licenses/Miai-Model-License.txt), including the original copyright notice. Model output is never displayed as the original engine's recommendation or probability.
 
 - v0.55.6: 和了・流局確定後の卓上待ち表示と和了者のフリテン表示を抑制。ロンは実際の放銃牌に光る枠を表示し、700ms待ってから和了演出へ（槍槓等で河の当たり牌が確認できない場合は誤強調しない）。立体卓のキャンバスとドラ表示を再描画間で保持し、手牌のドラの光の位相も継続。対局・牌譜検討の判断軸は維持し、打牌理由を読みやすい文章に変更。
+
+- v0.55.7: 学習した選択傾向の安全度説明で片筋と両面を除外できる筋を区別し、どの家の何の筋か、残る反対側の両面、現物以外の待ちを明記。現物・立直後通過済みの牌には筋の説明を重ねない。学習重み・推薦確率・対局ロジックは変更しない。

@@ -8,6 +8,26 @@ const index=Object.fromEntries(FEATURE_NAMES.map((k,i)=>[k,i]));
 const pName=r=>'打'+tileName(r.p);
 const sum=(a,b,w,keys)=>keys.reduce((v,k)=>v+(a[index[k]]-b[index[k]])*w[index[k]],0);
 const safeCount=r=>new Set([...(r.safeAgainst??[]),...(r.passedAgainst??[])]).size;
+// A river-based suji clue excludes only its corresponding two-sided wait.
+const tileKind=p=>typeof p==='string'&&/^[mps][0-9]/.test(p)?p.slice(0,2).replace('0','5'):null;
+function riverSuji(tile,seat){
+ const q=tileKind(tile);if(!q)return null;
+ const river=new Set((seat.river??[]).map(tileKind).filter(Boolean));
+ const safe=new Set([...river,...(seat.passed??[]).map(tileKind)]);
+ const ends=[-3,3].map(d=>+q[1]+d).filter(n=>n>=1&&n<=9).map(n=>q[0]+n);
+ const matched=ends.filter(t=>river.has(t));
+ return {safe:safe.has(q),matched,unexcluded:ends.filter(t=>!river.has(t))};
+}
+export function sujiEvidenceDetail(s,chosen,alternative){
+ const clues=(s.seats??[]).slice(1,4).filter(t=>t.riichi).flatMap(t=>{
+  const own=riverSuji(chosen.p,t),other=riverSuji(alternative.p,t);
+  if(!own?.matched.length||own.safe||other?.safe||other?.matched.length)return [];
+  const names=own.matched.map(tileName).join('・');
+  const detail=own.unexcluded.length?names+'の片筋（'+own.unexcluded.map(tileName).join('・')+'側の両面は残る）':names+'の筋（両面待ちを除外）';
+  return [t.wind+'家：'+detail];
+ });
+ return clues.length?pName(alternative)+'と異なり'+clues.join('、')+'。現物ではなく、他の待ちには注意':null;
+}
 export {REASON_MODEL_INFO};
 export function learnedEvidence(s,row,alternatives,model){
  const w=REASON_WEIGHTS[model];
@@ -45,14 +65,8 @@ export function learnedEvidence(s,row,alternatives,model){
  const related=b.after.concat(b.publicOwn).filter(t=>t===other||other[0]!=='z'&&t[0]===other[0]&&Math.abs(+t[1]- +other[1])<=2);
  compare('牌効率',['isolated','pairPreserve'],iso&&related.length?
    pName(b)+'は'+(b.after.includes(other)?'対子・刻子':'順子候補')+'につながる牌を切る一方、推奨牌は孤立している':null);
- // Suji is only a two-sided-wait clue, never a genbutsu guarantee.
- const suits=(r,t)=>{
-   const q=r.p.slice(0,2).replace('0','5');if(q[0]==='z')return false;
-   return [3,-3].some(d=>+q[1]+d>=1&&+q[1]+d<=9&&(t.river??[]).some(p=>p.slice(0,2).replace('0','5')===q[0]+(+q[1]+d)));
- };
- const sujiAgainst=(s.seats??[]).slice(1,4).filter(t=>t.riichi&&suits(chosen,t)&&!suits(b,t));
- compare('場況',['suji'],sujiAgainst.length&&x[index.suji]>y[index.suji]?
-   pName(b)+'と異なり'+sujiAgainst.map(t=>t.wind+'家').join('・')+'の河の筋にあたる（現物ではなく安全は未確定）':null);
+ // Keep the fitted feature unchanged; explain exactly which side is excluded.
+ compare('場況',['suji'],x[index.suji]>y[index.suji]?sujiEvidenceDetail(s,chosen,b):null);
  const terminalCount=v=>v.after.concat(v.publicOwn).filter(t=>t[0]==='z'||/[19]$/.test(t)).length;
  const ct=terminalCount(chosen),bt=terminalCount(b);
  compare('打点',['tanyao'],ct<bt&&ct<=2&&!chosen.publicOwn.some(t=>t[0]==='z'||/[19]$/.test(t))?pName(b)+'より端牌・字牌が少なく、タンヤオへ近い形':null);
