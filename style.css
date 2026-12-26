@@ -532,3 +532,5 @@ button.brand:hover b{color:var(--gold)}
 
 
 .discard-explanation .reason-axis{color:var(--gold);font-size:.92rem;line-height:1.4;margin:.3rem 0 .22rem;overflow-wrap:anywhere}
+
+.discard-explanation p.discard-reasons{padding-inline-start:0;margin:.32rem 0 .12rem;line-height:1.65;overflow-wrap:anywhere}

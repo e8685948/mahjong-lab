@@ -65,3 +65,8 @@ test('dealer payments, kiriage and single yakuman cap',()=>{
   s.seats[1].score=140000;
   assert.equal(target(s).direct,undefined);assert.equal(target(s).draw,undefined);
 });
+
+test('no live waits or furiten banner once a round has settled',()=>{
+ const s=fixture();s.seats[0].river=['s1'];assert.equal(waitingHand(s).warning,'フリテン');
+ assert.equal(waitingHand({...s,settled:true}),null);
+});

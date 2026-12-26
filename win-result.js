@@ -29,7 +29,7 @@ function settleHand(model,i,win,draw){
     if(hit)hand.dapai(hit);
     if(hand._zimo)return null;
     const waits=Majiang.Util.xiangting(hand)===0?Majiang.Util.tingpai(hand):[];
-    const furiten=model.he?.[i]?._pai.some(p=>waits.includes(family(p)))??false;
+    const furiten=!winning&&(model.he?.[i]?._pai.some(p=>waits.includes(family(p)))??false);
     const faces=[];
     if(winning||draw&&waits.length){
       const concealed=hand.toString().split(',')[0];
@@ -44,7 +44,7 @@ function publicRow(r){
   const s=r.settlement;
   if(s&&Array.isArray(s.waits)&&Array.isArray(s.faces)&&s.waits.length<=13&&s.faces.length<=13&&
       s.waits.every(validTile)&&s.faces.every(validTile)){
-    row.settlement={waits:[...s.waits],faces:[...s.faces],hit:validTile(s.hit)?s.hit:null,furiten:s.furiten===true};
+    row.settlement={waits:[...s.waits],faces:[...s.faces],hit:validTile(s.hit)?s.hit:null,furiten:!validTile(s.hit)&&s.furiten===true};
   }
   return row;
 }
@@ -85,4 +85,14 @@ export function buildDrawResult(draw,model,{nameFor,round}={}){
   if(!draw||!Array.isArray(model?.player_id)||!Array.isArray(draw.fenpei))return null;
   return publicDrawResult({kind:'draw',reason:draw.name,round,honba:model.changbang,sticks:model.lizhibang,
     rows:model.player_id.map((id,i)=>({id,name:nameFor?.(id)??model.player?.[id],before:model.defen[id],change:draw.fenpei[i],settlement:settleHand(model,i,null,true)}))});
+}
+
+/** Match the exact public discard, not another copy or a previously called tile. */
+export function ronDiscard(result,snapshot){
+  if(result?.from==null||result.kind==='draw'||!snapshot?.lastDiscard)return null;
+  const payer=result.rows?.[result.from]?.id,hit=result.rows?.[result.winner]?.settlement?.hit;
+  const {seat:at,index}=snapshot.lastDiscard,seatView=snapshot.seats?.[at],tile=seatView?.river?.[index];
+  if(!validTile(hit)||typeof tile!=='string'||!validTile(tile.slice(0,2))||seatView.playerId!==payer||
+     index!==seatView.river.length-1||/[-+=]/.test(tile)||tile.slice(0,2)!==hit)return null;
+  return {seat:at,index};
 }

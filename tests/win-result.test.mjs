@@ -1,6 +1,7 @@
+import '../vendor/core.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildWinResult,publicWinResult,buildDrawResult,publicDrawResult,limitName,scoreChange} from '../win-result.js';
+import {buildWinResult,publicWinResult,buildDrawResult,publicDrawResult,limitName,scoreChange,ronDiscard} from '../win-result.js';
 import {acknowledgeResult} from '../friend-room.js';
 const h={l:2,baojia:3,shoupai:'m123p345s678z11122',fu:30,fanshu:5,defen:8000,fubaopai:['m7'],
   hupai:[{name:'立直',fanshu:1},{name:'ドラ',fanshu:4}],fenpei:[0,0,9300,-8300]};
@@ -43,4 +44,24 @@ test('draw uses engine tenpai deltas with wind mapping and no concealed data',()
   assert.equal(publicDrawResult({...r,hand:'secret'}).hand,undefined);
   assert.equal(publicDrawResult({...r,rows:r.rows.map(row=>({...row,id:0}))}),null);
   assert.deepEqual(buildDrawResult({name:'九種九牌',fenpei:[0,0,0,0]},model).rows.map(x=>x.change),[0,0,0,0]);
+});
+
+test('ron marks only the actual last river tile, including red fives and riichi rotation',()=>{
+ const result={winner:2,from:3,rows:[{id:2},{id:3},{id:0,settlement:{hit:'p0'}},{id:1}]};
+ const view={lastDiscard:{seat:1,index:2},seats:[{playerId:0,river:[]},{playerId:1,river:['p0','p2','p0_*']}]};
+ assert.deepEqual(ronDiscard(result,view),{seat:1,index:2});
+ assert.equal(ronDiscard(result,{...view,lastDiscard:{seat:1,index:0}}),null);
+ assert.equal(ronDiscard(result,{...view,seats:[{playerId:0,river:[]},{playerId:1,river:['p0','p2','p5']}] }),null);
+ assert.equal(ronDiscard(result,{...view,seats:[{playerId:0,river:[]},{playerId:1,river:['p0','p2','p0+']}] }),null);
+ assert.equal(ronDiscard(result,{...view,lastDiscard:null}),null);
+ assert.equal(ronDiscard({...result,from:null},view),null);
+});
+test('winning tsumo settlement does not display furiten but other tenpai seats still can',()=>{
+ const hands=['m123456p123s23z11','m123456p123s23z11','m123456p123s23z11','m123456p123s23z11'].map(p=>Majiang.Shoupai.fromString(p));
+ const winner={...h,l:2,baojia:null,shoupai:'m123456p123s23z11s1'};
+ const r=buildWinResult(winner,{...model,shoupai:hands,he:hands.map(()=>({_pai:['s1']}))});
+ assert.equal(r.rows[2].settlement.hit,'s1');
+ assert.equal(r.rows[2].settlement.furiten,false);
+ assert.equal(r.rows[1].settlement.furiten,true);
+ assert.equal(publicWinResult({...r,rows:r.rows.map((row,i)=>i===2?{...row,settlement:{...row.settlement,furiten:true}}:row)}).rows[2].settlement.furiten,false);
 });

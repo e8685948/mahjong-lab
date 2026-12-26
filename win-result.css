@@ -191,3 +191,8 @@
   .round-start-panel{animation:round-start-in .22s ease-out both}
   @keyframes round-start-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 }
+
+/* Ron: keep the tile face fully visible while the outline pulses. */
+#board .river .tile.ron-hit{outline:3px solid #ffed78;outline-offset:0;box-shadow:0 0 14px 3px #ffbd39;animation:ron-hit-glow .45s ease-in-out infinite alternate;z-index:3}
+@keyframes ron-hit-glow{from{box-shadow:0 0 5px 1px #ffe76d}to{box-shadow:0 0 16px 5px #ffca39}}
+@media(prefers-reduced-motion:reduce){#board .river .tile.ron-hit{animation:none}}

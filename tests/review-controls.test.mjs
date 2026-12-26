@@ -215,5 +215,5 @@ test('Kumoko animation is purely visual, uses the original image and respects re
   assert.match(css,/#review-board \.kumoko-avatar\{[^}]*width:40px;height:40px;[^}]*animation:kumoko-float/);
   assert.match(css,/@keyframes kumoko-blink/);assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{#review-board \.kumoko-avatar,#review-board \.kumoko-eye\{animation:none/);
   assert.match(css,/\.kumoko-hint\{[^}]*pointer-events:none/);
-  assert.match(html,/style\.css\?v=0\.55\.4/);
+  assert.ok(html.includes('style.css?v='+JSON.parse(read('package.json')).version));
 });

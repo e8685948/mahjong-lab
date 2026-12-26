@@ -36,6 +36,10 @@ for(const review of [false,true])test((review?'review':'live')+' renders the sam
   render(el,list,s,'miai',null,review?'dm0':'');
   assert.match(content(el),/打牌理由（推測）/);
   assert.match(content(el),/おすすめ：打東/);
+  const reason=el.children[0].children.find(n=>n.className.includes('discard-reasons'));
+  assert.equal(reason.tag,'p');assert.equal(reason.children.length,0);
+  assert.match(reason.textContent,/。$/);
+  assert.match(content(el),/判断の軸：/);
   assert.doesNotMatch(content(el),/手役と待ちの変化を見る|順位・局収支の試算|順位・押し引き試算|放銃リスク（CPU参考値）|次点：|局面：|短期ツモ期待値|狙える役|待ち牌ごとの役|打牌ごとの受け入れ|受け入れ・打点・安全度を比較/);
   const rows=el.children.slice(1);
   assert.equal(rows.length,2);

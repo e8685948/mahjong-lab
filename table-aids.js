@@ -3,7 +3,7 @@ const family=p=>p.slice(0,2).replace('0','5');
 
 // Counts use the original snapshot: a hypothetical discard is still visible.
 export function waitingHand(s,discard=null){
-  if(!s?.hand?.tiles||!s.seats?.[0])return null;
+  if(s?.settled||!s?.hand?.tiles||!s.seats?.[0])return null;
   const {tiles,draw,melds=[]}=s.hand, concealed=[...tiles];
   if(draw)concealed.push(draw);
   const count=concealed.length+3*melds.length;

@@ -237,11 +237,11 @@ function setup(){
     }else{
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,0,a,yellow,{...options,drawBase:p.standing||p.tilt>0});
       cuboid(transform,TILE_WIDTH,TILE_LENGTH,a,TILE_THICKNESS,ivory,{...options,art,pattern:p.type==='river'?(p.fromHand?6:7):0});
-      if((p.latest||p.match)&&!p.called){
+      if((p.latest||p.match||p.ron!=null)&&!p.called){
         const edge=.11,x=(TILE_WIDTH-edge)/2,y=(TILE_LENGTH-edge)/2;
         for(const [cx,cy,w,h] of [[0,-y,TILE_WIDTH,edge],[0,y,TILE_WIDTH,edge],
           [-x,0,edge,TILE_LENGTH-edge*2],[x,0,edge,TILE_LENGTH-edge*2]]){
-          quad(deck(cx,cy,TILE_THICKNESS+.002,w,h).map(coords=>transform(...coords)),p.match?[.12,1,.87]:[1,.77,.016]);
+          quad(deck(cx,cy,TILE_THICKNESS+.002,w,h).map(coords=>transform(...coords)),p.ron!=null?[1,.96,.40]:p.match?[.12,1,.87]:[1,.77,.016]);
         }
       }
     }
@@ -304,7 +304,12 @@ function setup(){
         const length=TILE_LENGTH*Math.cos(tilt)+TILE_THICKNESS*Math.sin(tilt);
         const lift=1+.7*Math.sin(tilt)+(p.base??0);
         quad(footprint(1.58,length+.58,.006,.13*s*lift,.16*s*lift),[.006,.029,.039],9,blank,p.called?.21:.51);
-        if(p.latest&&!p.called)quad(footprint(1.8,2.15,.015),[1,.69,.11],4,blank,.96);
+        if(p.ron!=null&&!p.called){
+          const animated=now-p.ron<3100&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const pulse=animated?.65+.35*Math.sin(now/88)**2:1;
+          quad(footprint(2.24,2.5,.015),[1,.84,.25],4,blank,pulse);
+          if(animated)queue();
+        }else if(p.latest&&!p.called)quad(footprint(1.8,2.15,.015),[1,.69,.11],4,blank,.96);
         if(p.glow&&!p.called)quad(footprint(1.16,p.standing?TILE_THICKNESS+.16:1.53,.017),[.95,.72,.24],0,blank,.88);
       }
     }
@@ -349,7 +354,7 @@ function queue(){if(!scheduled&&!denied){scheduled=true;requestAnimationFrame(dr
 tilesReady.then(ready=>{
   if(!ready)return;
   new MutationObserver(queue).observe(document.documentElement,{subtree:true,childList:true,attributes:true,
-  attributeFilter:['data-advance','data-selected-family','hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
+  attributeFilter:['data-advance','data-ron-cue','data-selected-family','hidden','class','data-tilt','data-layout','data-screen','data-rotated']});
   addEventListener('resize',queue);
   queue();
 });

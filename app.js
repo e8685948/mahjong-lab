@@ -15,7 +15,7 @@ import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks} from './study-tools.js?v=0.54.3';
 import { defenseChoices, recordDiscard, passedTiles } from './defense.js?v=0.26.0';
 import { yakuGuide } from './yaku-guide.js?v=0.25.0';
-import { waitingHand, pointTargets } from './table-aids.js?v=0.24.0';
+import { waitingHand, pointTargets } from './table-aids.js?v=0.55.6';
 import { sound, enableSound, stopSounds } from './table-sound.js?v=0.28.0';
 import {cachedTypes} from './miai-compare.js?v=0.22.0';
 import { miaiTypes, miaiType, engineOf, botOf, miaiOption, sessionBots, analysisKey } from './miai-types.js?v=0.21.0';
@@ -28,7 +28,7 @@ import { discardSwipe, discardOffset } from './discard-input.js?v=0.16.0';
 import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
 import { assistantId, assistantLabel, reportsProbabilities, pxrRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.38.0';
-import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDrawResult, scoreChange } from './win-result.js?v=0.34.0';
+import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDrawResult, scoreChange, ronDiscard } from './win-result.js?v=0.55.6';
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.38.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
@@ -103,7 +103,7 @@ function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
     el.classList.add('dora-glow');
     if(dora.red)el.classList.add('dora-red');
     el.dataset.doraCount=String(dora.count);
-    const shine=create('span','dora-shine');shine.setAttribute('aria-hidden','true');el.append(shine);
+    const shine=create('span','dora-shine');shine.setAttribute('aria-hidden','true');shine.style.setProperty('--dora-phase',-(performance.now()%3900)+'ms');el.append(shine);
     const description=(dora.red?'赤ドラ':'ドラ')+(dora.count>1?' · ドラ合計'+dora.count:'');
     if(click)el.setAttribute('aria-description',description);
     else img.alt+='、'+description;
@@ -214,6 +214,7 @@ points.onclick=e=>{if(e.target===points)points.close();};
 function showWaits(root){
   const bar=root.querySelector('.wait-strip');
   if(!bar)return;
+  if(roundCueWait?.kind==='ron-lead'||latestSnapshot?.settled||$('win-dialog').open){bar.hidden=true;return;}
   const discard=root.querySelector('.discard-armed[data-discard]')?.dataset.discard;
   let data;
   try{data=waitingHand(latestSnapshot,discard);}catch{data=null;}
@@ -247,7 +248,8 @@ function animateScores(rows){
   requestAnimationFrame(step);
 }
 const roundCue=$('round-announcement');
-const ROUND_CUE_MS=2300, DECLARATION_MS=500;
+const ROUND_CUE_MS=2300, RON_LEAD_MS=700, DECLARATION_MS=500;
+let ronHighlight=null;
 let winDecision=null, guestWinToken=null, roundCueWait=null, winGeneration=0;
 function clearRoundCue(showResult){
   const wait=roundCueWait;roundCueWait=null;
@@ -260,6 +262,7 @@ function clearRoundCue(showResult){
 // The opening announcement is visual only. The host waits for it before
 // acknowledging the deal; guests clear it as soon as a legal decision arrives.
 function announceRoundStart(view){
+  ronHighlight=null;applyRonHighlight($('board').querySelector('.board'));
   if(!view?.round||!['東','南','西','北'].some(w=>view.round.startsWith(w)))return Promise.resolve();
   clearRoundCue(false);
   const panel=create('div','round-start-panel');
@@ -320,15 +323,46 @@ function paintWaits(result,viewer){
         faces.append(tile(hit?s.hit:p,{cls:hit?'winning-face':'',annotation:hit?'和了牌':''}));
       }
       if(s.hit)faces.append(create('strong','',result.from==null?'ツモ':'ロン'));
-      if(s.furiten)faces.append(create('small','wait-warning','フリテン'));
+      if(!s.hit&&s.furiten)faces.append(create('small','wait-warning','フリテン'));
     }
     line.append(label,faces);list.append(line);
   });
   list.append(create('p','micro','手牌の形で判定。役の有無・残り枚数は含みません。'));
 }
+function applyRonHighlight(root){
+  if(!root)return;
+  for(const face of root.querySelectorAll('.river .ron-hit')){
+    face.classList.remove('ron-hit');face.removeAttribute('aria-description');
+  }
+  const frame=spatialFrames.get(root);
+  for(const seat of frame?.seats??[])for(const face of seat.river)delete face.ron;
+  const at=ronHighlight;
+  if(!at){if(root.dataset.ronCue)delete root.dataset.ronCue;return;}
+  const face=root.querySelector('.table-seat-'+at.seat+' .river')?.children[at.index]?.querySelector('.tile');
+  if(face){
+    face.classList.add('ron-hit');face.setAttribute('aria-description','ロンの当たり牌');
+  }
+  const piece=frame?.seats[at.seat]?.river[at.index];
+  if(piece)piece.ron=ronHighlight.at;
+  // A mutation wakes the 3D renderer even when only its public frame changed.
+  root.dataset.ronCue=String(performance.now());
+}
+function previewRon(result){
+  const discard=ronDiscard(result,latestSnapshot);
+  ronHighlight=discard?{...discard,at:performance.now()}:null;
+  const root=$('board').querySelector('.board');
+  applyRonHighlight(root);
+  root?.querySelectorAll('.wait-strip').forEach(el=>el.hidden=true);
+  return new Promise(resolve=>{
+    roundCueWait={kind:'ron-lead',resolve,timer:setTimeout(()=>clearRoundCue(true),RON_LEAD_MS)};
+  });
+}
 function announceRound(title,kind,result,viewer){
   resetRoundOptions();stopOwnReflow();clearSeatDeclarations();analysisOpen=false;tab(false);scrollSurface();
-  points.close();if(kind!=='draw')sound(kind);
+  points.close();if(kind!=='draw'){
+    sound(kind);const winner=result.rows[result.winner];
+    $('match-message').textContent=winner.name+'の'+title+' · '+result.base+'点';
+  }
   layDownHands(result,viewer);
   roundCue.dataset.result=kind;roundCue.hidden=false;
   roundCue.replaceChildren(create('span','',title));
@@ -399,7 +433,7 @@ function showScoreTransfer(result,viewer,waiting){
   });
 }
 function dismissWin(){
-  ++winGeneration;clearRoundCue(false);
+  ++winGeneration;clearRoundCue(false);ronHighlight=null;applyRonHighlight($('board').querySelector('.board'));
   const active=winDecision;winDecision=null;
   if($('win-dialog').open)$('win-dialog').close();
   active?.(false);guestWinToken=null;
@@ -410,7 +444,12 @@ async function showWinCard(r,viewer,{waiting=false}={}){
   const draw=r.kind==='draw', kind=draw?'draw':r.from==null?'tsumo':'ron';
   const title=draw?'流局':r.from==null?'ツモ':'ロン';
   if(quit.open)await new Promise(resolve=>quit.addEventListener('close',resolve,{once:true}));
-  if(generation!==winGeneration||!await announceRound(title,kind,r,viewer)||generation!==winGeneration)return false;
+  if(generation!==winGeneration)return false;
+  if(kind==='ron'){
+    analysisOpen=false;tab(false);scrollSurface();
+    if(!await previewRon(r)||generation!==winGeneration)return false;
+  }
+  if(!await announceRound(title,kind,r,viewer)||generation!==winGeneration)return false;
   const dialog=$('win-dialog'), next=$('win-next'), who=$('win-who'),hand=$('win-hand');
   const nameAt=wind=>r.rows[wind].name||(r.rows[wind].id===viewer?'あなた':'友人');
   const winner=r.rows[r.winner];
@@ -543,9 +582,11 @@ function scheduleRackGapExpiry(s){
     .filter(t=>Number.isFinite(t)&&t>now));
   if(Number.isFinite(expiry))rackGapTimer=setTimeout(()=>paintLiveOpponents(),Math.ceil(expiry-now)+2);
 }
-const lastDiscards=new WeakMap();
+const lastDiscards=new WeakMap(),settledModels=new WeakSet();
 function trackDiscard(model,event){
-  if(!event||event.fulou){lastDiscards.delete(model);return;}
+  if(!event||event.qipai){settledModels.delete(model);lastDiscards.delete(model);return;}
+  if(event.hule||event.pingju)settledModels.add(model);
+  if(event.fulou||event.gang){lastDiscards.delete(model);return;}
   if(event.dapai){
     recordDiscard(model.he,event.dapai);
     const {l}=event.dapai;
@@ -702,11 +743,43 @@ function updateOwnReflow(root,s,opts){
   if(indices&&nodes.length===s.hand.tiles.length)
     r.target=indices.map(i=>localTileBox(nodes[i],r.layer,r.rotated));
 }
+function indicatorGroup(existing,tag,cls,label,tiles){
+  const group=existing??create(tag,cls);
+  group.setAttribute('aria-label',label);
+  const key=JSON.stringify(tiles);
+  if(group.dataset.indicators!==key){
+    group.replaceChildren(...tiles.map(p=>tile(p)));
+    group.dataset.indicators=key;
+  }
+  return group;
+}
 function setBoardRoot(el,root=null){
-  if(el!==$('board')){el.replaceChildren(...(root?[root]:[]));return;}
+  const old=el.querySelector(':scope > .board');
+  if(root&&old&&el===$('board')){
+    const oldStage=old.querySelector(':scope > .stage'),newStage=root.querySelector(':scope > .stage');
+    if(oldStage&&newStage){
+      // Keep the canvas attached: reparenting or removing it can flash a cleared
+      // WebGL buffer between turns. Update only the DOM overlay and public frame.
+      const canvas=oldStage.querySelector(':scope > .table-webgl');
+      const oldTable=oldStage.querySelector('.table'),newTable=newStage.querySelector('.table');
+      if(canvas&&oldTable&&newTable)for(const key of ['--hub-x','--hub-y','--hub-width','--hub-height']){
+        const value=oldTable.style.getPropertyValue(key);if(value)newTable.style.setProperty(key,value);
+      }
+      for(const child of [...oldStage.children])if(child!==canvas)child.remove();
+      oldStage.append(...newStage.children);
+      for(const child of [...old.children])if(child!==oldStage)child.remove();
+      old.prepend(root.querySelector(':scope > .round-info'));
+      old.append(root.querySelector(':scope > .own'));
+      old.className=root.className;
+      spatialFrames.set(old,spatialFrames.get(root));
+      return old;
+    }
+  }
+  if(el!==$('board')){el.replaceChildren(...(root?[root]:[]));return root;}
   // Leave the announcement mounted when a view option re-renders the table.
   for(const child of [...el.children])if(child!==roundCue)child.remove();
   if(root)el.insertBefore(root,roundCue);else stopOwnReflow();
+  return root;
 }
 let armedDiscard=null;
 const quickDiscardAllowed=legal=>$('quick-discard').checked&&!riichi&&!legal.some(x=>x.kind==='hora');
@@ -856,13 +929,11 @@ const handActionsObserver=typeof ResizeObserver==='function'?new ResizeObserver(
 window.addEventListener('resize',alignHandActions,{passive:true});
 function board(el,s,opts=[],display={}){
   if(!s){if(el===$('board'))handActionsObserver?.disconnect();setBoardRoot(el);return;}
-  const root=create('div','board'),table=create('div','table'),doras=doraIndicators(s.dora);
+  let root=create('div','board');const table=create('div','table'),doras=doraIndicators(s.dora);
   if(el===$('board')){
     const scores=$('mobile-scores');
     const round=create('span','wide-round',s.round+' · 残り'+s.wall);
-    const indicators=create('span','wide-indicators');
-    indicators.setAttribute('aria-label','ドラ表示牌');
-    for(const p of s.dora)indicators.append(tile(p));
+    const indicators=indicatorGroup(scores.querySelector('.wide-indicators'),'span','wide-indicators','ドラ表示牌',s.dora);
     scores.replaceChildren(round,indicators,...s.seats.map((seat,i)=>{
       const item=create('span',i?'':'my-score',seat.wind+' '+seat.score.toLocaleString('ja-JP'));
       if(seat.active)item.setAttribute('aria-current','true');
@@ -939,9 +1010,8 @@ function board(el,s,opts=[],display={}){
   }
   center.append(zoom);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
-  const dora=create('div','dora');dora.setAttribute('aria-label','ドラ表示牌');for(const p of s.dora)dora.append(tile(p));
-  const middleDora=create('div','dora center-dora');middleDora.setAttribute('aria-label','中央のドラ表示牌');
-  for(const p of s.dora)middleDora.append(tile(p));
+  const dora=indicatorGroup(el.querySelector('.round-info .dora'),'div','dora','ドラ表示牌',s.dora);
+  const middleDora=indicatorGroup(el.querySelector('.center-dora'),'div','dora center-dora','中央のドラ表示牌',s.dora);
   centerInfo.append(create('b','',s.round),counters,middleDora,create('span','center-wall','残り '+s.wall));
   info.append(create('strong','mobile-round',s.round+'  残り'+s.wall),create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
   paintRacks(table,s,display.show,display.view);
@@ -1029,11 +1099,11 @@ function board(el,s,opts=[],display={}){
     const side=locked&&document.documentElement.dataset.screen==='table';
     (side?stage:own).append(waits);
   }
-  root.append(info,stage,own);setBoardRoot(el,root);
+  root.append(info,stage,own);root=setBoardRoot(el,root);
   if(el===$('board')){
     handActionsObserver?.disconnect();
     if(display.controls){alignHandActions();handActionsObserver?.observe(own);}
-    markDiscards();
+    markDiscards();applyRonHighlight(root);
     updateOwnReflow(root,s,opts);renderSeatDeclarations();scheduleRackGapExpiry(s);
   }
   if(hadAutoFocus)hadAutoFocus.focus({preventScroll:true});
@@ -1046,7 +1116,7 @@ function paintLiveOpponents(){
   $('live-hand-view').disabled=!show;
   if(latestSnapshot){
     const root=$('board').querySelector('.board');
-    if(root){cacheSpatialFrame(root,latestSnapshot,show,view);paintRacks(root,latestSnapshot,show,view);renderSeatDeclarations();scheduleRackGapExpiry(latestSnapshot);}
+    if(root){cacheSpatialFrame(root,latestSnapshot,show,view);paintRacks(root,latestSnapshot,show,view);applyRonHighlight(root);renderSeatDeclarations();scheduleRackGapExpiry(latestSnapshot);}
   }
 }
 function maskedHands(board,maps){
@@ -1073,7 +1143,7 @@ function snapshot(seat){
     return discardGap?{...op,discardGap}:op;
   });
   const last=lastDiscards.get(b);
-  return {ronBlocked:seat._neng_rong===false,lastDiscard:last?{seat:maps.indexOf(last.wind),index:last.index}:null,round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,
+  return {settled:settledModels.has(b),ronBlocked:seat._neng_rong===false,lastDiscard:last?{seat:maps.indexOf(last.wind),index:last.index}:null,round:(W[b.zhuangfeng]||'東')+(b.jushu+1)+'局',honba:b.changbang,sticks:b.lizhibang,wall:b.shan.paishu,
     dora:[...b.shan.baopai],hand,
     opponents,
     seats:maps.map(l=>{const id=b.player_id[l];return {wind:W[l],playerId:id,starter:id===b.qijia,cpu:current?.cpus?.[id-1],
@@ -1136,8 +1206,8 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[]){
     const comparison=row&&played?recordedComparison(snapshot,row,played):null;
     if(comparison)facts.unshift(...positionReasons(snapshot,row,comparison.row));
     if(facts.length||axes.length){
-      const reasons=create('ul','advice-details discard-reasons');
-      for(const fact of facts)reasons.append(create('li','',fact));
+      const paragraph=[...new Set(facts.map(f=>f.trim()).filter(Boolean))].map(f=>/[。！？]$/.test(f)?f:f+'。').join('');
+      const reasons=create('p','advice-details discard-reasons',paragraph);
       detail.append(create('b','reason-heading','打牌理由（推測）'));
       if(axes.length)detail.append(create('b','reason-axis','判断の軸：'+axes.join('・')));
       detail.append(reasons);
@@ -1923,7 +1993,7 @@ paintAuto();
 let tilt=prefs.tilt===true;
 const tiltButton=$('tilt-toggle'), layoutButton=$('layout-toggle');
 function updateTilt(effective){
-  if(effective&&document.documentElement.dataset.tilt!=='on')void import('./webgl-table.js?v=0.55.3').catch(()=>{});
+  if(effective&&document.documentElement.dataset.tilt!=='on')void import('./webgl-table.js?v=0.55.6').catch(()=>{});
   document.documentElement.dataset.tilt=effective?'on':'off';
   tiltButton.setAttribute('aria-pressed',String(tilt));
   tiltButton.textContent=tilt?'平面卓':'立体卓';
@@ -2332,7 +2402,7 @@ function handleGuestMessage(m){
     const ms=Number.isSafeInteger(m.remainingMs)&&m.remainingMs>=0&&m.remainingMs<=999000?m.remainingMs:null;
     pending=valid?{legal:m.legal,advice:current.assistant==='off'?[]:turnAdvice(m.advice,m.legal),snapshot:view,turn:m.turn,remote:ms!=null,
       deadline:ms==null?null:Date.now()+ms,reply:(_,key)=>{if(!guest?.choose(m.turn,key))failRoom('ホストとの接続が切れたよ。');}}:null;
-    $('match-message').textContent=typeof m.view.resultMessage==='string'?m.view.resultMessage:'';
+    if(!view.settled||m.view.resultMessage)$('match-message').textContent=typeof m.view.resultMessage==='string'?m.view.resultMessage:'';
     if(view.tableSound==='draw'||view.tableSound==='discard')sound(view.tableSound);
     if(valid&&roundCueWait?.kind==='start')clearRoundCue(true);
     liveRender(view);
@@ -2373,10 +2443,7 @@ class FriendSeat extends Seat {
       if(view&&(event?.zimo||event?.gangzimo))view.tableSound='draw';
       const declaration=seatDeclaration(event,this._menfeng);
       if(view&&declaration)view.declaration=declaration;
-      if(view&&event?.hule){
-        const h=event.hule, id=this.model.player_id[h.l];
-        view.resultMessage=(game.model.player[id])+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
-      }else if(view&&event?.pingju)view.resultMessage=event.pingju.name||'流局';
+      if(view&&event?.pingju)view.resultMessage=event.pingju.name||'流局';
       this.room.state(this.slot,view);
     };
     this.view={kaiju(){},redraw:()=>show(),update:show,summary(){}};
@@ -2541,10 +2608,6 @@ async function startMatch(config,host=null){
       if(s!==session)return;
       playEvent(ev);trackDiscard(gameSeats[0].model,ev);
       hostRender();showSeatDeclaration(seatDeclaration(ev,gameSeats[0]._menfeng));
-      if(ev?.hule){
-        const b=gameSeats[0].model,h=ev.hule,n=b.player_id[h.l];
-        $('match-message').textContent=(game.model.player[n])+'の'+(h.baojia==null?'ツモ':'ロン')+' · '+h.defen+'点';
-      }
       if(ev?.pingju)$('match-message').textContent=ev.pingju.name||'流局';
     },summary(){}
   };

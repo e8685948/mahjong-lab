@@ -10,13 +10,13 @@
   content:"";position:absolute;top:-28%;bottom:-28%;left:-55%;width:32%;
   transform:translateX(0) rotate(24deg);
   background:linear-gradient(90deg,transparent,#fff5c77a 43%,#fff9db9a 50%,transparent);
-  opacity:0;animation:dora-sweep 3.9s ease-in-out infinite;
+  opacity:0;animation:dora-sweep 3.9s ease-in-out var(--dora-phase,0ms) infinite;
 }
 .board .own .dora-red .dora-shine::after{
   background:linear-gradient(90deg,transparent,#ffe4ba76 43%,#ffe4c393 51%,transparent);
 }
 .board .own .hand-chart-slot:nth-child(even) .dora-shine::after,.board .own .tile:nth-child(even) .dora-shine::after{
-  animation-delay:.35s;
+  animation-delay:calc(var(--dora-phase,0ms) - 350ms);
 }
 [data-tilt=on] .board :is(.stage,.round-info) .dora-shine{inset:0 var(--bevel-x) var(--bevel-y) 0}
 [data-tilt=on] .board .table .corner-melds .meld-called .tile.dora-glow{position:absolute}
