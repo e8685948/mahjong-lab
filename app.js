@@ -1,3 +1,4 @@
+import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.56.1';
 import {newAudit,recordMiai,auditLines} from './miai-audit.js?v=0.56.0';
 import {LiveAdvisor} from './live-advisor.js?v=0.56.0';
 import {installPageSwipe} from './page-swipe.js?v=0.54.5';
@@ -744,32 +745,32 @@ function updateOwnReflow(root,s,opts){
   if(indices&&nodes.length===s.hand.tiles.length)
     r.target=indices.map(i=>localTileBox(nodes[i],r.layer,r.rotated));
 }
-function indicatorGroup(existing,tag,cls,label,tiles){
-  const group=existing??create(tag,cls);
+function indicatorGroup(tag,cls,label,tiles){
+  const group=create(tag,cls);
   group.setAttribute('aria-label',label);
-  const key=JSON.stringify(tiles);
-  if(group.dataset.indicators!==key){
-    group.replaceChildren(...tiles.map(p=>tile(p)));
-    group.dataset.indicators=key;
-  }
+  group.dataset.indicators=JSON.stringify(tiles);
+  for(const p of tiles){const face=tile(p);face.dataset.indicator=p;group.append(face);}
   return group;
 }
 function setBoardRoot(el,root=null){
   const old=el.querySelector(':scope > .board');
   if(root&&old&&el===$('board')){
     const oldStage=old.querySelector(':scope > .stage'),newStage=root.querySelector(':scope > .stage');
-    if(oldStage&&newStage){
-      // Keep the canvas attached: reparenting or removing it can flash a cleared
-      // WebGL buffer between turns. Update only the DOM overlay and public frame.
+    const oldInfo=old.querySelector(':scope > .round-info'),newInfo=root.querySelector(':scope > .round-info');
+    const oldTable=oldStage?.querySelector(':scope > .table'),newTable=newStage?.querySelector(':scope > .table');
+    const oldCenter=oldTable?.querySelector(':scope > .center-hub'),newCenter=newTable?.querySelector(':scope > .center-hub');
+    if(oldStage&&newStage&&oldInfo&&newInfo&&oldTable&&newTable&&oldCenter&&newCenter){
+      // Keep the canvas, table, hub, indicator rows and their parents mounted.
+      // Only changing score/river/rack/hand nodes are swapped between turns.
+      syncAround(oldInfo,newInfo,':scope > .dora',syncIndicatorRow);
+      syncAround(oldCenter,newCenter,':scope > .center-hub-info',(a,b)=>{
+        syncAround(a,b,':scope > .center-dora',syncIndicatorRow);
+      });
+      syncAround(oldTable,newTable,':scope > .center-hub');
       const canvas=oldStage.querySelector(':scope > .table-webgl');
-      const oldTable=oldStage.querySelector('.table'),newTable=newStage.querySelector('.table');
-      if(canvas&&oldTable&&newTable)for(const key of ['--hub-x','--hub-y','--hub-width','--hub-height']){
-        const value=oldTable.style.getPropertyValue(key);if(value)newTable.style.setProperty(key,value);
-      }
-      for(const child of [...oldStage.children])if(child!==canvas)child.remove();
-      oldStage.append(...newStage.children);
-      for(const child of [...old.children])if(child!==oldStage)child.remove();
-      old.prepend(root.querySelector(':scope > .round-info'));
+      for(const child of [...oldStage.children])if(child!==canvas&&child!==oldTable)child.remove();
+      for(const child of [...newStage.children])if(child!==newTable)oldStage.append(child);
+      for(const child of [...old.children])if(child!==oldStage&&child!==oldInfo)child.remove();
       old.append(root.querySelector(':scope > .own'));
       old.className=root.className;
       spatialFrames.set(old,spatialFrames.get(root));
@@ -934,12 +935,14 @@ function board(el,s,opts=[],display={}){
   if(el===$('board')){
     const scores=$('mobile-scores');
     const round=create('span','wide-round',s.round+' · 残り'+s.wall);
-    const indicators=indicatorGroup(scores.querySelector('.wide-indicators'),'span','wide-indicators','ドラ表示牌',s.dora);
-    scores.replaceChildren(round,indicators,...s.seats.map((seat,i)=>{
+    const indicators=indicatorGroup('span','wide-indicators','ドラ表示牌',s.dora);
+    const nextScores=create('div','');
+    nextScores.append(round,indicators,...s.seats.map((seat,i)=>{
       const item=create('span',i?'':'my-score',seat.wind+' '+seat.score.toLocaleString('ja-JP'));
       if(seat.active)item.setAttribute('aria-current','true');
       return item;
     }));
+    if(!syncAround(scores,nextScores,':scope > .wide-indicators',syncIndicatorRow))scores.replaceChildren(...nextScores.children);
   }
   const center=create('div','center center-hub');center.setAttribute('aria-label','局・席順と持ち点');
   for(let n=0;n<4;n++){
@@ -1011,8 +1014,8 @@ function board(el,s,opts=[],display={}){
   }
   center.append(zoom);table.append(center);
   const info=create('section','round-info');info.setAttribute('aria-label','対局情報');
-  const dora=indicatorGroup(el.querySelector('.round-info .dora'),'div','dora','ドラ表示牌',s.dora);
-  const middleDora=indicatorGroup(el.querySelector('.center-dora'),'div','dora center-dora','中央のドラ表示牌',s.dora);
+  const dora=indicatorGroup('div','dora','ドラ表示牌',s.dora);
+  const middleDora=indicatorGroup('div','dora center-dora','中央のドラ表示牌',s.dora);
   centerInfo.append(create('b','',s.round),counters,middleDora,create('span','center-wall','残り '+s.wall));
   info.append(create('strong','mobile-round',s.round+'  残り'+s.wall),create('b','','ドラ表示牌'),dora,create('span','round-counters',s.honba+'本場 · 供託 '+s.sticks+'本'));
   paintRacks(table,s,display.show,display.view);
@@ -2001,7 +2004,7 @@ paintAuto();
 let tilt=prefs.tilt===true;
 const tiltButton=$('tilt-toggle'), layoutButton=$('layout-toggle');
 function updateTilt(effective){
-  if(effective&&document.documentElement.dataset.tilt!=='on')void import('./webgl-table.js?v=0.55.6').catch(()=>{});
+  if(effective&&document.documentElement.dataset.tilt!=='on')void import('./webgl-table.js?v=0.56.1').catch(()=>{});
   document.documentElement.dataset.tilt=effective?'on':'off';
   tiltButton.setAttribute('aria-pressed',String(tilt));
   tiltButton.textContent=tilt?'平面卓':'立体卓';

@@ -110,7 +110,7 @@ function positionLabels(board,stage,view,world,w,h,hubHalf){
 
 function setup(){
   const canvas=document.createElement('canvas');canvas.className='table-webgl';canvas.setAttribute('aria-hidden','true');
-  const g=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true});
+  const g=canvas.getContext('webgl',{alpha:false,antialias:true,depth:true,preserveDrawingBuffer:true});
   if(!g)throw Error('WebGL unavailable');
   function shader(type,source){
     const s=g.createShader(type);g.shaderSource(s,source);g.compileShader(s);
@@ -279,6 +279,8 @@ function setup(){
     if(canvas.width!==wp||canvas.height!==hp){canvas.width=wp;canvas.height=hp;}
     g.viewport(0,0,wp,hp);g.uniform2f(u.viewport,w,h);
     g.uniform1f(u.focal,view.focal);g.uniform1f(u.distance,view.distance);g.uniform1f(u.rise,view.rise);g.uniform2f(u.pitch,view.cos,view.sin);
+    // Fill any newly used face textures while the previous frame is intact.
+    for(const p of world.pieces)if(p.art)glyph(p.art);
     g.clearColor(.033,.073,.123,1);g.clearDepth(1);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
     quad(deck(0,0,-.045,rim*2,rim*2),[.064,.318,.385],3);
     for(let n=0;n<4;n++){
