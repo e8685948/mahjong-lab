@@ -42,9 +42,9 @@ import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import {requestShapes} from './shape-client.js?v=0.57.0';
-import {enrich} from './miai-reasons.js?v=0.57.0';
+import {enrich} from './miai-reasons.js?v=0.57.1';
 import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.57.0';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.57.1';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);
@@ -1204,7 +1204,7 @@ function extendAdvice(el,detail,summary,s,model,rule){
     requestShapes(el.id,summary.job,show);
   }else show(null);
 }
-function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCalls,rule){
+function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCalls,rule,format){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
   if(!list?.length){el.append(create('p','micro','この場面の'+name+'の候補はないよ。'));return;}
@@ -1219,7 +1219,7 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCall
     if(picked[3]&&visible.some(x=>x.key===a.key.slice(0,-1)))face.append(create('small','','ツモ切り'));
     return face;
   };
-  const summary=adviceSummary(snapshot,list,rows,{focused:true,deferShapes:true,includeShapes:false,legalDiscards,legalCalls,played,rule,model:engine==='miai'?miaiOption(bot):engine});
+  const summary=adviceSummary(snapshot,list,rows,{focused:true,deferShapes:true,includeShapes:false,legalDiscards,legalCalls,played,rule,format,model:engine==='miai'?miaiOption(bot):engine});
   if(summary){
     const {best,row,intent,axes}=summary,detail=create('section','discard-explanation');
     const bestProb=reportsProbabilities(engine)&&best.recommended!==true&&Number.isFinite(best.prob)&&best.prob>=0&&best.prob<=1?
@@ -1379,7 +1379,7 @@ function liveRender(s){
     :active.length?'':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),visibleAdvice,s,assistant,bot,'',opts.filter(a=>a.kind==='dahai').map(a=>a.p),opts.filter(a=>['chi','pon','daiminkan'].includes(a.kind)).map(a=>a.key),current?.rule);
+  if(!$('live-advice').hidden)advice($('live-advice'),visibleAdvice,s,assistant,bot,'',opts.filter(a=>a.kind==='dahai').map(a=>a.p),opts.filter(a=>['chi','pon','daiminkan'].includes(a.kind)).map(a=>a.key),current?.rule,current?.format);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1805,7 +1805,7 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key,replayLegalDiscards(frame),frame.legalCalls,entry.rule);
+  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key,replayLegalDiscards(frame),frame.legalCalls,entry.rule,entry.format);
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';

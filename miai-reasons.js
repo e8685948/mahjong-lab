@@ -1,3 +1,5 @@
+import {contrast,historical} from './a-evidence.js?v=0.57.1';
+import {trends} from './a-trends.js?v=0.57.1';
 import {compareShapes} from './shape-lookahead.js?v=0.57.0';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
@@ -80,7 +82,7 @@ export function enrich(base,analysis){
   return {...base,intent,axes:[...axes],unresolved};
 }
 
-export function explainPair(s,a,b,{rule,actual,deferShapes,seen,learned}){
+export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,learned}){
   const axes=new Set(),facts=[];
   let advantage=false;
   function add(axis,text,better=false){
@@ -154,6 +156,14 @@ export function explainPair(s,a,b,{rule,actual,deferShapes,seen,learned}){
       msg+='。'+label(a)+'なら通常のロンで役がつく未見牌が'+Math.abs(ra.total-rb.total)+'枚'+(ra.total>rb.total?'多い':'少ない');
     add('待ち',msg,!!(ra&&rb&&ra.total>rb.total));
     if(a.reach!==b.reach&&(a.reach||b.shanten===0))add('立直判断',a.reach?'立直で役がつく一方、以後は原則ツモ切り':'立直を保留し、待ち替えや守備に回る余地を残す',true);
+  }
+  if(miaiA&&!advantage){
+    const c=contrast(s,a,b,seen);
+    if(c){
+      const note=cohort?historical(c,trends):'';
+      if(c.positive)add(c.key.split('/')[0],c.text,a.total>=b.total);
+      if(note)add('選択傾向',note);
+    }
   }
   if(!advantage&&learned?.comparison===b.p&&!axes.has(learned.axis)&&!['降り','降りて回る','場況'].includes(learned.axis))
     add(learned.axis,learned.fact,true);

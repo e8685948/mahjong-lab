@@ -1,0 +1,63 @@
+// Only compare the two distinct ordinary discards observed by the policy.
+// No wall order, opponents' hands, scores at settlement or future actions.
+import {tileName} from './game-adapter.js?v=0.7.0';
+import {doraIndicators,doraForTile} from './dora-tile.js';
+const norm=p=>p.slice(0,2).replace('0','5');
+const label=r=>'打'+tileName(r.p);
+function isolated(r){
+  const p=norm(r.p);
+  return !r.after.some(q=>q===p||p[0]!=='z'&&p[0]===q[0]&&Math.abs(+q[1]- +p[1])<=2);
+}
+function role(s,p){
+  if(p[0]!=='z')return '';
+  if(+p[1]>=5)return '三元牌';
+  const w=tileName(p),seat=s.seats[0].wind,round=s.round?.[0];
+  if(![seat,round].every(v=>v&&'東南西北'.includes(v)))return '';
+  return w===seat&&w===round?'連風牌':w===seat?'自風牌':w===round?'場風牌':'客風牌';
+}
+function links(p,seen){
+  if(p[0]==='z')return [];
+  const result=[];
+  for(const n of [+p[1]-1,+p[1]+1]){
+    if(Math.min(n,+p[1])<2||Math.max(n,+p[1])>8)continue;
+    const q=p[0]+n;
+    const live=t=>4-(seen.get(t)??0);
+    if(live(q)>0&&live(p[0]+(Math.min(n,+p[1])-1))>0&&live(p[0]+(Math.max(n,+p[1])+1))>0)
+      result.push({q,n:live(q)});
+  }
+  return result;
+}
+export function contrast(s,a,b,seen){
+  if(a.reach||b.reach||a.shanten!==b.shanten||a.shanten<1||a.threats||
+     norm(a.p)===norm(b.p)||!isolated(a)||!isolated(b))return null;
+  const map=doraIndicators(s.dora);
+  if([a,b].some(r=>doraForTile(r.p,map)))return null;
+  const x=norm(b.p),y=norm(a.p); // tile kept by a, tile kept by b
+  const rx=role(s,x),ry=role(s,y);
+  const left=p=>Math.max(0,4-(seen.get(p)??0));
+  const value=r=>r&&r!=='客風牌';
+  const bucket=a.shanten>=3?'3+':String(a.shanten);
+  const stage=s.wall>=44?'序盤':s.wall>=20?'中盤':'終盤';
+  const record=(key,positive,text)=>({key:[key,bucket,stage,s.hand.melds?.length?'副露等あり':'門前',
+    a.total===b.total?'同数':(a.total>b.total)===positive?'多い':'少ない'].join('/'),positive,text});
+  if(rx&&ry&&left(x)>=2&&left(y)>=2&&Boolean(value(rx))!==Boolean(value(ry))){
+    const yes=Boolean(value(rx)),p=yes?x:y;
+    return record('役牌と客風',yes,label(yes?a:b)+'なら客風の'+tileName(yes?y:x)+'を切り、'+(yes?rx:ry)+'の'+tileName(p)+'を残せる。'+tileName(p)+'は未見'+left(p)+'枚で、重ねてからポンすれば役牌になる');
+  }
+  if(rx&&ry&&rx===ry&&left(x)!==left(y)){
+    const yes=left(x)>left(y),p=yes?x:y;
+    return record('同種の字牌の重なり',yes,'どちらも'+rx+'。'+label(yes?a:b)+'で残す'+tileName(p)+'は未見'+left(p)+'枚、もう一方の'+tileName(yes?y:x)+'は未見'+left(yes?y:x)+'枚。重ねるための未見牌が多いのは'+tileName(p));
+  }
+  if(!rx&&!ry&&x[0]!=='z'&&y[0]!=='z'){
+    const u=links(x,seen),v=links(y,seen),sum=z=>z.reduce((m,t)=>m+t.n,0);
+    if(sum(u)===sum(v))return null;
+    const yes=sum(u)>sum(v),draws=yes?u:v;
+    return record('孤立牌の両面変化',yes,label(yes?a:b)+'で残す'+tileName(yes?x:y)+'には'+draws.map(t=>tileName(t.q)).join('・')+'がくっつくと両面になる。両端に未見牌がある両面を作れるツモは'+Math.max(sum(u),sum(v))+'枚で、'+label(yes?b:a)+'では'+Math.min(sum(u),sum(v))+'枚');
+  }
+  return null;
+}
+export function historical(c,table){
+  const r=table?.[c.key];
+  if(!r||c.positive!==r.positive)return '';
+  return 'Miai Aの半荘で同条件の上位2候補を比べると、'+c.key.split('/')[0]+'について同じ側を選んだのは'+r.n+'半荘中'+r.hits+'半荘（各半荘の初回のみ）';
+}
