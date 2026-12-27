@@ -1,5 +1,6 @@
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
+import {analyzeCallReasons} from './call-analysis.js?v=0.55.8';
 import {learnedEvidence} from './learned-reason.js?v=0.55.7';
 
 const tilePattern=/^(?:[mps][0-9]|z[1-7])/;
@@ -188,7 +189,7 @@ function recommendationIntent(row,alternatives,includeShapes,complete=false,comp
 const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
-export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscards,model}={}){
+export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscards,legalCalls,played,rule,model}={}){
   const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
     (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
     (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
@@ -200,6 +201,10 @@ export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscar
   const turn=Array.isArray(river)?river.length+1:null;
   const phase=row||ranked.some(a=>/^[dr][mpsz][0-9]_?$/.test(a.key))?'打牌':
     best.key==='hora'?'和了判断':/^(ankan|kakan)/.test(best.key)?'カン判断':'鳴き・見送り';
+  if(phase==='鳴き・見送り'&&!row){
+    const call=analyzeCallReasons(snapshot,best,ranked,knownTiles(snapshot??{}),{legalCalls,played,rule});
+    if(call)return {best,next,row,turn,phase,axes:call.axes,learned:false,intent:call.facts,callRows:call.rows};
+  }
   // Do not guess omitted policy scores or label an incomplete list exhaustive.
   const legal=Array.isArray(legalDiscards)?[...new Set(legalDiscards)].map(p=>'d'+p):[];
   // Most probabilistic models already report all ordinary discards. Reuse
