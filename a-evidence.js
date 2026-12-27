@@ -42,7 +42,10 @@ export function contrast(s,a,b,seen){
     a.total===b.total?'同数':(a.total>b.total)===positive?'多い':'少ない'].join('/'),positive,text});
   if(rx&&ry&&left(x)>=2&&left(y)>=2&&Boolean(value(rx))!==Boolean(value(ry))){
     const yes=Boolean(value(rx)),p=yes?x:y;
-    return record('役牌と客風',yes,label(yes?a:b)+'なら客風の'+tileName(yes?y:x)+'を切り、'+(yes?rx:ry)+'の'+tileName(p)+'を残せる。'+tileName(p)+'は未見'+left(p)+'枚で、重ねてからポンすれば役牌になる');
+    const guest=yes?y:x;
+    const text=yes?label(a)+'なら客風の'+tileName(guest)+'を切り、'+rx+'の'+tileName(p)+'を残せる':
+      label(a)+'で残るのは客風の'+tileName(guest)+'。'+label(b)+'なら'+ry+'の'+tileName(p)+'を残せる';
+    return record('役牌と客風',yes,text+'。'+tileName(guest)+'は未見'+left(guest)+'枚、'+tileName(p)+'は未見'+left(p)+'枚。'+tileName(p)+'は重ねてからポンすれば役牌になる');
   }
   if(rx&&ry&&rx===ry&&left(x)!==left(y)){
     const yes=left(x)>left(y),p=yes?x:y;

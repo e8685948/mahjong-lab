@@ -42,3 +42,11 @@ test('A south training count only appears for matching comparisons and not other
   s.wall=43;
   assert.doesNotMatch(show({}),/半荘中/);
 });
+test('A retaining a guest wind shows the alternative without claiming the reverse trend',()=>{
+  const s=fixture(),choices=list.map((v,i)=>({...v,prob:i?.7:.3}));
+  const x=adviceSummary(s,choices,analyzeDiscards(s,choices),{focused:true,model:'miai-A',rule:'lab',format:'south'});
+  assert.equal(x.best.key,'dz5');
+  assert.equal(x.unresolved,true);
+  assert.match(x.intent.join(''),/打白で残るのは客風の西。打西なら三元牌の白.*西は未見3枚、白は未見3枚/);
+  assert.doesNotMatch(x.intent.join(''),/半荘中/);
+});

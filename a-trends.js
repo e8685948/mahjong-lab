@@ -3,7 +3,7 @@
 export const trends={
   "役牌と客風/3+/序盤/門前/同数": {
     "positive": true,
-    "hits": 107,
-    "n": 116
+    "hits": 121,
+    "n": 131
   }
 };
