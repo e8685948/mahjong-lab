@@ -44,3 +44,20 @@ test('only playable physical tile variants get live bars and a riichi review kee
   s.seats[0].riichi=true;
   assert.deepEqual([...chartForHand(s,advice).tiles.keys()],['p5_']);
 });
+
+test('arrow follows individual first action, not combined tile bars or hand order',()=>{
+  const s=fixture(),list=[{key:'rm4',prob:.4},{key:'dp5',prob:.32},{key:'rp5',prob:.28}];
+  const chart=chartForHand(s,list);
+  assert.deepEqual(chart.best,{tile:'m4',riichi:true,prob:.4});
+  assert.equal(chart.tiles.get('p5').policy.prob,.32+.28);
+  assert.equal(chartForHand(s,[{key:'dp5_',prob:.4},...list]).best.tile,'p5_');
+  assert.equal(chartForHand(s,[{key:'hora',prob:.9},...list]).best,null);
+  assert.equal(chartForHand(s,[{key:'ankanz1111',prob:.9},...list]).best,null);
+  assert.equal(chartForHand(s,[{key:'dp0',prob:.9},...list],{riichiOnly:true}).best.tile,'m4');
+});
+test('normal five alias never points at the concealed red five',()=>{
+  const s=fixture();s.hand.tiles=['p0','m4'];
+  const result=chartForHand(s,[{key:'dp5',prob:.75},{key:'dp0',prob:.25}]);
+  assert.equal(result.best.tile,'p5_');
+  assert.equal(result.tiles.get('p5_').policy.prob,.75);
+});

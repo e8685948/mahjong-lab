@@ -1,4 +1,5 @@
-import {LiveAdvisor} from './live-advisor.js?v=0.54.8';
+import {newAudit,recordMiai,auditLines} from './miai-audit.js?v=0.56.0';
+import {LiveAdvisor} from './live-advisor.js?v=0.56.0';
 import {installPageSwipe} from './page-swipe.js?v=0.54.5';
 import {learnHistory} from './placement.js?v=0.53.0';
 import {transferSeats,transferScore} from './score-transfer.js?v=0.40.0';
@@ -10,7 +11,7 @@ import {matchId,reviewDay,historyList,belongsToMatch} from './review-history.js?
 import {makeRecord,nagaLinks} from './tenhou.js?v=0.33.0';
 import {reviewBook,backgroundReview,applyReview} from './review-book.js?v=0.32.0';
 import {ADVANCE_MS,discardSlot} from './discard-motion.js?v=0.31.2';
-import {friendPerspective} from './replay-analysis.js?v=0.54.8';
+import {friendPerspective} from './replay-analysis.js?v=0.56.0';
 import {tileArt,tileImage,tilesReady} from './tile-art.js?v=0.29.0';
 import {bookmarks,loadBookmarks,saveBookmarks,removeBookmarks} from './study-tools.js?v=0.54.3';
 import { defenseChoices, recordDiscard, passedTiles } from './defense.js?v=0.26.0';
@@ -35,13 +36,13 @@ import { layoutMeld } from './meld-layout.js';
 import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.53.2';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
-import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.54.8';
+import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.56.0';
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.55.9';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.56.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
-import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
+import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);
 const LS='mahjonglab-reviews-v1', PREF='mahjonglab-settings-v2';
 const W='東南西北';
@@ -138,7 +139,7 @@ function chartTile(p,el,analysis,drawn){
 }
 function graphLegend(engine){
   const info=create('div','graph-legend');
-  const top=create('span',(reportsProbabilities(engine)?'graph-key policy-key':'graph-key pick-key'),reportsProbabilities(engine)?'上：Miai推奨度':'上：'+assistantLabel(engine)+'の推奨打牌');
+  const top=create('span',(reportsProbabilities(engine)?'graph-key policy-key':'graph-key pick-key'),reportsProbabilities(engine)?'上：牌別の合計':'上：'+assistantLabel(engine)+'の推奨打牌');
   const order=create('span','graph-order');
   order.append(create('span','','下：放銃危険度（目安）'),create('span','graph-key risk-left','上家'),
     create('span','graph-key risk-middle','対面'),create('span','graph-key risk-right','下家'));
@@ -1033,7 +1034,7 @@ function board(el,s,opts=[],display={}){
   function addOwnTile(p,cls='',index=-1){
     const a=opts.find(x=>x.p===p), analysis=graph?.tiles.get(p);
     const mark=graph?.best?.tile===p?graph.best:null;
-    const annotation=analysis?[analysis.policy?'Miai推奨度 '+displayProbability(analysis.policy.prob):analysis.recommended?assistantLabel(display.assistant)+'の推奨打牌':'',
+    const annotation=analysis?[analysis.policy?'牌別の選択率合計 '+displayProbability(analysis.policy.prob):analysis.recommended?assistantLabel(display.assistant)+'の推奨打牌':'',
       ...analysis.danger.map(x=>x.label+' '+x.level)].filter(Boolean).join('、'):'';
     const dora=doraForTile(p,doras);
     const played=playedIndex>=0&&index===playedIndex;
@@ -1309,7 +1310,8 @@ function liveRender(s){
   const candidates=(choice===baselineChoice()?pending?.advice:pending?.liveChoice===choice?pending?.liveAdvice:[])?.filter(a=>opts.some(o=>o.key===a.key));
   const defense=showHints&&!pending.sent&&!riichi&&!opts.some(a=>a.kind==='hora')?
     defenseChoices(s,active.map(a=>a.p)):null;
-  wideGuide(s,riichi?candidates?.filter(a=>a.key.startsWith('r')):candidates,
+  const visibleAdvice=riichi?candidates?.filter(a=>a.key.startsWith('r')):candidates;
+  wideGuide(s,visibleAdvice,
     tableOnly&&showHints&&(assistant==='miai'||defense)&&active.length&&!pending?.sent,defense);
   const graph=s&&active.length&&showHints&&(reportsProbabilities(assistant)||hasDiscardAdvice(candidates))
     ?chartForHand(s,candidates,{riichiOnly:riichi,actionable:active.map(a=>a.p)}):null;
@@ -1352,7 +1354,7 @@ function liveRender(s){
     :active.length?'':'どうする？';
   else $('turn-text').textContent=(game||guestMatch)?'相手の手番 ／ 次の局面へ…':'対局終了';
   $('live-advice').hidden=!showHints||tableOnly;
-  if(!$('live-advice').hidden)advice($('live-advice'),candidates,s,assistant,bot,'',opts.filter(a=>a.kind==='dahai').map(a=>a.p),opts.filter(a=>['chi','pon','daiminkan'].includes(a.kind)).map(a=>a.key),current?.rule);
+  if(!$('live-advice').hidden)advice($('live-advice'),visibleAdvice,s,assistant,bot,'',opts.filter(a=>a.kind==='dahai').map(a=>a.p),opts.filter(a=>['chi','pon','daiminkan'].includes(a.kind)).map(a=>a.key),current?.rule);
   else $('live-advice').replaceChildren();
   const note=$('live-advice-note');
   note.hidden=!analysis||review||showHints;
@@ -1484,7 +1486,7 @@ async function runMulti(entry){
   replayJob=job;replayError='';study();
   const maps=multiMaps(entry),failed=[];
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.54.8');
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.56.0');
     for(const engine of ['epsilon','pxr','miai']){
       if(replayJob!==job)return;
       const bots=engine==='miai'?miaiTypes.filter(b=>!maps.has(b)):undefined;
@@ -1520,7 +1522,7 @@ async function runReplay(){
   const controller=new AbortController(), job={controller,done:0,total:0};
   replayError='';replayJob=job;study();
   try{
-    const {analyzeReplay}=await import('./replay-analysis.js?v=0.54.8');
+    const {analyzeReplay}=await import('./replay-analysis.js?v=0.56.0');
     if(replayJob!==job)return;
     const outcome=await analyzeReplay(entry,engine,{bot,bots,signal:controller.signal,onProgress:({done,total,matched,phase})=>{
       if(replayJob!==job)return;
@@ -1745,6 +1747,12 @@ async function removeReview(id){
 function study(){
   const entry=reviewView(paintHistory()),m=entry?.moments||[];
   activeReview=entry;
+  const log=$('miai-audit'),audit=entry?.finished&&!entry.publicOnly&&entry.miaiAudit;
+  log.hidden=!audit?.decisions;
+  if(log.dataset.match!==entry?.id){log.open=false;log.dataset.match=entry?.id??'';}
+  log.replaceChildren();
+  if(!log.hidden)log.append(create('summary','','対戦Miaiの動作記録 · 代替CPU '+audit.cpu+'件'),
+    ...auditLines(audit,tileName).map(line=>create('p','micro',line)));
   configureReplayEntry(entry);
   $('review-jumps').hidden=!m.length;
   $('analysis-page').hidden=!m.length;$('empty-study').hidden=!!m.length;$('review-report').hidden=!m.length;
@@ -2545,6 +2553,7 @@ async function startMatch(config,host=null){
     return false;
   };
   const ui={
+    audit(event){if(s===session)recordMiai(match.miaiAudit??=newAudit(),event);},
     record:book?.record,snapshot,observe:(msg,model,legal)=>{if(s===session)liveAdvisor?.observe(msg,model,legal);},cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
       book?.record(0,p.snapshot,p.advice);

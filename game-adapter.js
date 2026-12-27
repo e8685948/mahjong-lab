@@ -43,7 +43,8 @@ export function adviceFor(result, legal) {
   for(const c of result?.top_k||[]){
     const a=actionMatch(legal,c.mjai,c.label);
     if(!a||!Number.isFinite(c.prob))continue;
-    if(!options.has(a.key))options.set(a.key,{key:a.key,label:a.label,prob:c.prob});
+    if(c.prob<0||c.prob>1)continue;
+    if(!options.has(a.key)||options.get(a.key).prob<c.prob)options.set(a.key,{key:a.key,label:a.label,prob:c.prob});
   }
   return [...options.values()].sort((a,b)=>b.prob-a.prob);
 }
@@ -91,9 +92,32 @@ export class Bridge {
     return ev;
   }
 }
+// A bare reach announces a declaration, not which tile to discard.
+// Resolve it only from the ranked legal reach actions, never hand order.
+export function miaiDecision(result,legal,advice=adviceFor(result,legal)){
+  const answer=result?.reply;
+  const direct=actionMatch(legal,answer);
+  const bare=answer?.type==='reach'&&!answer.pai;
+  const id=Number.isInteger(result?.chosen_action)?result.top_k?.find(x=>x.action_id===result.chosen_action):null;
+  const chosen=id&&actionMatch(legal,id.mjai,id.label);
+  const ranked=bare?advice.find(x=>/^r[mpsz]/.test(x.key)):advice[0];
+  const byId=chosen&&(!bare||chosen.kind==='reach')?chosen:null;
+  const selected=direct??byId??legal.find(a=>a.key===ranked?.key);
+  return {selected,byId:chosen?.key??null,raw:direct?.key??null,top:advice[0]?.key??null,
+    source:direct?'reply':!selected?'cpu':bare?'reach':byId?'id':'policy'};
+}
 export class Seat extends Majiang.Player {
   constructor(seat,api,ui,engine='miai'){super();this.engine=engine;this.seat=seat;this.api=api;this.ui=ui;this.bridge=new Bridge(seat);this.queue=Promise.resolve();}
   action(msg,cb) {
+    if(this.engine==='miai'&&this.seat!==0&&this.ui.audit){
+      if(msg.qipai){this.auditRound=(this.auditRound??0)+1;this.auditTurn=0;this.expected=null;}
+      if(msg.dapai&&msg.dapai.l===this._menfeng&&this.expected){
+        const p=msg.dapai.p;
+        const actual=(p.endsWith('*')?'r':'d')+p.replace(/\*$/,'');
+        this.ui.audit({...this.expected,stage:'river',actual});
+        this.expected=null;
+      }
+    }
     this.current=msg;
     if(!cb){super.action(msg);this.enqueue(msg);return;}
     super.action(msg,cb);
@@ -123,14 +147,24 @@ export class Seat extends Majiang.Player {
     }
     const advice=adviceFor(result,legal);
     if(this.seat===0){this.ui.ask({legal,advice,snapshot,reply});return;}
-    let found=actionMatch(legal,result?.reply);
-    if(result?.reply?.type==='reach'&&!found) found=legal.find(x=>x.kind==='reach'&&x.key===advice.find(y=>y.key.startsWith('r'))?.key);
-    if(!found && result?.reply?.type==='reach')found=legal.find(x=>x.kind==='reach');
-    if(!found && advice.length)found=legal.find(x=>x.key===advice[0].key);
-    if(Number.isInteger(result?.legalIndex))found=legal[result.legalIndex];
+    const decision=this.engine==='miai'?miaiDecision(result,legal,advice):null;
+    let found=decision?decision.selected:actionMatch(legal,result?.reply);
+    if(!decision){
+      if(!found&&result?.reply?.type==='reach')found=legal.find(x=>x.kind==='reach'&&x.key===advice.find(y=>y.key.startsWith('r'))?.key)??legal.find(x=>x.kind==='reach');
+      if(!found&&advice.length)found=legal.find(x=>x.key===advice[0].key);
+      if(Number.isInteger(result?.legalIndex))found=legal[result.legalIndex];
+    }
     if(!found) {
       if(this.engine==='miai'||this.engine==='pxr'||this.engine==='epsilon')this.ui.fallback(this.engine);
       found=cpuAction(this,legal,this.engine==='defensive'?'defensive':this.engine!=='standard');
+    }
+    if(decision&&this.ui.audit){
+      const discard=!!found.reply.dapai;
+      if(discard)this.auditTurn=(this.auditTurn??0)+1;
+      const event={seat:this.seat,round:this.auditRound,turn:this.auditTurn??0,discard,
+        source:decision.source,byId:decision.byId,raw:decision.raw,top:decision.top,selected:found.key};
+      this.ui.audit(event);
+      if(discard)this.expected=event;
     }
     reply(found.reply);
   }

@@ -1,7 +1,7 @@
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import { recordDiscard, passedTiles } from './defense.js?v=0.26.0';
 import { assistantId, dennoRecommendation, pxrRecommendation, isDenno, dennoPlayer } from './assistant-ai.js?v=0.38.0';
-import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.38.0';
+import { Seat, Bridge, adviceFor, handParts, tileName } from './game-adapter.js?v=0.56.0';
 import { matchFormat, matchRules, rulePreset } from './match-settings.js?v=0.12.1';
 import { openPxr } from './pxr-client.js';
 import { afterRiichi } from './play-options.js?v=0.38.0';

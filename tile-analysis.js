@@ -1,3 +1,4 @@
+import {orderedActions} from './policy-order.js?v=0.56.0';
 import {explainPair} from './miai-reasons.js?v=0.55.9';
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
@@ -187,13 +188,10 @@ function recommendationIntent(row,alternatives,includeShapes,complete=false,comp
   return [...(plans.length?[plans.map(p=>p.name).join('・')]:[]),...facts];
 }
 
-const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
 export function adviceSummary(snapshot,list,rows,{focused=false,includeShapes=true,legalDiscards,legalCalls,played,rule,model}={}){
-  const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
-    (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
-    (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
+  const ranked=orderedActions(list).filter(a=>typeof a.label==='string');
   const best=ranked[0];
   if(!best)return null;
   const next=ranked.find(a=>recommendationIdentity(a)!==recommendationIdentity(best))??null;

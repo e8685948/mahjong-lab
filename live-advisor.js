@@ -1,10 +1,10 @@
 // An isolated advisory session: never reinitialize the opponent models or
 // write results from a changed policy into the original replay's advice.
-import {Bridge,adviceFor} from './game-adapter.js?v=0.38.0';
+import {Bridge,adviceFor} from './game-adapter.js?v=0.56.0';
 import {assistantId,dennoPlayer,dennoRecommendation,isDenno,pxrRecommendation} from './assistant-ai.js?v=0.38.0';
 import {openPrism} from './epsilon-client.js?v=0.38.0';
 import {openPxr} from './pxr-client.js';
-import {miaiReplay} from './replay-analysis.js?v=0.54.8';
+import {miaiReplay} from './replay-analysis.js?v=0.56.0';
 
 function openEngine(id,bot,eastOnly){
   if(id==='miai'){

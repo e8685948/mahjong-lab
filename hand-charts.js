@@ -1,3 +1,4 @@
+import {orderedActions} from './policy-order.js?v=0.56.0';
 import { knownTiles } from './tile-analysis.js?v=0.7.0';
 
 const TYPE=/^([mps])([0-9])_?$|^(z)([1-7])_?$/;
@@ -74,11 +75,15 @@ export function dangerLevels(snapshot,p,seen=knownTiles(snapshot??{})) {
 }
 
 export function chartForHand(snapshot,advice,{riichiOnly=false,actionable}={}) {
-  const policy=discardPolicy(advice,{riichiOnly});
-  const pick=advice?.find(a=>a.recommended===true);
-  const recommendation=DISCARD.exec(pick?.key??'');
+  // The rules engine can offer an unsuffixed normal five when the only
+  // concealed five is red. Both aliases point to the drawn normal five.
+  const h=snapshot?.hand,draw=h?.draw;
+  const alias=/^[mps]5$/.test(draw)&&!h.tiles?.includes(draw)&&h.tiles?.includes(draw[0]+'0');
+  const display=alias?advice?.map(a=>DISCARD.exec(a.key)?.[2]===draw?{...a,key:a.key+'_'}:a):advice;
+  const policy=discardPolicy(display,{riichiOnly});
   const allow=actionable?new Set(actionable):snapshot?.seats?.[0]?.riichi
     ?new Set(snapshot.hand?.draw?[snapshot.hand.draw+'_']:[]):null;
+  if(alias&&allow?.has(draw))allow.add(draw+'_');
   const tiles=new Map();
   const known=knownTiles(snapshot??{});
   const keys=[...(snapshot?.hand?.tiles??[]),...(snapshot?.hand?.draw?[snapshot.hand.draw+'_']:[])];
@@ -86,15 +91,20 @@ export function chartForHand(snapshot,advice,{riichiOnly=false,actionable}={}) {
     if(allow&&!allow.has(p))continue;
     tiles.set(p,{policy:policy.get(p),danger:dangerLevels(snapshot,p,known)});
   }
+  const pick=orderedActions(display).find(a=>{
+    const m=DISCARD.exec(a.key);
+    // A winning action or kan at the top must not suggest a lower discard.
+    if(!m)return !riichiOnly;
+    return (!riichiOnly||m[1]==='r')&&(!allow||allow.has(m[2]));
+  });
+  const m=DISCARD.exec(pick?.key??'');
   let best=null;
-  for(const [key,chart] of tiles){
-    if(chart.policy?.prob>0&&(!best||chart.policy.prob>best.prob)){
-      best={tile:key,prob:chart.policy.prob,riichi:chart.policy.reach>chart.policy.normal};
-    }
-  }
-  if(recommendation&&(!riichiOnly||recommendation[1]==='r')&&tiles.has(recommendation[2])) {
-    best={tile:recommendation[2],riichi:recommendation[1]==='r',deterministic:true};
-    tiles.get(best.tile).recommended=true;
+  if(m&&tiles.has(m[2])&&(pick.recommended===true||pick.prob>0)){
+    best={tile:m[2],riichi:m[1]==='r'};
+    if(pick.recommended===true){
+      best.deterministic=true;
+      tiles.get(best.tile).recommended=true;
+    }else best.prob=pick.prob;
   }
   return {tiles,best};
 }

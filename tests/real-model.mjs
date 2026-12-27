@@ -1,3 +1,4 @@
+import {newAudit,recordMiai} from '../miai-audit.js';
 import './helpers-core.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -21,14 +22,18 @@ class FixtureGame extends Majiang.Game {
   return super.qipai(shan);
  }
 }
-for(let match=0;match<(full?1:2);match++){
- const ss=[0,1,2,3].map(i=>e.session(i)), counts={}, errors=[], events={}, moments=[];
+const games=Number(process.argv.find(x=>x.startsWith('--games='))?.split('=')[1]??(full?1:2));
+assert(Number.isInteger(games)&&games>=1);
+for(let match=0;match<games;match++){
+ const audit=newAudit();
+ const ss=[0,1,2,3].map(i=>e.session(i,true,full?'ABCH'[(i+match)%4]:'B')), counts={}, errors=[], events={}, moments=[];
  let fallbacks=0;
  const api={async feed(i,ev){
    for(const x of ev)events[x.type]=(events[x.type]||0)+1;
+   if(full&&i===0&&ev.some(x=>x.type==='start_kyoku'))console.error('game',match+1,'observed discards',audit.observed);
    return ss[i].feed(ev);
  }};
- const ui={speed:0,snapshot(p){return handParts(p.shoupai);},error(e){errors.push(e.message);},fallback(){fallbacks++;},
+ const ui={speed:0,audit(event){recordMiai(audit,event);},snapshot(p){return handParts(p.shoupai);},error(e){errors.push(e.message);},fallback(){fallbacks++;},
   ask(p){const a=(!full&&p.legal.find(a=>a.kind==='hora'))||p.legal.find(a=>a.key===p.advice[0]?.key)||p.legal.find(a=>a.kind==='dahai')||p.legal[0];
    counts[a.kind]=(counts[a.kind]||0)+1;
    moments.push({name:a.label,advice:p.advice,hand:p.snapshot});p.reply(a.reply);}
@@ -39,11 +44,16 @@ for(let match=0;match<(full?1:2);match++){
    const timeout=setTimeout(()=>reject(Error('Game did not finish. '+JSON.stringify({counts,events,errors,fallbacks}))),full?900000:100000);
    const Impl=full?Majiang.Game:FixtureGame;
    const game=new Impl(seats,p=>{clearTimeout(timeout);resolve(p);},rules);
-   game.dwell=0;game.wait=0;game.kaiju(match);
+   game.dwell=0;game.wait=0;game.kaiju(match%4);
  });
  ss.forEach(s=>s.close());
  assert.equal(paipu.rank.length,4);assert(moments.filter(x=>x.advice.length).length>=(full?12:1));
  assert.equal(paipu.defen.reduce((a,b)=>a+b),100000);
  assert.deepEqual(errors,[]);
- console.log(JSON.stringify({match,kyoku:paipu.log.length,moments:moments.length,advised:moments.filter(x=>x.advice.length).length,counts,events,errors,fallbacks,scores:paipu.defen}));
+ console.log(JSON.stringify({match,audit,kyoku:paipu.log.length,moments:moments.length,advised:moments.filter(x=>x.advice.length).length,counts,events,errors,fallbacks,scores:paipu.defen}));
+ assert.equal(audit.cpu,fallbacks);
+ assert.equal(audit.riverMismatch,0);
+ assert.equal(audit.idMismatch,0);
+ assert.equal(audit.discards,audit.observed);
+ if(full)assert(audit.observed>0);
 }
