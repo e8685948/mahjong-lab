@@ -1,5 +1,5 @@
-import {contrast,historical} from './a-evidence.js?v=0.57.1';
-import {trends} from './a-trends.js?v=0.57.1';
+import {contrast,historical} from './a-evidence.js?v=0.57.2';
+import {trends} from './a-trends.js?v=0.57.2';
 import {compareShapes} from './shape-lookahead.js?v=0.57.0';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';

@@ -33,3 +33,12 @@ test('require independent support, no majority reversal or low-sample history',(
   assert.match(historical({key:'ok',positive:true},table),/50半荘中40半荘/);
   assert.equal(historical({key:'ok',positive:false},table),'');
 });
+test('A south training count only appears for matching comparisons and not other rules',()=>{
+  const s=fixture();
+  const show=opts=>adviceSummary(s,list,analyzeDiscards(s,list),{focused:true,model:'miai-A',format:'south',rule:'lab',...opts}).intent.join('');
+  assert.match(show({}),/半荘中\d+半荘で客風を先に切った/);
+  for(const opts of [{model:'miai'},{rule:'soul'},{format:'east'},{played:'dz6'}])
+    assert.doesNotMatch(show(opts),/半荘中/);
+  s.wall=43;
+  assert.doesNotMatch(show({}),/半荘中/);
+});

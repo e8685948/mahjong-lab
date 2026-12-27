@@ -59,5 +59,7 @@ export function contrast(s,a,b,seen){
 export function historical(c,table){
   const r=table?.[c.key];
   if(!r||c.positive!==r.positive)return '';
+  if(c.key==='役牌と客風/3+/序盤/門前/同数'&&c.positive)
+    return 'Miai Aの半荘で、序盤・門前・3向聴以上で受け入れが同じこの比較では、'+r.n+'半荘中'+r.hits+'半荘で客風を先に切った（学習用の各半荘で最初の該当例）';
   return 'Miai Aの半荘で同条件の上位2候補を比べると、'+c.key.split('/')[0]+'について同じ側を選んだのは'+r.n+'半荘中'+r.hits+'半荘（各半荘の初回のみ）';
 }
