@@ -15,9 +15,28 @@ const distance=r=>r.shanten?r.shanten+'向聴':'聴牌';
 function ron(s,r,rule){
   const seat='東南西北'.indexOf(r.seatWind),round='東南西北'.indexOf(r.roundWind);
   if(seat<0||round<0)return null;
-  const wins=yakuGuide(s,r,rule).waits.filter(t=>t.count&&t.ron.length);
+  const {waits}=yakuGuide(s,r,rule);
+  const wins=waits.filter(t=>t.count&&t.ron.length);
   const common=wins[0]?.ron.filter(n=>n!=='立直'&&wins.every(t=>t.ron.includes(n)))??[];
-  return {wins,total:r.furiten?0:count(wins),common};
+  return {waits,wins,total:r.furiten?0:count(wins),common};
+}
+
+function waitSummary(r,info){
+  const waits=info?.waits??r.tiles;
+  if(!waits.length)return '待ち牌はすべて見えている';
+  const detail=waits.length<=3?waits.map(t=>tileName(t.p)+'（'+t.count+'枚）').join('・'):
+    short(waits)+'の計'+waits.length+'種';
+  return detail+'待ちで未見'+r.total+'枚';
+}
+
+// Even an exhausted wait in our river prevents ron on the whole hand.
+function furitenReason(s,r,info){
+  const river=new Set((s.seats?.[0]?.river??[]).map(kind));
+  const cause=info?.waits.find(t=>river.has(t.p)||t.p===kind(r.p));
+  if(!cause)return '捨て牌によるフリテンでロンできない';
+  const why=river.has(cause.p)?'をすでに切っている':'をここで切る';
+  return '待ちに含まれる'+tileName(cause.p)+why+'ため、フリテンでロンできない'+
+    (info.waits.length>1?'（他の待ちも含む）':'');
 }
 
 // Replay only. Count each unseen improving copy once, even with multiple cuts.
@@ -98,19 +117,24 @@ export function explainPair(s,a,b,{rule,actual,replay,seen,learned}){
   }
   if(a.shanten===0){
     const ra=ron(s,a,rule),rb=b.shanten===0?ron(s,b,rule):null;
-    let msg=a.total?short(a.tiles)+'待ちで未見'+a.total+'枚':'待ち牌はすべて見えている';
-    if(b.shanten===0&&a.total!==b.total)msg+='（'+label(b)+'は未見'+b.total+'枚）';
+    let msg=label(a)+'は'+waitSummary(a,ra);
+    if(b.shanten===0&&kind(a.p)!==kind(b.p)){
+      const same=names(ra?.waits??a.tiles)===names(rb?.waits??b.tiles);
+      msg+=same?'。'+label(b)+'でも待ちは同じ':'。'+label(b)+'は'+waitSummary(b,rb);
+    }
     if(ra&&rb&&ra.common.some(n=>!rb.common.includes(n))&&!a.furiten&&!b.furiten){
       const roles=ra.common.filter(n=>!rb.common.includes(n));
-      if(ra.total===a.total&&ra.total>0&&rb.total===b.total&&rb.total>0){axes.add('手役');advantage=true;msg+='。'+label(b)+'と違い、未見の全待ちで'+roles.join('・')+'がつく';}
+      if(ra.total===a.total&&ra.total>0&&rb.total===b.total&&rb.total>0){axes.add('手役');advantage=true;msg+='。'+label(b)+'と違い、'+label(a)+'なら未見の全待ちで'+roles.join('・')+'がつく';}
     }
-    if(a.furiten)msg+='。捨て牌によるフリテンでロンできない';
+    if(a.furiten)msg+='。'+label(a)+'では'+furitenReason(s,a,ra);
     else if(ra&&a.total){
-      if(!ra.total)msg+='。通常のロンでは役がない';
-      else if(ra.total<a.total)msg+='。通常のロンで役がつくのは'+short(ra.wins)+'の'+ra.total+'枚'+(ra.common.length?'（'+ra.common.join('・')+'）':'');
-      else if(ra.common.length&&!axes.has('手役'))msg+='。未見の待ちにはすべてロンで'+ra.common.join('・')+'がつく';
+      if(!ra.total)msg+='。'+label(a)+'なら通常のロンでは役がない';
+      else if(ra.total<a.total)msg+='。'+label(a)+'なら通常のロンで役がつくのは'+short(ra.wins)+'の'+ra.total+'枚'+(ra.common.length?'（'+ra.common.join('・')+'）':'');
+      else if(ra.common.length&&!axes.has('手役'))msg+='。'+label(a)+'なら未見の待ちにはすべてロンで'+ra.common.join('・')+'がつく';
     }
-    if(rb&&ra&&ra.total>rb.total)msg+=b.furiten?'。'+label(b)+'だとフリテンになる':'。通常のロンで役がつく未見牌は'+label(b)+'より'+(ra.total-rb.total)+'枚多い';
+    if(rb&&ra&&!a.furiten&&b.furiten)msg+='。'+label(b)+'では'+furitenReason(s,b,rb);
+    else if(rb&&ra&&!a.furiten&&!b.furiten&&ra.total!==rb.total)
+      msg+='。'+label(a)+'なら通常のロンで役がつく未見牌は'+label(a)+'の方が'+Math.abs(ra.total-rb.total)+'枚'+(ra.total>rb.total?'多い':'少ない');
     add('待ち',msg,!!(ra&&rb&&ra.total>rb.total));
     if(a.reach!==b.reach&&(a.reach||b.shanten===0))add('立直判断',a.reach?'立直で役がつく一方、以後は原則ツモ切り':'立直を保留し、待ち替えや守備に回る余地を残す',true);
   }
@@ -118,6 +142,6 @@ export function explainPair(s,a,b,{rule,actual,replay,seen,learned}){
     add(learned.axis,learned.fact,true);
   if(!facts.length)facts.push(label(a)+'でも'+distance(a)+'・受入れ'+a.total+'枚で変わらない');
   if(!advantage)facts.push('この比較だけでは推奨の決め手は分からない');
-  if(!facts[0].startsWith(label(b)))facts[0]=prefix+facts[0];
+  if(!facts[0].startsWith(label(b))&&!(facts[0].startsWith(label(a)+'は')&&facts[0].includes(label(b))&&!actual))facts[0]=prefix+facts[0];
   return {axes:axes.size?[...axes]:['判断材料不足'],intent:facts};
 }

@@ -52,3 +52,12 @@ test('keeps a live value pair and separates ordinary from red five',()=>{
   s.seats[1].river=['z5','z5'];
   assert.doesNotMatch(explain(s,'dz1_','dz5'),/ポンやツモ/);
 });
+test('compare both waits including exhausted furiten causes',()=>{
+  const s=view('m123456p55789s457');
+  const detail=()=>explain(s,'ds7_','ds4');
+  assert.match(detail(),/打7索は3索（4枚）・6索（4枚）待ちで未見8枚。打4索は6索（4枚）待ちで未見4枚/);
+  s.seats[0].river=['s3_'];
+  s.seats[1].river=['s3','s3','s3'];
+  assert.match(detail(),/3索（0枚）.*未見4枚。打4索は6索.*未見4枚.*3索をすでに切っているため、フリテン.*他の待ち/);
+  assert.match(explain(s,'ds4','ds7_'),/打7索では待ちに含まれる3索.*フリテン/);
+});
