@@ -41,7 +41,10 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.56.2';
+import {requestShapes} from './shape-client.js?v=0.57.0';
+import {enrich} from './miai-reasons.js?v=0.57.0';
+import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.57.0';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);
@@ -1183,6 +1186,24 @@ function wideGuide(s,list,enabled,defense){
   button.hidden=false;
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
+let reasonSaveFailed=false;
+function extendAdvice(el,detail,summary,s,model,rule){
+  const live=el.id==='live-advice',id=live?current?.id:reviewBase?.id;
+  const collect=id&&(live||!viewOffset&&!reviewBase?.publicOnly);
+  const {a,b}=summary.job;
+  const reason=detail.querySelector('.discard-reasons'),axis=detail.querySelector('.reason-axis');
+  function show(result){
+    if(detail.parentNode!==el||!detail.isConnected)return;
+    const item=result?enrich(summary,result):summary;
+    if(reason)reason.textContent=item.intent.map(t=>/[。！？]$/.test(t)?t:t+'。').join('');
+    if(axis)axis.textContent='判断の軸：'+item.axes.join('・');
+    if(collect&&item.unresolved&&recordCase(matchId(id),s,model,item,rule)===false)reasonSaveFailed=true;
+  }
+  if(a.shanten>0&&a.shanten===b.shanten){
+    if(summary.unresolved&&reason)reason.textContent=summary.intent.slice(0,-1).join('。')+'。手の変化を計算中…';
+    requestShapes(el.id,summary.job,show);
+  }else show(null);
+}
 function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCalls,rule){
   const name=engineLabel(engine,bot);
   el.replaceChildren();
@@ -1198,7 +1219,7 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCall
     if(picked[3]&&visible.some(x=>x.key===a.key.slice(0,-1)))face.append(create('small','','ツモ切り'));
     return face;
   };
-  const summary=adviceSummary(snapshot,list,rows,{focused:true,includeShapes:false,legalDiscards,legalCalls,played,rule,model:engine==='miai'?miaiOption(bot):engine});
+  const summary=adviceSummary(snapshot,list,rows,{focused:true,deferShapes:true,includeShapes:false,legalDiscards,legalCalls,played,rule,model:engine==='miai'?miaiOption(bot):engine});
   if(summary){
     const {best,row,intent,axes}=summary,detail=create('section','discard-explanation');
     const bestProb=reportsProbabilities(engine)&&best.recommended!==true&&Number.isFinite(best.prob)&&best.prob>=0&&best.prob<=1?
@@ -1217,6 +1238,7 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCall
       detail.append(reasons);
     }
     el.append(detail);
+    if(summary.job&&el.id)extendAdvice(el,detail,summary,snapshot,miaiOption(bot),rule);
   }
   for(const a of visible){
     const row=create('div','candidate review-inline-count');
@@ -1726,6 +1748,7 @@ async function removeReview(id){
       if(old&&localStorage.getItem(LS)===next)localStorage.setItem(LS,old);
       throw error;
     }
+    if(!removeCases(id))reasonSaveFailed=true;
     library=library.filter(keep);
     for(const key of replayCache.keys())if(belongsToMatch(key,id))replayCache.delete(key);
     try{
@@ -1810,7 +1833,26 @@ function rankReport(list){
   }));
 }
 $('stats-reset').onclick=()=>{for(const id of statFilters)$(id).value='';statsLimit=20;paintStats();};
+function paintJournal(){
+  const el=$('reason-journal'),items=readJournal();
+  const groups=new Map();
+  for(const row of items)groups.set(row.group,(groups.get(row.group)||0)+1);
+  const counts=[...groups].sort((a,b)=>b[1]-a[1]).map(([name,n])=>name+' '+n+'件');
+  const save=create('button','','JSON保存'),clear=create('button','','記録を消去');
+  save.type=clear.type='button';
+  save.disabled=clear.disabled=!items.length;
+  save.onclick=()=>downloadJSON('miai-unresolved',{version:1,items:readJournal()});
+  clear.onclick=()=>{
+    if(!confirm('この端末の未解決局面だけをすべて消去しますか？'))return;
+    reasonSaveFailed=!removeCases();paintJournal();
+  };
+  el.replaceChildren(create('summary','','Miaiの未解決局面　'+items.length+'件'),
+    create('p','micro','自分の打牌候補を比較して決め手が見つからなかった局面を、端末内に最新100件まで保存します。自動送信や自動学習は行いません。'),
+    create('p','',counts.join(' ／ ')),save,clear);
+  if(reasonSaveFailed)el.append(create('p','micro','記録を更新できませんでした。端末の空き容量と保存設定を確認してください。'));
+}
 function paintStats(){
+  paintJournal();
   const list=filterStats(results,{format:$('stats-format').value,opponent:$('stats-opponent').value,rule:$('stats-rule').value});
   rankReport(list);
   const learning=$('learning-history');

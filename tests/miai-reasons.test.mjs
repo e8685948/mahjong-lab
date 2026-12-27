@@ -28,7 +28,7 @@ test('replay compares played action even outside displayed candidates, never use
   assert.match(a,/実戦の打4萬と比べて.*36枚から35枚.*13枚.*23枚/);
   s.seats[1].hand=['m1','m1'];s.wallOrder=['m6'];s.outcome='ron';
   assert.equal(detail(),a);
-  assert.doesNotMatch(explain(s,'dm2','dm4'),/こうしたツモ/);
+  assert.match(explain(s,'dm2','dm4'),/13枚.*23枚/);
   s.wall=0;
   assert.doesNotMatch(detail(),/こうしたツモ/);
 });
@@ -60,4 +60,23 @@ test('compare both waits including exhausted furiten causes',()=>{
   s.seats[1].river=['s3','s3','s3'];
   assert.match(detail(),/3索（0枚）.*未見4枚。打4索は6索.*未見4枚.*3索をすでに切っているため、フリテン.*他の待ち/);
   assert.match(explain(s,'ds4','ds7_'),/打7索では待ちに含まれる3索.*フリテン/);
+});
+test('same immediate acceptance, different final shapes in both live and replay',()=>{
+  const s=view('m789s123456z55p3z1m2');
+  s.seats[1].river=['p1','p1'];s.seats[2].river=['p5','p5'];
+  for(const played of ['', 'dp3']){
+    const text=explain(s,'dm2_','dp3',played);
+    assert.match(text,/同じ20枚.*打3筒の10枚.*打2萬で14枚/);
+    assert.doesNotMatch(text,/決め手は分からない/);
+  }
+  s.wall=3;
+  assert.doesNotMatch(explain(s,'dm2_','dp3'),/こうしたツモ/);
+});
+test('weighted second-step acceptance and disjoint 6 vs 5 block examples',()=>{
+  const s=view('m123p2478s2378z556');
+  s.seats[1].river=['p1','p1'];s.seats[2].river=['p5','p5'];
+  const text=explain(s,'dz6_','dp7');
+  assert.match(text,/打發で16\.0枚、打7筒で12\.8枚.*6ブロック.*5ブロック/);
+  s.seats[3].hand=['s6','s6','s6'];s.wallOrder=['s1','s1'];
+  assert.equal(explain(s,'dz6_','dp7'),text);
 });

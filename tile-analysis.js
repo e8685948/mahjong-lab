@@ -1,5 +1,5 @@
 import {orderedActions} from './policy-order.js?v=0.56.0';
-import {explainPair} from './miai-reasons.js?v=0.56.2';
+import {explainPair} from './miai-reasons.js?v=0.57.0';
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import {analyzeCallReasons} from './call-analysis.js?v=0.55.8';
@@ -190,7 +190,7 @@ function recommendationIntent(row,alternatives,includeShapes,complete=false,comp
 
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
-export function adviceSummary(snapshot,list,rows,{focused=false,includeShapes=true,legalDiscards,legalCalls,played,rule,model}={}){
+export function adviceSummary(snapshot,list,rows,{focused=false,deferShapes=false,includeShapes=true,legalDiscards,legalCalls,played,rule,model}={}){
   const ranked=orderedActions(list).filter(a=>typeof a.label==='string');
   const best=ranked[0];
   if(!best)return null;
@@ -224,7 +224,7 @@ export function adviceSummary(snapshot,list,rows,{focused=false,includeShapes=tr
     const rival=ranked.filter(r=>r.prob>0).map(r=>rows.find(x=>x.key===r.key)).find(distinct);
     const other=distinct(actual)?actual:rival;
     if(other){
-      const detail=explainPair(snapshot,row,other,{actual:other===actual,replay:!!played,rule,seen:knownTiles(snapshot),learned});
+      const detail=explainPair(snapshot,row,other,{actual:other===actual,deferShapes,rule,seen:knownTiles(snapshot),learned});
       return {best,next,row,turn,phase,focused:true,...detail};
     }
   }

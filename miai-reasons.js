@@ -1,3 +1,4 @@
+import {compareShapes} from './shape-lookahead.js?v=0.57.0';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -39,24 +40,47 @@ function furitenReason(s,r,info){
     (info.waits.length>1?'（他の待ちも含む）':'');
 }
 
-// Replay only. Count each unseen improving copy once, even with multiple cuts.
-// Reject a whole wait if ANY tile (including exhausted ones) is in our river.
-function broadDraws(s,r,seen){
-  const h=hand(s,r),U=Majiang.Util,river=new Set([...(s.seats?.[0]?.river??[]),r.p].map(kind));
-  return r.tiles.filter(t=>{
-    const drawn=h.clone().zimo(t.p);
-    return (drawn.get_dapai()??[]).some(cut=>{
-      const end=drawn.clone().dapai(cut);
-      if(U.xiangting(end)!==0)return false;
-      const waits=U.tingpai(end)??[];
-      if(waits.some(p=>river.has(p)||p===kind(cut)))return false;
-      const live=waits.map(p=>4-(seen.get(p)??0)-Number(p===t.p)).filter(n=>n>0);
-      return live.length>=2&&live.reduce((n,x)=>n+x,0)>=4;
-    });
-  });
+const undecided='この比較だけでは推奨の決め手は分からない';
+export function enrich(base,analysis){
+  const {a,b}=base.job;
+  const axes=new Set(base.axes),intent=base.intent.filter(t=>t!==undecided);
+  let unresolved=base.unresolved;
+  function fact(axis,text,better=false){
+    axes.delete('判断材料不足');
+    axes.add(axis);
+    intent.push(text);
+    if(better)unresolved=false;
+  }
+  if(analysis?.future){
+    const [u,v]=analysis.future;
+    if(a.shanten===1&&u.wide!==v.wide){
+      const examples=u.broad.filter(t=>!v.broad.some(k=>k.p===t.p));
+      const lead=examples.length?label(a)+'で'+short(examples)+'を引くと、':'';
+      fact('待ちの広さ',lead+'捨て牌によるフリテンを避けて2種以上・未見4枚以上の待ちに取れる。こうしたツモは'+label(b)+'の'+v.wide+'枚に対し、'+label(a)+'で'+u.wide+'枚',u.wide>v.wide);
+    }else if(u.mean.toFixed(1)!==v.mean.toFixed(1)){
+      const what=a.shanten===1?'捨て牌によるフリテンを除いた待ち':'一向聴からの受け入れ';
+      fact('二手先','次に有効牌を引いて'+what+'が最多になるように切ると、平均は'+label(a)+'で'+u.mean.toFixed(1)+'枚、'+label(b)+'で'+v.mean.toFixed(1)+'枚（未見枚数で加重）',u.mean>v.mean);
+    }else if(unresolved){
+      fact('二手先',a.shanten===1?'捨て牌によるフリテンを避けて2種以上・未見4枚以上の待ちに取れるツモも、どちらも'+u.wide+'枚':'有効牌を引いた後の最大受け入れも、どちらも平均'+u.mean.toFixed(1)+'枚（小数第1位まで）');
+    }
+  }
+  const [x,y]=analysis?.blocks??[];
+  if(x&&y&&a.shanten>=1){
+    const size=z=>z.sets+z.parts.length;
+    const desc=z=>size(z)+'ブロック（完成'+z.sets+'組と'+z.parts.map(g=>g.map(tileName).join('')).join('・')+'）';
+    if(size(x)!==size(y)&&x.parts.length&&y.parts.length){
+      const six=Math.min(size(x),size(y))===5&&Math.max(size(x),size(y))===6;
+      fact('ブロック','通常手の分け方の一例では、'+label(a)+'は'+desc(x)+'、'+label(b)+'は'+desc(y)+(six?'。6ブロック側は候補が1組多く、後で絞り込める':''));
+    }else if(x.sets===y.sets&&x.sides!==y.sides){
+      const sides=z=>z.parts.filter(([p,q])=>p[0]!=='z'&&+p[1]>=2&&+p[1]<=7&&+q[1]===+p[1]+1).map(g=>g.map(tileName).join('')).join('・')||'なし';
+      fact('ブロック','完成面子を優先して分けると、両面の形は'+label(a)+'で'+sides(x)+'、'+label(b)+'で'+sides(y));
+    }
+  }
+  if(unresolved)intent.push(undecided);
+  return {...base,intent,axes:[...axes],unresolved};
 }
 
-export function explainPair(s,a,b,{rule,actual,replay,seen,learned}){
+export function explainPair(s,a,b,{rule,actual,deferShapes,seen,learned}){
   const axes=new Set(),facts=[];
   let advantage=false;
   function add(axis,text,better=false){
@@ -107,13 +131,6 @@ export function explainPair(s,a,b,{rule,actual,replay,seen,learned}){
       if(pairs(a)===a.shanten&&pairs(a)<pairs(b))
         add('手役',tileName(keep)+'の対子を残すと七対子も'+distance(a),true);
     }
-    if(replay&&a.shanten===1&&b.shanten===1&&s.wall>=4&&!s.hand.melds?.length&&a.total<=b.total&&!advantage){
-      const u=broadDraws(s,a,seen),v=broadDraws(s,b,seen);
-      if(count(u)>count(v)){
-        const examples=u.filter(t=>!v.some(k=>k.p===t.p));
-        add('待ちの広さ',short(examples)+'を引くと、捨て牌によるフリテンを避けて2種以上・未見4枚以上の待ちに取れる。こうしたツモは'+label(b)+'の'+count(v)+'枚に対し、'+label(a)+'で'+count(u)+'枚',true);
-      }
-    }
   }
   if(a.shanten===0){
     const ra=ron(s,a,rule),rb=b.shanten===0?ron(s,b,rule):null;
@@ -134,14 +151,17 @@ export function explainPair(s,a,b,{rule,actual,replay,seen,learned}){
     }
     if(rb&&ra&&!a.furiten&&b.furiten)msg+='。'+label(b)+'では'+furitenReason(s,b,rb);
     else if(rb&&ra&&!a.furiten&&!b.furiten&&ra.total!==rb.total)
-      msg+='。'+label(a)+'なら通常のロンで役がつく未見牌は'+label(a)+'の方が'+Math.abs(ra.total-rb.total)+'枚'+(ra.total>rb.total?'多い':'少ない');
+      msg+='。'+label(a)+'なら通常のロンで役がつく未見牌が'+Math.abs(ra.total-rb.total)+'枚'+(ra.total>rb.total?'多い':'少ない');
     add('待ち',msg,!!(ra&&rb&&ra.total>rb.total));
     if(a.reach!==b.reach&&(a.reach||b.shanten===0))add('立直判断',a.reach?'立直で役がつく一方、以後は原則ツモ切り':'立直を保留し、待ち替えや守備に回る余地を残す',true);
   }
   if(!advantage&&learned?.comparison===b.p&&!axes.has(learned.axis)&&!['降り','降りて回る','場況'].includes(learned.axis))
     add(learned.axis,learned.fact,true);
   if(!facts.length)facts.push(label(a)+'でも'+distance(a)+'・受入れ'+a.total+'枚で変わらない');
-  if(!advantage)facts.push('この比較だけでは推奨の決め手は分からない');
+  if(!advantage)facts.push(undecided);
   if(!facts[0].startsWith(label(b))&&!(facts[0].startsWith(label(a)+'は')&&facts[0].includes(label(b))&&!actual))facts[0]=prefix+facts[0];
-  return {axes:axes.size?[...axes]:['判断材料不足'],intent:facts};
+  const pack=r=>({p:r.p,key:r.key,after:r.after,shanten:r.shanten,tiles:r.tiles,reach:r.reach});
+  const job={a:pack(a),b:pack(b),melds:s.hand.melds??[],river:s.seats?.[0]?.river??[],wall:s.wall,seen};
+  const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job};
+  return deferShapes?base:enrich(base,compareShapes(job));
 }
