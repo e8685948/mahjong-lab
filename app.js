@@ -39,7 +39,7 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.55.8';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.55.9';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.26.0';
 const $=id=>document.getElementById(id);
@@ -1194,7 +1194,7 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCall
     if(picked[3]&&visible.some(x=>x.key===a.key.slice(0,-1)))face.append(create('small','','ツモ切り'));
     return face;
   };
-  const summary=adviceSummary(snapshot,list,rows,{includeShapes:false,legalDiscards,legalCalls,played,rule,model:engine==='miai'?miaiOption(bot):engine});
+  const summary=adviceSummary(snapshot,list,rows,{focused:true,includeShapes:false,legalDiscards,legalCalls,played,rule,model:engine==='miai'?miaiOption(bot):engine});
   if(summary){
     const {best,row,intent,axes}=summary,detail=create('section','discard-explanation');
     const bestProb=reportsProbabilities(engine)&&best.recommended!==true&&Number.isFinite(best.prob)&&best.prob>=0&&best.prob<=1?
@@ -1203,7 +1203,7 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCall
       '（'+name+(bestProb?' '+bestProb:'')+'）'));
     const facts=[...intent];
     // Only a completed replay has an actual recorded action to compare.
-    const comparison=row&&played?recordedComparison(snapshot,row,played):null;
+    const comparison=!summary.focused&&row&&played?recordedComparison(snapshot,row,played):null;
     if(comparison)facts.unshift(...positionReasons(snapshot,row,comparison.row));
     if(facts.length||axes.length){
       const paragraph=[...new Set(facts.map(f=>f.trim()).filter(Boolean))].map(f=>/[。！？]$/.test(f)?f:f+'。').join('');

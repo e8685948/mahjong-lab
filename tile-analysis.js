@@ -1,3 +1,4 @@
+import {explainPair} from './miai-reasons.js?v=0.55.9';
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import {analyzeCallReasons} from './call-analysis.js?v=0.55.8';
@@ -189,7 +190,7 @@ function recommendationIntent(row,alternatives,includeShapes,complete=false,comp
 const validScore=a=>Number.isFinite(a?.prob)&&a.prob>=0&&a.prob<=1;
 const recommendationIdentity=a=>String(a.key).replace(/^([dr][mpsz][0-9])_$/,'$1');
 
-export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscards,legalCalls,played,rule,model}={}){
+export function adviceSummary(snapshot,list,rows,{focused=false,includeShapes=true,legalDiscards,legalCalls,played,rule,model}={}){
   const ranked=(list??[]).filter(a=>a&&typeof a.key==='string'&&typeof a.label==='string'&&
     (a.recommended===true||validScore(a))).sort((a,b)=>Number(b.recommended===true)-Number(a.recommended===true)||
     (validScore(b)?b.prob:0)-(validScore(a)?a.prob:0));
@@ -219,6 +220,16 @@ export function adviceSummary(snapshot,list,rows,{includeShapes=true,legalDiscar
   const comparison=row?efficiencyComparison(row,alternatives,complete):null;
   const decision=row?decisionAxes(snapshot,row,alternatives,comparison):{axes:[],facts:[]};
   const learned=complete?learnedEvidence(snapshot,row,alternatives,model):null;
+  if(focused&&row&&/^miai(?:-[ABCH])?$/.test(model)&&!snapshot.seats?.[0]?.riichi){
+    const distinct=r=>r&&recommendationIdentity(r)!==recommendationIdentity(row);
+    const actual=played&&analyzeDiscards(snapshot,[{key:played}])[0];
+    const rival=ranked.filter(r=>r.prob>0).map(r=>rows.find(x=>x.key===r.key)).find(distinct);
+    const other=distinct(actual)?actual:rival;
+    if(other){
+      const detail=explainPair(snapshot,row,other,{actual:other===actual,replay:!!played,rule,seen:knownTiles(snapshot),learned});
+      return {best,next,row,turn,phase,focused:true,...detail};
+    }
+  }
   const axes=learned?[...new Set([learned.axis,...decision.axes.filter(a=>a!=='判断材料不足')])]:decision.axes;
   return {best,next,row,turn,phase,axes,learned:!!learned,
     intent:row?[...(learned?[learned.fact]:[]),...recommendationIntent(row,alternatives,includeShapes,complete,comparison),...decision.facts]:[]};

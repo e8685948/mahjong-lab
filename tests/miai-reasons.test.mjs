@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import '../vendor/core.js';
+import {analyzeDiscards,adviceSummary,replayLegalDiscards} from '../tile-analysis.js';
+
+function view(code='m123456p123s23z114'){
+  const tiles=[...code.matchAll(/([mpsz])(\d+)/g)].flatMap(([,s,d])=>[...d].map(n=>s+n));
+  return {round:'東2局',wall:32,hand:{tiles,draw:tiles.pop(),melds:[]},
+    seats:[...'南西北東'].map(wind=>({wind,river:[],score:25000}))};
+}
+function explain(s,key,second,played='',model='miai'){
+  const list=[{key,prob:.62,label:key},{key:second,prob:.38,label:second}];
+  const x=adviceSummary(s,list,analyzeDiscards(s,list),{focused:true,includeShapes:false,model,played,legalDiscards:replayLegalDiscards({snapshot:s})});
+  assert.equal(x.best.prob,.62);
+  return x.intent.join('。');
+}
+test('ordinary ron separates one-sided sanshoku from riichi and discard furiten',()=>{
+  const s=view();
+  assert.match(explain(s,'dz4_','rz4_'),/1索の4枚.*三色同順.*立直を保留/);
+  assert.match(explain(s,'rz4_','dz4_'),/4枚多い.*立直で/);
+  s.seats[0].river=['s4'];
+  assert.match(explain(s,'dz4_','rz4_'),/フリテンでロンできない/);
+});
+test('replay compares played action even outside displayed candidates, never uses hidden tiles',()=>{
+  const s=view('m123456p234s34567');
+  const detail=()=>explain(s,'dm2','ds7_','dm4','miai-H');
+  const a=detail();
+  assert.match(a,/実戦の打4萬と比べて.*36枚から35枚.*13枚.*23枚/);
+  s.seats[1].hand=['m1','m1'];s.wallOrder=['m6'];s.outcome='ron';
+  assert.equal(detail(),a);
+  assert.doesNotMatch(explain(s,'dm2','dm4'),/こうしたツモ/);
+  s.wall=0;
+  assert.doesNotMatch(detail(),/こうしたツモ/);
+});
+test('distinguish safe for one riichi from safe for everyone and preserve red five',()=>{
+  const s=view('m123456p22s34z55m0z1');
+  Object.assign(s.seats[1],{river:['z1*'],riichi:true});
+  s.seats[2].riichi=true;
+  const text=explain(s,'dz1_','dm0');
+  assert.match(text,/西家の現物.*北家への安全は未確認/);
+  assert.match(text,/ドラを1枚分多く残せる/);
+  assert.doesNotMatch(text,/立直者全員/);
+});
+test('do not assign a specific motive for interchangeable isolated honors',()=>{
+  const s=view('m123456p22s34z5524');
+  assert.match(explain(s,'dz4_','dz2'),/決め手は分からない/);
+});
+test('keeps a live value pair and separates ordinary from red five',()=>{
+  const s=view('m123456p22s34z55m0z1');
+  assert.match(explain(s,'dz1_','dz5'),/白の対子/);
+  assert.match(explain(s,'dm5','dm0'),/ドラを1枚分多く残せる/);
+  s.seats[1].river=['z5','z5'];
+  assert.doesNotMatch(explain(s,'dz1_','dz5'),/ポンやツモ/);
+});
