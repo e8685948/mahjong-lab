@@ -1,0 +1,29 @@
+#review-drill{color:var(--mint);background:#123d3c;border-color:#387772;min-height:42px}
+dialog.drill{box-sizing:border-box;margin:auto;width:min(96vw,696px);max-width:96vw;max-height:94dvh;overflow:auto;overscroll-behavior:contain;padding:clamp(9px,2vw,16px);border:1px solid #508580;border-radius:16px;background:#10292f;color:#eef9f4;font-size:clamp(12px,3.3vw,15px);line-height:1.45}
+.drill::backdrop{background:#041017f7}
+.drill p{margin:8px 0}
+.drill strong{font-size:1.14em;color:var(--mint)}
+.drill button:not(.tile){font-size:inherit;min-height:40px;padding:6px 9px;margin:2px}
+.drill table{width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
+.drill :is(td,th){border-bottom:1px solid #305055;padding:4px 0;text-align:center}
+.drill tr>:first-child{text-align:left}
+.drill th,.dr-note{color:#adcbc9}
+.drill tr:nth-child(2){background:#174042;font-weight:700}
+.dr-line{display:flex;align-items:center;gap:3px}
+.dr-line>:first-child{margin-right:auto}
+.dr-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:8px 0 14px}
+.dr-grid section{background:#163b41;padding:5px;border-radius:8px}
+.dr-grid b{display:block;margin-bottom:3px}
+.dr-river{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px 1px;max-width:166px}
+.drill .tile{width:100%;min-width:0;max-width:42px;height:auto;min-height:0;padding:0;margin:0;aspect-ratio:3/4}
+.drill .dr-line .tile{width:22px}
+.drill .dr-reach{outline:2px solid #ff735d;z-index:1}
+.drill .dr-called{opacity:.55}
+.dr-hand{display:flex;justify-content:center;gap:1px;padding:6px 0}
+.dr-hand .tile{flex:1 1 0;touch-action:manipulation}
+.dr-hand .dr-draw{margin-left:5px}
+.dr-hand .dr-selected{transform:translateY(-6px);outline:2px solid #7af6cb}
+.dr-result{margin:8px 0;padding:8px;background:#0b2026;border-radius:9px;text-align:center}
+.dr-result p{margin:3px 0}
+@media(min-width:620px){.dr-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-height:480px){dialog.drill{padding:6px 12px;font-size:12px;max-height:98dvh}.dr-grid{margin:3px 0 6px}.dr-river{max-width:120px}.drill button:not(.tile){min-height:32px;margin:0}.dr-hand .tile{max-width:32px}.dr-result{margin:3px 0;padding:4px}}

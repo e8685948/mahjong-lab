@@ -1,3 +1,4 @@
+import { openDrill } from './review-drill.js?v=0.58.0';
 import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.56.1';
 import {newAudit,recordMiai,auditLines} from './miai-audit.js?v=0.56.0';
 import {LiveAdvisor} from './live-advisor.js?v=0.56.0';
@@ -1787,6 +1788,13 @@ function study(){
   const data=replayChoice(entry), assistant=data.engine, numeric=reportsProbabilities(assistant);
   const summary=summarizeReview(m,data.forIndex,{probabilistic:numeric,reevaluated:!data.recorded});
   renderReplayReport(entry,data,summary);
+  const drill=$('review-drill');
+  drill.hidden=!entry.finished||!!entry.publicOnly;
+  drill.onclick=drill.hidden?null:()=>openDrill({
+    moments:m,grades:summary.grades,advice:data.forIndex,model:engineLabel(assistant,data.bot),
+    replayLegalDiscards,tile,tileName,meldParts,create,
+    reviewAt:i=>{moveReview(i);focusReviewBoard();}
+  });
   ptr=Math.min(Math.max(ptr,0),m.length-1);
   reviewJumps(entry,m,summary.grades);
   const frame=m[ptr], frameAdvice=data.forIndex(ptr), locked=afterRiichi(frame.snapshot);
