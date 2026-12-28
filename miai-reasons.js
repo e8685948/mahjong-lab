@@ -1,5 +1,5 @@
-import {contrast,historical} from './a-evidence.js?v=0.57.3';
-import {trends} from './a-trends.js?v=0.57.3';
+import {contrast,historical} from './a-evidence.js?v=0.58.1';
+import {trends} from './a-trends.js?v=0.58.1';
 import {compareShapes} from './shape-lookahead.js?v=0.57.0';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
@@ -157,13 +157,15 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     add('待ち',msg,!!(ra&&rb&&ra.total>rb.total));
     if(a.reach!==b.reach&&(a.reach||b.shanten===0))add('立直判断',a.reach?'立直で役がつく一方、以後は原則ツモ切り':'立直を保留し、待ち替えや守備に回る余地を残す',true);
   }
-  if(miaiA&&!advantage){
+  if(miaiA&&(!advantage||cohort)){
     const c=contrast(s,a,b,seen);
     if(c){
       const note=cohort?historical(c,trends):'';
-      if(c.positive)add(c.key.split('/')[0],c.text,a.total>=b.total);
-      else if(c.key.startsWith('役牌と客風/'))add('手役の比較',c.text);
-      if(note)add('選択傾向',note);
+      if(!advantage||note){
+        if(c.positive)add(c.key.split('/')[0],c.text,a.total>=b.total);
+        else add(c.key.startsWith('役牌と客風/')?'手役の比較':'候補の比較',c.text);
+        if(note)add('選択傾向',note);
+      }
     }
   }
   if(!advantage&&learned?.comparison===b.p&&!axes.has(learned.axis)&&!['降り','降りて回る','場況'].includes(learned.axis))

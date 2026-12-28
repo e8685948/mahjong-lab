@@ -50,3 +50,19 @@ test('A retaining a guest wind shows the alternative without claiming the revers
   assert.match(x.intent.join(''),/打白で残るのは客風の西。打西なら三元牌の白.*西は未見3枚、白は未見3枚/);
   assert.doesNotMatch(x.intent.join(''),/半荘中/);
 });
+test('A names the observed tradeoff and does not infer the opposite trend',()=>{
+  const key='役牌と客風/3+/序盤/門前/少ない';
+  const table={[key]:{positive:true,n:80,hits:65}};
+  assert.match(historical({key,positive:true},table),/役牌を残すと受け入れが少ない場合、80半荘中65半荘で客風を先に切った/);
+  assert.equal(historical({key,positive:false},table),'');
+  assert.equal(historical({key,positive:true},{}),'');
+});
+test('A compares remaining copies even when the suggested discard gives up copies',()=>{
+  const s=fixture();
+  s.seats[1].river=['z6'];
+  const choices=[{key:'dz5',label:'打白',prob:.8},{key:'dz6',label:'打發',prob:.2}];
+  const x=adviceSummary(s,choices,analyzeDiscards(s,choices),{focused:true,model:'miai-A',rule:'lab',format:'south'});
+  assert.match(x.intent.join(''),/白は未見3枚.*發は未見2枚/);
+  assert.equal(x.unresolved,true);
+  assert.doesNotMatch(x.intent.join(''),/半荘中/);
+});
