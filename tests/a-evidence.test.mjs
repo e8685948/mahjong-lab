@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../vendor/core.js';
 import {adviceSummary,analyzeDiscards,knownTiles} from '../tile-analysis.js';
-import {contrast,historical} from '../a-evidence.js';
+import {contrast,historical,mixedIsolation} from '../a-evidence.js';
 import {validate} from '../research/a-train.mjs';
 const fixture=()=>({round:'東1局',wall:68,dora:[],hand:{tiles:'m4 p5 p7 p7 s2 s4 s0 s5 s7 z2 z3 z5 z6'.split(' '),draw:'m0',melds:[]},
   seats:[...'南西北東'].map(wind=>({wind,river:[],melds:[],score:25000}))});
@@ -65,4 +65,33 @@ test('A compares remaining copies even when the suggested discard gives up copie
   assert.match(x.intent.join(''),/白は未見3枚.*發は未見2枚/);
   assert.equal(x.unresolved,true);
   assert.doesNotMatch(x.intent.join(''),/半荘中/);
+});
+
+test('A south explains isolated honor vs suit without treating a shape as a verdict',()=>{
+  const s=fixture();
+  s.hand.tiles[0]='m1';
+  const choices=[{key:'dz3',label:'打西',prob:.55},{key:'dm1',label:'打1萬',prob:.45}];
+  const show=(extra={})=>adviceSummary(s,choices,analyzeDiscards(s,choices),{focused:true,model:'miai-A',rule:'lab',format:'south',...extra});
+  const x=show();
+  assert.match(x.intent.join(''),/打西で残す1萬.*2萬・3萬（未見計8枚）.*打1萬なら客風牌の西.*未見3枚/);
+  assert.equal(x.unresolved,true);
+  assert.equal(x.best.prob,.55);
+  for(const extra of [{model:'miai'},{format:'east'},{rule:'soul'}])
+    assert.doesNotMatch(show(extra).intent.join(''),/順子のターツ/);
+  s.seats[1].hand=['m2'];s.wallOrder=['m3'];
+  assert.deepEqual(show().intent,x.intent);
+  s.seats[1].river=['m2','m2','m2','m2'];
+  assert.doesNotMatch(show().intent.join(''),/順子のターツ/);
+});
+test('count each unseen connector once and require a live completion',()=>{
+  const s=fixture(),a={p:'z3',after:['p5'],total:12,shanten:2};
+  const b={...a,p:'p5',after:['z3']};
+  const seen=new Map([['z3',4],['p4',1],['p7',4]]);
+  const text=mixedIsolation(s,b,a,seen);
+  assert.match(text,/打5筒なら客風牌の西.*未見0枚.*3筒・4筒・6筒（未見計11枚）/);
+  seen.set('p4',4);
+  assert.equal(mixedIsolation(s,a,b,seen),'');
+  for(const change of [{threats:1},{reach:true},{total:13},{after:['z3','p5']}]){
+    assert.equal(mixedIsolation(s,{...a,...change},b,new Map()),'');
+  }
 });

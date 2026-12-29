@@ -76,3 +76,28 @@ export function historical(c,table){
   }
   return 'Miai Aの半荘で同条件の上位2候補を比べると、'+c.key.split('/')[0]+'について同じ側を選んだのは'+r.n+'半荘中'+r.hits+'半荘（各半荘の初回のみ）';
 }
+
+// A local two-tile shape need not improve shanten. Never count this
+// tradeoff as an advantage or as evidence for a historical tendency.
+export function mixedIsolation(s,a,b,seen){
+  if(a.reach||b.reach||a.threats||a.shanten<1||a.shanten!==b.shanten||
+     a.total!==b.total||(a.p[0]==='z')===(b.p[0]==='z'))return '';
+  const [honor,suit]=a.p[0]==='z'?[a,b]:[b,a];
+  const h=norm(honor.p),p=norm(suit.p),type=role(s,h);
+  if(!type||!isolated(a)||!isolated(b))return '';
+  const map=doraIndicators(s.dora);
+  if([a,b].some(r=>doraForTile(r.p,map)))return '';
+  const left=t=>Math.max(0,4-(seen.get(t)??0));
+  const draws=new Set();
+  // Include a draw only if its sequence can still be completed with
+  // another unseen tile. Count overlapping sequences just once.
+  for(let start=Math.max(1,+p[1]-2);start<=Math.min(7,+p[1]);start++){
+    const rest=[start,start+1,start+2].map(n=>p[0]+n).filter(t=>t!==p);
+    if(rest.every(left))for(const t of rest)draws.add(t);
+  }
+  if(!draws.size)return '';
+  const tiles=[...draws],n=tiles.reduce((sum,t)=>sum+left(t),0);
+  const keepSuit=label(honor)+'で残す'+tileName(p)+'にくっついて順子のターツになるのは'+tiles.map(t=>tileName(t)).join('・')+'（未見計'+n+'枚）';
+  const keepHonor=label(suit)+'なら'+type+'の'+tileName(h)+'を残せる（重ねる牌は未見'+left(h)+'枚）';
+  return (a===honor?[keepSuit,keepHonor]:[keepHonor,keepSuit]).join('。');
+}

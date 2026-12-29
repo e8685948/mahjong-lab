@@ -1,5 +1,5 @@
-import {contrast,historical} from './a-evidence.js?v=0.58.1';
-import {trends} from './a-trends.js?v=0.58.1';
+import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
+import {trends} from './a-trends.js?v=0.58.2';
 import {compareShapes} from './shape-lookahead.js?v=0.57.0';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
@@ -166,6 +166,9 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
         else add(c.key.startsWith('役牌と客風/')?'手役の比較':'候補の比較',c.text);
         if(note)add('選択傾向',note);
       }
+    }else if(!advantage&&cohort){
+      const detail=mixedIsolation(s,a,b,seen);
+      if(detail)add('候補の比較',detail);
     }
   }
   if(!advantage&&learned?.comparison===b.p&&!axes.has(learned.axis)&&!['降り','降りて回る','場況'].includes(learned.axis))
