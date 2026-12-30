@@ -1,7 +1,8 @@
+import {defensePath} from './defense-path.js?v=0.58.9';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
 import {trends} from './a-trends.js?v=0.58.2';
-import {compareShapes} from './shape-lookahead.js?v=0.58.8';
+import {compareShapes} from './shape-lookahead.js?v=0.58.9';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -163,6 +164,26 @@ export function enrich(base,analysis){
     const {x,y,run,draw,cut}=analysis.runs;
     fact('孤立牌の順子変化','最短の'+draw.length+'ツモで和了形にする場合、'+label(a)+'で残す'+tileName(b.p)+'を使える順子は'+x+'種類。'+label(b)+'で残す'+tileName(a.p)+'は'+y+'種類。例えば'+label(a)+'から'+draw.map(tileName).join('・')+'を順に引き、途中で'+cut.map(tileName).join('・')+'を順に切ると'+run.map(tileName).join('')+'ができる（未見牌での形の比較。鳴き・他家の介入なし）',true);
   }
+  if(unresolved&&analysis?.calls&&!analysis.counter){
+    const {left,right,example:e}=analysis.calls;
+    const group=[...e.m.slice(1)].filter(c=>/\d/.test(c)).map(c=>e.m[0]+c);
+    const action=new Set(group).size===1?'ポン':'チー';
+    const goal=a.shanten===1?'全ての未見の待ちで通常のロン役があり、捨て牌によるフリテンのない聴牌':'役牌をポン・カンで確保して向聴数を進める形';
+    const after=a.shanten===1?names(e.live)+'待ち（未見'+e.copies+'枚）':'役牌の'+tileName(e.value)+'があり、'+(a.shanten-1)+'向聴で受け入れ'+e.copies+'枚';
+    fact('鳴きの選択肢','上家から鳴いて'+goal+'に取れる牌は、'+label(b)+'で未見'+right+'枚、'+label(a)+'で未見'+left+'枚。例えば'+label(a)+'の後、上家の'+tileName(e.p)+'を'+action+'（'+group.map(tileName).join('')+'）して打'+tileName(e.cut)+'なら'+after+'。上家が切る確率は含めていない',true);
+  }
+  if(unresolved&&base.job.defense&&!analysis?.counter){
+    const r=base.job.defense;
+    const limit=n=>n===0?'通常手・七対子では当たらない。国士無双は別':'シャンポンには当たらない。単騎や国士無双には注意';
+    if(r.type==='honor')
+      fact('守備',tileName(a.p)+'は字牌で未見'+r.n+'枚。'+limit(r.n)+'。'+tileName(b.p)+'は未見が2枚以上あり、枚数だけではシャンポンを除外できない',true);
+    if(r.type==='wall')
+      fact('壁',r.tiles.map(tileName).join('・')+'が各4枚見えており、'+tileName(a.p)+'を含む順子待ちは全て除外できる。'+tileName(b.p)+'では順子待ちを除外しきれない。単騎などの待ちは別',true);
+    if(r.type==='reserve')
+      fact('守備の備え',label(a)+'なら未見'+r.n+'枚の字牌'+tileName(b.p)+'を手元に残せる。今の見え方では'+limit(r.n)+'。一方、'+tileName(a.p)+'は未見が2枚以上でシャンポンを除外できない。今切る牌の安全度とは別',r.equal);
+    if(r.type==='pon')
+      fact('役牌のポン',label(b)+'では'+tileName(b.p)+'が未見'+r.n+'枚あり、'+r.winds.map(w=>w+'家').join('・')+(r.winds.length>1?'のいずれか':'')+'が対子で持っていればポンで役牌が成立する。'+label(a)+'ではその牌のポンで役牌が成立する相手はいない（他の鳴きや放銃は別）',true);
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -311,9 +332,17 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
       job.simpleOK=a.publicOwn.every(p=>p[0]!=='z'&&!/[19]$/.test(p))&&
         (!job.melds.length||matchRules(matchFormat('south'),rule)['クイタンあり']);
     }
+    if(a.shanten<=3&&menfeng>=0&&zhuangfeng>=0&&d>=0&&s.wall>=8){
+      job.call={menfeng,zhuangfeng,rule:matchRules(matchFormat('south'),rule),
+        values:['z5','z6','z7','z'+(menfeng+1),'z'+(zhuangfeng+1)]};
+    }
     if(a.shanten===1&&s.wall>8&&menfeng>=0&&zhuangfeng>=0&&s.dora?.length&&
        !job.melds.some(m=>m.includes('0'))&&![a,b].some(r=>r.p[1]==='0'))
       job.score={menfeng,zhuangfeng,rule:matchRules(matchFormat('south'),rule),baopai:[...s.dora]};
+  }
+  if(miaiA&&!advantage&&d>=0&&!a.reach&&!b.reach&&a.shanten>0&&a.shanten===b.shanten){
+    const defense=defensePath(s,a,b,seen);
+    if(defense)job.defense=defense;
   }
   const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job};
   return deferShapes?base:enrich(base,compareShapes(job));

@@ -1,3 +1,4 @@
+import {callPath} from './call-path.js?v=0.58.9';
 import {yakuPath,isolatedRuns} from './yaku-path.js?v=0.58.8';
 // Public tile counts include the original 14 tiles. Never return discarded tiles
 // to the pool, and subtract the hypothetical draw exactly once.
@@ -99,6 +100,7 @@ export function compareShapes(job){
     result.blocks=[shape(a),shape(b)];
     if((a.shanten<=2&&wall>=4||job.deep&&wall>=8)&&a.tiles.length&&b.tiles.length)
       result.future=[future(a,job),future(b,job)];
+    if(job.call)result.calls=callPath(job);
     if(job.values){
       result.yaku=yakuPath(job);
       if(result.yaku)result.counter=yakuPath({...job,a:b,b:a});
