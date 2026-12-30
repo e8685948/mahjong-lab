@@ -42,3 +42,29 @@ export function defensePath(s,a,b,seen){
   const risk=eligible(q);
   if(risk.length&&!eligible(p).length)return {type:'pon',winds:risk,n:left(q)};
 }
+
+// A two-sided wait requires a live pair of adjacent ranks in the
+// opponent's hand. Neither endpoint may already be furiten for that seat.
+// This enumerates shapes, not their frequencies or deal-in risk.
+export function openSides(s,a,b,seen){
+  if(!a.threats||a.safeAgainst.length||a.passedAgainst.length||
+     b.safeAgainst.length||b.passedAgainst.length)return;
+  function sides(tile,seat){
+    const p=kind(tile),suit=p[0],n=Number(p[1]);
+    if(suit==='z')return [];
+    const passed=new Set([...(seat.river??[]),...(seat.passed??[])].map(kind));
+    return [-1,1].flatMap(d=>{
+      const far=n+3*d;
+      if(far<1||far>9||passed.has(suit+far))return [];
+      const shape=[suit+(n+d),suit+(n+2*d)].sort();
+      return shape.some(t=>seen.get(t)>=4)?[]:[shape];
+    });
+  }
+  let example;
+  for(const seat of s.seats.slice(1).filter(t=>t.riichi)){
+    const x=sides(a.p,seat),y=sides(b.p,seat);
+    if(x.length>y.length)return;
+    if(x.length<y.length)example={wind:seat.wind,x,y};
+  }
+  return example;
+}

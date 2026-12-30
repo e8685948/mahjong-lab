@@ -1,8 +1,8 @@
-import {defensePath} from './defense-path.js?v=0.58.9';
+import {defensePath,openSides} from './defense-path.js?v=0.58.10';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
 import {trends} from './a-trends.js?v=0.58.2';
-import {compareShapes} from './shape-lookahead.js?v=0.58.9';
+import {compareShapes} from './shape-lookahead.js?v=0.58.10';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -184,6 +184,44 @@ export function enrich(base,analysis){
     if(r.type==='pon')
       fact('役牌のポン',label(b)+'では'+tileName(b.p)+'が未見'+r.n+'枚あり、'+r.winds.map(w=>w+'家').join('・')+(r.winds.length>1?'のいずれか':'')+'が対子で持っていればポンで役牌が成立する。'+label(a)+'ではその牌のポンで役牌が成立する相手はいない（他の鳴きや放銃は別）',true);
   }
+  if(unresolved&&base.job.options&&analysis?.future&&!analysis.counter){
+    const [left,right]=analysis.future.map(r=>r.choices??[]);
+    const sum=rows=>rows.reduce((n,r)=>n+r.count,0);
+    const other=r=>right.find(t=>t.draw===r.draw);
+    if(base.job.options.safe){
+      const u=left.filter(r=>r.safe),v=right.filter(r=>r.safe);
+      const ex=u.find(r=>!other(r)?.safe);
+      if(ex&&sum(u)>sum(v)){
+        const cut=ex.safe.cut;
+        fact('現物で前進','現在の立直者全員の現物を切って'+(a.shanten===1?'捨て牌によるフリテンを避けて聴牌できる':'向聴数を進められる')+'ツモは、'+label(a)+'で未見'+sum(u)+'枚、'+label(b)+'で'+sum(v)+'枚。例えば'+tileName(ex.draw)+'を引くと、'+label(a)+'の後は現物の'+tileName(cut)+'を切って'+(a.shanten===1?'聴牌':'あと'+(a.shanten-1)+'向聴')+'。今切る牌の安全は別',true);
+      }
+    }else{
+      const high=rows=>rows.filter(r=>r.ron?.points>=3900);
+      const u=high(left),v=high(right);
+      const ex=u.find(r=>!(other(r)?.ron?.points>=3900));
+      if(ex&&sum(u)>sum(v)&&base.job.score){
+        const r=ex.ron;
+        fact('立直なしの打点','立直せずに3900点以上でロンできる待ちを少なくとも1種作れるツモは、'+label(a)+'で未見'+sum(u)+'枚、'+label(b)+'で'+sum(v)+'枚。例えば'+label(a)+'から'+tileName(ex.draw)+'を引いて打'+tileName(r.cut)+'、'+tileName(r.wait)+'（未見'+r.n+'枚）でロンなら'+r.yaku.map(name=>name.replace('断幺九','タンヤオ').replace('翻牌 ','役牌 ')).join('・')+'で'+r.points+'点（赤・本場・供託を除く。捨て牌のフリテンを除外）',true);
+      }
+      if(unresolved){
+        const flexible=rows=>rows.filter(r=>r.cuts.length>=2);
+        const x=flexible(left),y=flexible(right);
+        const witness=x.find(r=>{
+          const q=other(r);
+          return q?.cuts.length===1&&r.best>=q.best;
+        });
+        if(witness&&sum(x)>sum(y)){
+          const q=other(witness),what=a.shanten===1?'待ち（捨て牌によるフリテンを除く）':'受け入れ';
+          fact('打牌の選択肢','次の有効牌を引き、'+what+'を最大にする打牌が2種類以上あるツモは、'+label(a)+'で未見'+sum(x)+'枚、'+label(b)+'で'+sum(y)+'枚。例えば'+tileName(witness.draw)+'を引くと、'+label(a)+'の後は'+witness.cuts.map(tileName).join('・')+'のどれを切っても最大'+witness.best+'枚。'+label(b)+'の後は'+tileName(q.cuts[0])+'切りだけが最大'+q.best+'枚（赤と通常の5は合算）',true);
+        }
+      }
+    }
+  }
+  if(unresolved&&base.job.sides){
+    const {wind,x,y}=base.job.sides;
+    const show=groups=>groups.length?groups.map(g=>g.map(tileName).join('')).join('・'):'なし';
+    fact('立直への押し引き',wind+'家の立直に対し、現物・筋・4枚見えを考慮してもロンを否定できない両面の形は、'+label(a)+'で'+show(x)+'、'+label(b)+'で'+show(y)+'。両面以外の待ちもあり、形の数だけで放銃率は決まらない',true);
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -343,6 +381,15 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   if(miaiA&&!advantage&&d>=0&&!a.reach&&!b.reach&&a.shanten>0&&a.shanten===b.shanten){
     const defense=defensePath(s,a,b,seen);
     if(defense)job.defense=defense;
+    if(a.threats&&!defense)job.sides=openSides(s,a,b,seen);
+  }
+  if(miaiA&&!advantage&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=8&&d>=0){
+    const threats=s.seats.slice(1).filter(t=>t.riichi);
+    if(!threats.length)job.options={};
+    else if(x.size===y.size&&[...y].every(w=>x.has(w))){
+      const rivers=threats.map(t=>new Set((t.river??[]).map(kind)));
+      job.options={safe:[...rivers[0]].filter(p=>rivers.every(r=>r.has(p)))};
+    }
   }
   const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job};
   return deferShapes?base:enrich(base,compareShapes(job));

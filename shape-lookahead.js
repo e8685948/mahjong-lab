@@ -3,15 +3,18 @@ import {yakuPath,isolatedRuns} from './yaku-path.js?v=0.58.8';
 // Public tile counts include the original 14 tiles. Never return discarded tiles
 // to the pool, and subtract the hypothetical draw exactly once.
 const kind=p=>p.slice(0,2).replace('0','5');
-export function future(row,{melds,river,seen,score}){
+export function future(row,{melds,river,seen,score,options}){
   const params=score?Majiang.Util.hule_param(score):null;
   let points=0,example;
   const U=Majiang.Util,base=Majiang.Shoupai.fromString(row.after.join('')+melds.map(m=>','+m).join(''));
   const own=new Set([...river,row.p].map(kind));
+  const choices=[];
   const routes=[],broad=[],memo=new Map();
   let weighted=0,weight=0;
   for(const t of row.tiles){
     const drawn=base.clone().zimo(t.p);
+    const cuts=new Set();
+    let safe,ron;
     let best=0,wide=false,route,value=0,line;
     for(const cut of drawn.get_dapai()??[]){
       const end=drawn.clone().dapai(cut);
@@ -35,6 +38,23 @@ export function future(row,{melds,river,seen,score}){
       if(row.shanten===1&&waits.some(p=>own.has(p)||p===kind(cut)))continue;
       const live=waits.map(p=>4-(seen.get(p)??0)-Number(p===t.p)).filter(n=>n>0);
       const copies=live.reduce((n,v)=>n+v,0);
+      if(options&&copies){
+        const p=kind(cut);
+        if(copies>best)cuts.clear();
+        if(copies>=best)cuts.add(p);
+        if(options.safe?.includes(p)&&(!safe||safe.copies<copies))safe={cut:p,copies};
+        // Best ordinary ron on a live wait, with no new riichi, bonuses
+        // for red fives, honba, ura or situational yaku.
+        if(params&&row.shanten===1){
+          for(const w of waits){
+            const n=4-(seen.get(w)??0)-Number(w===t.p);
+            if(n<=0)continue;
+            const result=U.hule(end,w+'+',params);
+            if(result?.defen>0&&(!ron||result.defen>ron.points))
+              ron={cut:p,wait:w,n,points:result.defen,yaku:result.hupai.map(y=>y.name)};
+          }
+        }
+      }
       if(row.examples&&copies>best){
         route={draw:t.p,cut:kind(cut),copies,waits:row.shanten===1?
           waits.filter(p=>4-(seen.get(p)??0)-Number(p===t.p)>0):[]};
@@ -42,6 +62,7 @@ export function future(row,{melds,river,seen,score}){
       best=Math.max(best,copies);
       if(live.length>=2&&copies>=4)wide=true;
     }
+    if(options)choices.push({draw:t.p,count:t.count,best,cuts:[...cuts],safe,ron});
     points+=value*t.count;
     if(line&&(!example||line.pts>example.pts))example=line;
     if(route)routes.push(route);
@@ -49,7 +70,7 @@ export function future(row,{melds,river,seen,score}){
     weighted+=best*t.count;
     weight+=t.count;
   }
-  return {routes,broad,weighted,points,example,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
+  return {choices,routes,broad,weighted,points,example,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
 }
 
 // One possible standard-hand decomposition. Prefer complete sets, then
