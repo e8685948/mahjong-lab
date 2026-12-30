@@ -117,3 +117,24 @@ test('review masking is per viewer, strips terminal concealed information, and d
  receiver.push({...first,total:2});
  assert.equal(receiver.finish(),null);
 });
+
+test('sensitivity uses a masked prefix, independent sessions and a verified baseline',async()=>{
+ const {scenarios,measure}=await import('../replay-sensitivity.js');
+ const {mjaipai}=await import('../game-adapter.js');
+ const entry=recordGame(),index=entry.moments.findIndex(f=>/^d/.test(f.key)),key=entry.moments[index].key;
+ const before=JSON.stringify(entry);
+ const {events,variants,legal}=scenarios(entry,index,key);
+ const q=events[1][0],c=legal.find(x=>x.key===key);
+ assert.ok(q.tehais.slice(1).flat().every(p=>p==='?'));
+ assert.equal(events.flat().at(-1).type,'tsumo');
+ assert.equal(variants[0].q.scores[0],q.scores[0]+5000);
+ assert.equal(variants[0].q.dora_marker,q.dora_marker);
+ let starts=0,closed=0;
+ const open=()=>({init(){starts++},feed(){return [{top_k:[{prob:.7,mjai:{type:'dahai',actor:0,pai:mjaipai(c.p),tsumogiri:c.p.includes('_')}}]}]},close(){closed++}});
+ assert.match(await measure(entry,index,{key,prob:.7},null,open),/70.00%.*5000点/);
+ assert.equal(starts,1+variants.length);
+ await assert.rejects(measure(entry,index,{key,prob:.4},null,open),/再現できない/);
+ assert.equal(starts,2+variants.length);
+ assert.equal(closed,2);
+ assert.equal(JSON.stringify(entry),before);
+});

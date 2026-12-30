@@ -137,7 +137,23 @@ export function enrich(base,analysis){
   return {...base,intent,axes:[...axes],unresolved};
 }
 
-export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,learned}){
+// Count physical tiles, never multiply by the number of opponents.
+function reserve(s,a,b,all){
+  if(!(s.wall>=4)||a.threats||a.shanten<1||a.shanten!==b.shanten||kind(a.p)===kind(b.p))return;
+  const others=s.seats.slice(1);
+  const rivers=others.map(t=>new Set((t.river??[]).map(kind)));
+  const cover=p=>rivers.flatMap((r,i)=>r.has(kind(p))?[i]:[]);
+  const keep=cover(b.p),lose=cover(a.p);
+  if(!keep.length||lose.some(i=>!keep.includes(i))||keep.length===lose.length)return;
+  const extra=keep.filter(i=>!lose.includes(i));
+  const who=extra.map(i=>others[i].wind+'家').join('・');
+  const copies=(r,i)=>r.after.filter(p=>rivers[i].has(p)).length;
+  const counts=extra.map(i=>copies(b,i)+'→'+copies(a,i)+'枚').join('、');
+  const side=extra.length===1&&all?.length&&all.every(r=>copies(r,extra[0])<=copies(a,extra[0]))?'（全合法打牌で最多、同数含む）':'';
+  return label(a)+'なら'+tileName(b.p)+'を残せる。'+label(b)+'と比べた'+who+'の現物は'+counts+side+'。後で降りる場合の選択肢で、今切る牌の安全は別';
+}
+
+export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,learned,all}){
   const axes=new Set(),facts=[];
   let advantage=false;
   function add(axis,text,better=false){
@@ -236,6 +252,21 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   }
   if(!advantage&&learned?.comparison===b.p&&!axes.has(learned.axis)&&!['降り','降りて回る','場況'].includes(learned.axis))
     add(learned.axis,learned.fact,true);
+  if(miaiA&&!advantage&&!a.threats&&a.shanten>0&&a.shanten===b.shanten){
+    const bonus=a.tiles.filter(t=>map.has(t.p)&&!b.tiles.some(q=>q.p===t.p));
+    const lost=b.tiles.some(t=>map.has(t.p)&&!a.tiles.some(q=>q.p===t.p));
+    if(bonus.length&&!lost&&s.wall>=4)
+      add('ドラ受け',label(a)+'なら'+label(b)+'では向聴数が進まないドラの'+names(bonus)+'（未見'+count(bonus)+'枚）でも'+(a.shanten===1?'聴牌できる':'向聴数が進む'),d>=0&&a.total>=b.total);
+    const held=reserve(s,a,b,all);
+    if(held)add('現物の保有',held,d>=0&&a.total>=b.total);
+  }
+  if(miaiA&&!advantage&&all?.length&&a.shanten>0){
+    const min=Math.min(...all.map(r=>r.shanten));
+    const fastest=all.filter(r=>r.shanten===min);
+    const best=fastest.reduce((x,y)=>x.total>=y.total?x:y);
+    if(a.shanten>min||a.total<best.total)
+      add('全候補比較','全合法打牌で向聴数を最小にし、受け入れを最も広く取れる一例は'+label(best)+'（'+distance(best)+'・'+best.total+'枚）。'+label(a)+'は'+distance(a)+'・'+a.total+'枚');
+  }
   if(!facts.length)facts.push(label(a)+'でも'+distance(a)+'・受入れ'+a.total+'枚で変わらない');
   if(!advantage)facts.push(undecided);
   if(!facts[0].startsWith(label(b))&&!(facts[0].startsWith(label(a)+'は')&&facts[0].includes(label(b))&&!actual))facts[0]=prefix+facts[0];

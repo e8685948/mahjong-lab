@@ -117,3 +117,19 @@ test('open equal waits: compare yaku-bearing redraws using public counts only',(
   s.wall=20;s.hand.melds=['z333+'];
   assert.doesNotMatch(run(),/同じツモから/);
 });
+
+test('later genbutsu reserve is opponent-specific, without inferring immediate safety',()=>{
+ const s=view('m123456p22s34z5534');
+ s.seats[1].river=['z3'];
+ assert.match(explain(s,'dz4_','dz3','','miai-A'),/西家の現物は0→1枚.*全合法打牌.*今切る牌の安全は別/);
+ assert.doesNotMatch(explain(s,'dz4_','dz3','','miai-B'),/今切る牌の安全は別/);
+ s.seats[2].river=['z4'];
+ assert.doesNotMatch(explain(s,'dz4_','dz3','','miai-A'),/今切る牌の安全は別/);
+});
+test('equal acceptance can include a different live dora',()=>{
+ const s=view('m789s123456z55p3z1m3');
+ s.dora=['p1'];s.seats[1].river=['m1'];
+ assert.match(explain(s,'dm3_','dp3','','miai-A'),/同じ23枚.*ドラの2筒（未見4枚）でも聴牌/);
+ s.wall=2;
+ assert.doesNotMatch(explain(s,'dm3_','dp3','','miai-A'),/ドラの2筒/);
+});

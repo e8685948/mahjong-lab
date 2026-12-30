@@ -1,5 +1,5 @@
 import {orderedActions} from './policy-order.js?v=0.56.0';
-import {explainPair} from './miai-reasons.js?v=0.58.5';
+import {explainPair} from './miai-reasons.js?v=0.58.6';
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import {analyzeCallReasons} from './call-analysis.js?v=0.58.5';
@@ -224,7 +224,7 @@ export function adviceSummary(snapshot,list,rows,{focused=false,deferShapes=fals
     const rival=ranked.filter(r=>r.prob>0).map(r=>rows.find(x=>x.key===r.key)).find(distinct);
     const other=distinct(actual)?actual:rival;
     if(other){
-      const detail=explainPair(snapshot,row,other,{actual:other===actual,miaiA:model==='miai-A',cohort:format==='south'&&rule==='lab'&&other.key===rival?.key,deferShapes,rule,seen:knownTiles(snapshot),learned});
+      const detail=explainPair(snapshot,row,other,{actual:other===actual,miaiA:model==='miai-A',cohort:format==='south'&&rule==='lab'&&other.key===rival?.key,deferShapes,rule,seen:knownTiles(snapshot),learned,all:complete?evaluated:null});
       return {best,next,row,turn,phase,focused:true,...detail};
     }
   }

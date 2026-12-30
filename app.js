@@ -43,9 +43,9 @@ import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import {requestShapes} from './shape-client.js?v=0.58.5';
-import {enrich} from './miai-reasons.js?v=0.58.5';
+import {enrich} from './miai-reasons.js?v=0.58.6';
 import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.5';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.6';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);
@@ -1771,7 +1771,28 @@ async function removeReview(id){
     if(statsOpen)paintStats();
   }
 }
+let sensitivityRun;
+function offerSensitivity(el,entry,index,list){
+  const selected=(list??[]).filter(x=>Number.isFinite(x.prob)).sort((a,b)=>b.prob-a.prob)[0];
+  if(!entry.finished||entry.publicOnly||entry.friends||!entry.paipu?.log?.length||!/^d[mpsz][0-9]_?$/.test(selected?.key))return;
+  const title='点数・ドラを変えて比較',button=create('button','',title),output=create('p','micro','');
+  button.type='button';output.setAttribute('aria-live','polite');
+  (el.querySelector('.discard-explanation')??el).append(button,output);
+  button.onclick=async()=>{
+    if(sensitivityRun){sensitivityRun.abort();return;}
+    const controller=new AbortController();
+    sensitivityRun=controller;
+    button.textContent='比較を中止';output.textContent='この端末で再計算中…';
+    try{
+      const {measure}=await import('./replay-sensitivity.js?v=0.58.6');
+      output.textContent=await measure(entry,index,selected,controller.signal);
+    }catch(e){output.textContent=controller.signal.aborted?'比較を中止しました':e.message;}
+    finally{if(sensitivityRun===controller)sensitivityRun=null;button.textContent=title;}
+  };
+}
 function study(){
+  sensitivityRun?.abort();
+  sensitivityRun=null;
   const entry=reviewView(paintHistory()),m=entry?.moments||[];
   activeReview=entry;
   const log=$('miai-audit'),audit=entry?.finished&&!entry.publicOnly&&entry.miaiAudit;
@@ -1813,7 +1834,10 @@ function study(){
   else if(entry.friends&&data.recorded&&assistant==='off')$('review-advice').replaceChildren(create('p','micro','自動解析の記録がありません。検討するAIを選んで再解析できます。'));
   else if(assistant==='off')$('review-advice').replaceChildren(create('p','micro','アシスタントAIなしの対局だよ。'));
   else if(!data.recorded&&!data.map)$('review-advice').replaceChildren(create('p','micro',replayJob?'解析結果を準備中だよ。':'解析すると、ここに候補が表示されるよ。'));
-  else advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key,replayLegalDiscards(frame),frame.legalCalls,entry.rule,entry.format);
+  else {
+    advice($('review-advice'),frameAdvice,frame.snapshot,assistant,data.bot,frame.key,replayLegalDiscards(frame),frame.legalCalls,entry.rule,entry.format);
+    if(assistant==='miai'&&data.bot==='A'&&!replayJob)offerSensitivity($('review-advice'),entry,ptr,frameAdvice);
+  }
 }
 const statPercent=(n,d)=>d?(n/d*100).toFixed(1)+'%':'—';
 const statPoints=(n,d)=>d?Math.round(n/d).toLocaleString('ja-JP')+'点':'—';
