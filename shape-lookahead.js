@@ -4,11 +4,11 @@ const kind=p=>p.slice(0,2).replace('0','5');
 export function future(row,{melds,river,seen}){
   const U=Majiang.Util,base=Majiang.Shoupai.fromString(row.after.join('')+melds.map(m=>','+m).join(''));
   const own=new Set([...river,row.p].map(kind));
-  const broad=[],memo=new Map();
+  const routes=[],broad=[],memo=new Map();
   let weighted=0,weight=0;
   for(const t of row.tiles){
     const drawn=base.clone().zimo(t.p);
-    let best=0,wide=false;
+    let best=0,wide=false,route;
     for(const cut of drawn.get_dapai()??[]){
       const end=drawn.clone().dapai(cut);
       const key=end.toString();
@@ -18,14 +18,19 @@ export function future(row,{melds,river,seen}){
       if(row.shanten===1&&waits.some(p=>own.has(p)||p===kind(cut)))continue;
       const live=waits.map(p=>4-(seen.get(p)??0)-Number(p===t.p)).filter(n=>n>0);
       const copies=live.reduce((n,v)=>n+v,0);
+      if(row.examples&&copies>best){
+        route={draw:t.p,cut:kind(cut),copies,waits:row.shanten===1?
+          waits.filter(p=>4-(seen.get(p)??0)-Number(p===t.p)>0):[]};
+      }
       best=Math.max(best,copies);
       if(live.length>=2&&copies>=4)wide=true;
     }
+    if(route)routes.push(route);
     if(wide)broad.push(t);
     weighted+=best*t.count;
     weight+=t.count;
   }
-  return {broad,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
+  return {routes,broad,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
 }
 
 // One possible standard-hand decomposition. Prefer complete sets, then

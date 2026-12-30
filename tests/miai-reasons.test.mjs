@@ -80,3 +80,21 @@ test('weighted second-step acceptance and disjoint 6 vs 5 block examples',()=>{
   s.seats[3].hand=['s6','s6','s6'];s.wallOrder=['s1','s1'];
   assert.equal(explain(s,'dz6_','dp7'),text);
 });
+test('Miai A compares the same draw, respecting remaining turns and public copies',()=>{
+  const s=view('m123p2478s2378z556');
+  const line=()=>explain(s,'dz6_','dp7','','miai-A');
+  assert.match(line(),/次に1索を引くと、打發の後は2筒を切って受け入れ16枚、打7筒の後は8筒を切って受け入れ12枚/);
+  assert.doesNotMatch(explain(s,'dz6_','dp7','','miai-B'),/例えば次に/);
+  s.seats[1].river=Array(4).fill('s1');
+  assert.doesNotMatch(line(),/例えば次に1索/);
+  s.wall=3;
+  assert.doesNotMatch(line(),/例えば次に/);
+});
+test('Miai A shows seven pairs distance and distinguishes double winds',()=>{
+  assert.match(explain(view('m1122p3344s5578z12'),'dz2_','dm1','','miai-A'),/七対子も1向聴。打1萬では七対子は2向聴/);
+  const s=view('m123456p22s34z22m0z1');
+  const line=()=>explain(s,'dz1_','dz2','','miai-A');
+  assert.doesNotMatch(line(),/計2翻/);
+  s.round='南1局';s.seats[2].river=['z2'];
+  assert.match(line(),/未見1枚、場風・自風で計2翻/);
+});

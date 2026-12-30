@@ -1,6 +1,6 @@
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
 import {trends} from './a-trends.js?v=0.58.2';
-import {compareShapes} from './shape-lookahead.js?v=0.57.0';
+import {compareShapes} from './shape-lookahead.js?v=0.58.4';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -66,6 +66,23 @@ export function enrich(base,analysis){
       fact('二手先',a.shanten===1?'捨て牌によるフリテンを避けて2種以上・未見4枚以上の待ちに取れるツモも、どちらも'+u.wide+'枚':'有効牌を引いた後の最大受け入れも、どちらも平均'+u.mean.toFixed(1)+'枚（小数第1位まで）');
     }
   }
+  // Compare the same improvement, with an independent maximum for each cut.
+  if(a.examples&&analysis?.future){
+    const [u,v]=analysis.future;
+    let gap=0,example;
+    for(const left of u.routes??[]){
+      const right=v.routes?.find(r=>r.draw===left.draw);
+      if(!right||Math.abs(left.copies-right.copies)<=gap)continue;
+      gap=Math.abs(left.copies-right.copies);
+      example=[left,right];
+    }
+    if(example){
+      const line=(row,r)=>label(row)+'の後は'+tileName(r.cut)+'を切って'+
+        (a.shanten===1?r.waits.map(tileName).join('・')+'待ち（未見'+r.copies+'枚）':'受け入れ'+r.copies+'枚');
+      fact('二手先','例えば次に'+tileName(example[0].draw)+'を引くと、'+line(a,example[0])+'、'+line(b,example[1])+
+        '。'+(a.shanten===1?'捨て牌によるフリテンを避けた待ち':'受け入れ')+'が最も多い形の比較（打点は考慮外）');
+    }
+  }
   const [x,y]=analysis?.blocks??[];
   if(x&&y&&a.shanten>=1){
     const size=z=>z.sets+z.parts.length;
@@ -125,13 +142,17 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     const keep=kind(b.p),copies=r=>r.after.filter(p=>p===keep).length;
     const simple=p=>p[0]!=='z'&&!/[19]$/.test(p);
     if(value.has(keep)&&copies(a)===2&&copies(b)===1&&seen.get(keep)<4)
-      add('手役',tileName(keep)+'の対子を残し、ポンやツモで役牌を作れる',true);
+      add('手役',tileName(keep)+'の対子を残し、ポンやツモで役牌を作れる'+
+        (miaiA?'（未見'+(4-seen.get(keep))+'枚'+(keep[1]<='4'&&a.seatWind===a.roundWind?'、場風・自風で計2翻':'')+'）':''),true);
     else if(a.after.concat(a.publicOwn).every(simple)&&!simple(kind(a.p)))
       add('手役','中張牌だけが残り、タンヤオを狙える',true);
     else if(!s.hand.melds?.length&&copies(a)===2&&copies(b)===1){
       const pairs=r=>Majiang.Util.xiangting_qidui(hand(s,r));
-      if(pairs(a)===a.shanten&&pairs(a)<pairs(b))
-        add('手役',tileName(keep)+'の対子を残すと七対子も'+distance(a),true);
+      const qa=pairs(a),qb=pairs(b);
+      if(qa===a.shanten&&qa<qb)
+        add('手役',tileName(keep)+'の対子を残すと七対子も'+distance(a)+
+          (miaiA?'。'+label(b)+'では七対子は'+qb+'向聴':''),
+          true);
     }
   }
   if(a.shanten===0){
@@ -176,7 +197,7 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   if(!facts.length)facts.push(label(a)+'でも'+distance(a)+'・受入れ'+a.total+'枚で変わらない');
   if(!advantage)facts.push(undecided);
   if(!facts[0].startsWith(label(b))&&!(facts[0].startsWith(label(a)+'は')&&facts[0].includes(label(b))&&!actual))facts[0]=prefix+facts[0];
-  const pack=r=>({p:r.p,key:r.key,after:r.after,shanten:r.shanten,tiles:r.tiles,reach:r.reach});
+  const pack=r=>({examples:!!miaiA,p:r.p,key:r.key,after:r.after,shanten:r.shanten,tiles:r.tiles,reach:r.reach});
   const job={a:pack(a),b:pack(b),melds:s.hand.melds??[],river:s.seats?.[0]?.river??[],wall:s.wall,seen};
   const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job};
   return deferShapes?base:enrich(base,compareShapes(job));
