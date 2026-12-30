@@ -42,10 +42,10 @@ import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.
 import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands, rulePreset, ruleLabel } from './match-settings.js?v=0.12.1';
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
-import {requestShapes} from './shape-client.js?v=0.58.7';
-import {enrich} from './miai-reasons.js?v=0.58.7';
+import {requestShapes} from './shape-client.js?v=0.58.8';
+import {enrich} from './miai-reasons.js?v=0.58.8';
 import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.7';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.8';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);

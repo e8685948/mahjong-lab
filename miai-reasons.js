@@ -1,7 +1,7 @@
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
 import {trends} from './a-trends.js?v=0.58.2';
-import {compareShapes} from './shape-lookahead.js?v=0.58.7';
+import {compareShapes} from './shape-lookahead.js?v=0.58.8';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -152,6 +152,17 @@ export function enrich(base,analysis){
       fact('ブロック','完成面子を優先して分けると、両面の形は'+label(a)+'で'+sides(x)+'、'+label(b)+'で'+sides(y));
     }
   }
+  if(unresolved&&analysis?.yaku){
+    const {name,draw,cut}=analysis.yaku;
+    const other=analysis.counter;
+    if(other){
+      fact('手役の比較','最短の'+draw.length+'ツモで、'+label(a)+'からは'+name+'（引く牌は'+draw.map(tileName).join('・')+'、途中で切る牌は'+cut.map(tileName).join('・')+'）、'+label(b)+'からは'+other.name+'（引く牌は'+other.draw.map(tileName).join('・')+'、途中で切る牌は'+other.cut.map(tileName).join('・')+'）が作れる。未見牌を使った例で、どちらも鳴き・他家の介入なし');
+    }else fact('手役への変化',label(a)+'なら最短の'+draw.length+'ツモで'+name+'を作れる。例えば'+draw.map(tileName).join('・')+'を順に引き、途中で'+cut.map(tileName).join('・')+'を順に切る。'+label(b)+'からは同じ回数でこの役の形を作れない（4面子1雀頭、未見牌の枚数に基づく例。鳴き・他家の介入なし）',true);
+  }
+  if(unresolved&&analysis?.runs){
+    const {x,y,run,draw,cut}=analysis.runs;
+    fact('孤立牌の順子変化','最短の'+draw.length+'ツモで和了形にする場合、'+label(a)+'で残す'+tileName(b.p)+'を使える順子は'+x+'種類。'+label(b)+'で残す'+tileName(a.p)+'は'+y+'種類。例えば'+label(a)+'から'+draw.map(tileName).join('・')+'を順に引き、途中で'+cut.map(tileName).join('・')+'を順に切ると'+run.map(tileName).join('')+'ができる（未見牌での形の比較。鳴き・他家の介入なし）',true);
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -294,6 +305,12 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   if(miaiA&&!advantage&&!a.threats&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=8){
     job.deep=true;
     const menfeng='東南西北'.indexOf(a.seatWind),zhuangfeng='東南西北'.indexOf(a.roundWind);
+    if(menfeng>=0&&zhuangfeng>=0&&a.shanten<=3&&s.wall>=4*(a.shanten+1)&&d>=0){
+      job.equal=a.total===b.total;
+      job.values=['z5','z6','z7','z'+(menfeng+1),'z'+(zhuangfeng+1)];
+      job.simpleOK=a.publicOwn.every(p=>p[0]!=='z'&&!/[19]$/.test(p))&&
+        (!job.melds.length||matchRules(matchFormat('south'),rule)['クイタンあり']);
+    }
     if(a.shanten===1&&s.wall>8&&menfeng>=0&&zhuangfeng>=0&&s.dora?.length&&
        !job.melds.some(m=>m.includes('0'))&&![a,b].some(r=>r.p[1]==='0'))
       job.score={menfeng,zhuangfeng,rule:matchRules(matchFormat('south'),rule),baopai:[...s.dora]};

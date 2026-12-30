@@ -1,3 +1,4 @@
+import {yakuPath,isolatedRuns} from './yaku-path.js?v=0.58.8';
 // Public tile counts include the original 14 tiles. Never return discarded tiles
 // to the pool, and subtract the hypothetical draw exactly once.
 const kind=p=>p.slice(0,2).replace('0','5');
@@ -98,6 +99,11 @@ export function compareShapes(job){
     result.blocks=[shape(a),shape(b)];
     if((a.shanten<=2&&wall>=4||job.deep&&wall>=8)&&a.tiles.length&&b.tiles.length)
       result.future=[future(a,job),future(b,job)];
+    if(job.values){
+      result.yaku=yakuPath(job);
+      if(result.yaku)result.counter=yakuPath({...job,a:b,b:a});
+      if(!result.yaku)result.runs=isolatedRuns(job);
+    }
   }
   return result;
 }
