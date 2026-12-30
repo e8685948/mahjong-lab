@@ -95,3 +95,16 @@ test('count each unseen connector once and require a live completion',()=>{
     assert.equal(mixedIsolation(s,{...a,...change},b,new Map()),'');
   }
 });
+test('mixed isolated tiles separate two-sided routes from all connectors',()=>{
+  const s=fixture(),a={p:'z3',after:['p5'],total:12,shanten:2};
+  const b={...a,p:'p5',after:['z3']};
+  const seen=new Map([['z3',1],['p5',1],['p4',1],['p7',2]]);
+  const x=mixedIsolation(s,a,b,seen);
+  assert.match(x,/両面を作るツモは未見7枚。4筒を引けば3筒・6筒で順子（未見計8枚）、6筒を引けば4筒・7筒で順子（未見計5枚）/);
+  seen.set('p7',4);
+  const y=mixedIsolation(s,b,a,seen);
+  assert.match(y,/両面を作るツモは未見3枚/);
+  assert.doesNotMatch(y,/6筒を引けば/);
+  seen.set('p3',4);
+  assert.match(mixedIsolation(s,a,b,seen),/両面を作るツモはない/);
+});

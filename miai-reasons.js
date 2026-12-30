@@ -2,8 +2,8 @@ import {openPressure,wallPlan,reserveSeats,safeContinuation} from './open-pressu
 import {directComparison,directTarget} from './hand-change.js?v=0.58.11';
 import {defensePath,openSides} from './defense-path.js?v=0.58.10';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
-import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
-import {trends} from './a-trends.js?v=0.58.2';
+import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.13';
+import {trends} from './a-trends.js?v=0.58.13';
 import {compareShapes} from './shape-lookahead.js?v=0.58.11';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';

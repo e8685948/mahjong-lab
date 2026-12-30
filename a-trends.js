@@ -1,54 +1,49 @@
 // Miai Mahjong by nanomena https://riichi.miai.moe/ — Miai Model License 1.0.
 // Derived from A-only south games. Empty until validated on separate games.
 export const trends={
-  "同種の字牌の重なり/3+/序盤/門前/多い": {
-    "positive": true,
-    "hits": 354,
-    "n": 535
-  },
-  "役牌と客風/3+/序盤/門前/同数": {
-    "positive": true,
-    "hits": 545,
-    "n": 593
-  },
   "孤立牌の両面変化/3+/序盤/門前/同数": {
     "positive": true,
-    "hits": 387,
-    "n": 511
+    "hits": 456,
+    "n": 615
   },
-  "孤立牌の両面変化/3+/序盤/門前/多い": {
+  "同種の字牌の重なり/3+/序盤/門前/多い": {
     "positive": true,
-    "hits": 411,
-    "n": 559
-  },
-  "孤立牌の両面変化/1/序盤/門前/同数": {
-    "positive": true,
-    "hits": 242,
-    "n": 335
-  },
-  "孤立牌の両面変化/2/序盤/門前/多い": {
-    "positive": true,
-    "hits": 258,
-    "n": 350
-  },
-  "役牌と客風/3+/序盤/門前/少ない": {
-    "positive": true,
-    "hits": 368,
-    "n": 435
+    "hits": 427,
+    "n": 645
   },
   "役牌と客風/3+/序盤/門前/多い": {
     "positive": true,
-    "hits": 339,
-    "n": 446
+    "hits": 415,
+    "n": 541
+  },
+  "孤立牌の両面変化/3+/序盤/門前/多い": {
+    "positive": true,
+    "hits": 495,
+    "n": 670
+  },
+  "役牌と客風/3+/序盤/門前/同数": {
+    "positive": true,
+    "hits": 651,
+    "n": 716
   },
   "役牌と客風/2/序盤/門前/同数": {
     "positive": true,
-    "hits": 377,
-    "n": 497
+    "hits": 465,
+    "n": 606
+  },
+  "孤立牌の両面変化/2/序盤/門前/多い": {
+    "positive": true,
+    "hits": 322,
+    "n": 435
+  },
+  "役牌と客風/3+/序盤/門前/少ない": {
+    "positive": true,
+    "hits": 446,
+    "n": 529
   },
   "役牌と客風/2/序盤/門前/多い": {
     "positive": true,
-    "hits": 130,
-    "n": 172
+    "hits": 155,
+    "n": 202
   }
 };

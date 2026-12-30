@@ -98,6 +98,13 @@ export function mixedIsolation(s,a,b,seen){
   if(!draws.size)return '';
   const tiles=[...draws],n=tiles.reduce((sum,t)=>sum+left(t),0);
   const keepSuit=label(honor)+'で残す'+tileName(p)+'にくっついて順子のターツになるのは'+tiles.map(t=>tileName(t)).join('・')+'（未見計'+n+'枚）';
+  // Show the local sequence only. Neither end is necessarily a winning tile.
+  const good=links(p,seen);
+  const routes=good.map(({q})=>{
+    const lo=Math.min(+p[1],+q[1]),a=p[0]+(lo-1),b=p[0]+(lo+2);
+    return tileName(q)+'を引けば'+tileName(a)+'・'+tileName(b)+'で順子（未見計'+(left(a)+left(b))+'枚）';
+  });
+  const detail=routes.length?'。このうち両端に未見牌のある両面を作るツモは未見'+good.reduce((n,t)=>n+t.n,0)+'枚。'+routes.join('、'):'。この中に両端に未見牌のある両面を作るツモはない';
   const keepHonor=label(suit)+'なら'+type+'の'+tileName(h)+'を残せる（重ねる牌は未見'+left(h)+'枚）';
-  return (a===honor?[keepSuit,keepHonor]:[keepHonor,keepSuit]).join('。');
+  return (a===honor?[keepSuit+detail,keepHonor]:[keepHonor,keepSuit+detail]).join('。');
 }
