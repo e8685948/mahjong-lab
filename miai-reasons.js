@@ -42,6 +42,44 @@ function furitenReason(s,r,info){
     (info.waits.length>1?'（他の待ちも含む）':'');
 }
 
+// Compare ordinary ron options after the same hypothetical draw. A draw
+// that already completes the hand is never presented as a reason to pass.
+function widerWait(s,a,b,seen,rule){
+ if(!(s.wall>=4)||!s.hand.melds?.some(m=>/[+=-]/.test(m))||
+    a.reach||b.reach||a.furiten||b.furiten||kind(a.p)===kind(b.p)||
+    !a.total||names(a.tiles)!==names(b.tiles))return '';
+ const hands=[hand(s,a),hand(s,b)],U=Majiang.Util;
+ const old=new Set(hands.flatMap(h=>U.tingpai(h)));
+ const river=new Set(s.seats[0].river.map(kind));
+ function best(r,h,draw){
+  const drawn=h.clone().zimo(draw);
+  let top={n:a.total};
+  for(const cut of drawn.get_dapai()??[]){
+   const end=drawn.clone().dapai(cut);
+   if(U.xiangting(end)!==0)continue;
+   const waits=U.tingpai(end);
+   if(waits.some(p=>river.has(p)||p===kind(r.p)||p===kind(cut)))continue;
+   const tiles=waits.map(p=>({p,count:4-(seen.get(p)??0)-Number(p===draw)})).filter(t=>t.count>0);
+   if(count(tiles)<=top.n)continue;
+   const after=r.after.concat(draw);
+   after.splice(after.indexOf(kind(cut)),1);
+   const info=ron(s,{...r,after,tiles},rule);
+   if(info?.total>top.n)top={n:info.total,cut,tiles:info.wins};
+  }
+  return top;
+ }
+ for(const suit of 'mps')for(let i=1;i<=9;i++){
+  const draw=suit+i;
+  if(old.has(draw)||seen.get(draw)>=4)continue;
+  const x=best(a,hands[0],draw),y=best(b,hands[1],draw);
+  if(x.n===y.n)continue;
+  const [r,t,other]=x.n>y.n?[a,x,b]:[b,y,a];
+  const low=Math.min(x.n,y.n);
+  return '他家の動きがない場合、次に'+tileName(draw)+'を引く例では、'+label(r)+'の後に打'+tileName(t.cut)+'で'+names(t.tiles)+'待ち（通常のロン役あり・未見'+t.n+'枚）。'+label(other)+'の後は同じツモから最大'+low+'枚（赤と通常の5は合算）';
+ }
+ return '';
+}
+
 const undecided='この比較だけでは推奨の決め手は分からない';
 export function enrich(base,analysis){
   const {a,b}=base.job;
@@ -176,6 +214,10 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     else if(rb&&ra&&!a.furiten&&!b.furiten&&ra.total!==rb.total)
       msg+='。'+label(a)+'なら通常のロンで役がつく未見牌が'+Math.abs(ra.total-rb.total)+'枚'+(ra.total>rb.total?'多い':'少ない');
     add('待ち',msg,!!(ra&&rb&&ra.total>rb.total));
+    if(miaiA&&ra&&rb&&ra.total===a.total&&rb.total===b.total){
+      const change=widerWait(s,a,b,seen,rule);
+      if(change)add('待ち替え',change);
+    }
     if(a.reach!==b.reach&&(a.reach||b.shanten===0))add('立直判断',a.reach?'立直で役がつく一方、以後は原則ツモ切り':'立直を保留し、待ち替えや守備に回る余地を残す',true);
   }
   if(miaiA&&(!advantage||cohort)){

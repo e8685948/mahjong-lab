@@ -52,3 +52,19 @@ test('invalid reaction state, no actual calls and winning decisions keep existin
  assert.equal(summary(s,'hora',['ponz555+']).intent.length,0);
  assert.equal(summary(s,'pass',['ponz666+']).intent.length,0);
 });
+test('unchanged shanten after pon opens a legal chi with ordinary yaku',()=>{
+ const s=make(['m1','m2','m3','p3','p4','p5','s2','s3','s5','s6','z5','z5','z7']);
+ const key='ponz555+',list=[{key,label:key,prob:.8},{key:'pass',label:'pass',prob:.2}];
+ const run=(model='miai-A')=>adviceSummary(s,list,[],{model,legalCalls:[key],rule:'lab'});
+ const a=run(),b=run('miai-B');
+ assert.equal(a.best.prob,.8);
+ assert.deepEqual(a.callRows,b.callRows);
+ assert.match(a.intent.join('。'),/上家の1索をチーして打5索で6索の役あり聴牌/);
+ assert.doesNotMatch(b.intent.join('。'),/上家の1索/);
+ s.seats[0].river=['s6'];
+ assert.doesNotMatch(run().intent.join('。'),/打5索で6索/);
+ s.seats[0].river=[];s.seats[2].river=Array(4).fill('s1');
+ assert.doesNotMatch(run().intent.join('。'),/上家の1索/);
+ s.wall=4;
+ assert(!run().axes.includes('鳴きの変化'));
+});

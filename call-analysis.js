@@ -63,9 +63,35 @@ function oneCall(s,h,key,seen,rules){
   return choices.length?{...choices[0],key,type,choices,kan:false}:null;
  }catch{return null;}
 }
+// A concrete continuation, not a prediction of another player's discard.
+function nextCall(s,h,c,seen,rules){
+ const base=h.clone().fulou(CALL.exec(c.key)[2]).dapai(c.discard);
+ const river=s.seats[0].river??[];
+ const params=Majiang.Util.hule_param({rule:rules,zhuangfeng:'東南西北'.indexOf(s.round[0]),menfeng:'東南西北'.indexOf(s.seats[0].wind)});
+ function route(hand,p,fn,own){
+  for(const group of fn(rules,hand,p+'-',s.wall)??[]){
+   const opened=hand.clone().fulou(group);
+   for(const cut of Majiang.Game.get_dapai(rules,opened)??[]){
+    const end=opened.clone().dapai(cut);
+    if(Majiang.Util.xiangting(end)!==0)continue;
+    const waits=Majiang.Util.tingpai(end);
+    if(waits.some(t=>own.has(t)||t===kind(cut)))continue;
+    const live=waits.filter(t=>(seen.get(t)??0)+Number(t===p)<4&&Majiang.Util.hule(end,t+'+',params)?.hupai?.some(y=>!y.name.includes('ドラ')));
+    if(live.length)return '打'+tileName(cut)+'で'+live.map(tileName).join('・')+'の役あり聴牌';
+   }
+  }
+ }
+ for(const {p} of c.tiles){
+  for(const [verb,fn] of [['ポン',Majiang.Game.get_peng_mianzi],['チー',Majiang.Game.get_chi_mianzi]]){
+   const line=route(base,p,fn,new Set([...river,c.discard].map(kind)));
+   if(!line||route(h,p,fn,new Set(river.map(kind))))continue;
+   return '一向聴のままでも、鳴いた後なら上家の'+tileName(p)+'を'+verb+'して'+line+'に取れる。見送り後の今の形では同じ鳴きで役あり聴牌に取れない（捨て牌フリテンを除く）';
+  }
+ }
+}
 // Older records: only reconstruct when the actual last river tile is known;
 // otherwise use the explicitly recorded/AI-reported calls, not imagined ones.
-export function analyzeCallReasons(s,best,list,seen,{legalCalls,played,rule='lab'}={}){
+export function analyzeCallReasons(s,best,list,seen,{legalCalls,played,rule='lab',miaiA=false}={}){
  if(!s?.hand||!Array.isArray(s.hand.tiles)||s.hand.draw||s.seats?.length!==4||s.seats[0].riichi||
    s.hand.tiles.length+(s.hand.melds??[]).length*3!==13||!(best.key==='pass'||isReactionCall(best.key)))return null;
  try{
@@ -88,6 +114,11 @@ export function analyzeCallReasons(s,best,list,seen,{legalCalls,played,rule='lab
   if(best.key==='pass'&&!gain&&!c.kan){
    if(c.shanten>pass.shanten||c.shanten===pass.shanten&&c.total<pass.total)facts.push('見送る方が手の進みやすさを保てる');
    else facts.push('鳴いても向聴数と受け入れは改善しない');
+  }
+  if(miaiA&&currentDiscard(s)&&!c.kan&&pass.shanten===1&&c.shanten===1&&s.wall>=5&&
+     '東南西北'.includes(s.round?.[0])&&'東南西北'.includes(s.seats[0].wind)){
+   const line=nextCall(s,h,c,seen,rules);
+   if(line){axis.push('鳴きの変化');facts.push(line);}
   }
   const newYaku=c.yakuMelds.filter(y=>!pass.yakuMelds.includes(y));
   if(newYaku.length){axis.push('役');facts.push(callName(c.key)+'で役牌（'+newYaku.join('・')+'）の面子を確保');}

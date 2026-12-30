@@ -98,3 +98,22 @@ test('Miai A shows seven pairs distance and distinguishes double winds',()=>{
   s.round='南1局';s.seats[2].river=['z2'];
   assert.match(line(),/未見1枚、場風・自風で計2翻/);
 });
+test('open equal waits: compare yaku-bearing redraws using public counts only',()=>{
+  const s=view('m123z11p345566');
+  s.hand.melds=['z777+'];
+  const run=()=>explain(s,'dp6_','dp3','','miai-A');
+  assert.match(run(),/待ちは同じ.*次に2筒.*打6筒の後に打5筒で1筒・4筒・7筒.*未見11枚.*打3筒.*最大7枚/);
+  assert.doesNotMatch(explain(s,'dp6_','dp3','','miai-B'),/同じツモから/);
+  s.seats[1].hand=['p1','p1'];s.wallOrder=['p2'];
+  assert.match(run(),/未見11枚/);
+  s.seats[2].river=['p1'];
+  assert.match(run(),/未見10枚/);
+  s.seats[0].river=['p1'];
+  assert.doesNotMatch(run(),/打5筒で1筒・4筒・7筒/);
+  s.seats[0].river=[];s.seats[1].river=Array(4).fill('p2');
+  assert.doesNotMatch(run(),/次に2筒/);
+  s.seats[1].river=[];s.wall=3;
+  assert.doesNotMatch(run(),/同じツモから/);
+  s.wall=20;s.hand.melds=['z333+'];
+  assert.doesNotMatch(run(),/同じツモから/);
+});

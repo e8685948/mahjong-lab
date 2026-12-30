@@ -1,8 +1,8 @@
 import {orderedActions} from './policy-order.js?v=0.56.0';
-import {explainPair} from './miai-reasons.js?v=0.58.4';
+import {explainPair} from './miai-reasons.js?v=0.58.5';
 import { meldParts, tileName } from './game-adapter.js?v=0.7.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
-import {analyzeCallReasons} from './call-analysis.js?v=0.55.8';
+import {analyzeCallReasons} from './call-analysis.js?v=0.58.5';
 import {learnedEvidence} from './learned-reason.js?v=0.55.7';
 
 const tilePattern=/^(?:[mps][0-9]|z[1-7])/;
@@ -201,7 +201,7 @@ export function adviceSummary(snapshot,list,rows,{focused=false,deferShapes=fals
   const phase=row||ranked.some(a=>/^[dr][mpsz][0-9]_?$/.test(a.key))?'打牌':
     best.key==='hora'?'和了判断':/^(ankan|kakan)/.test(best.key)?'カン判断':'鳴き・見送り';
   if(phase==='鳴き・見送り'&&!row){
-    const call=analyzeCallReasons(snapshot,best,ranked,knownTiles(snapshot??{}),{legalCalls,played,rule});
+    const call=analyzeCallReasons(snapshot,best,ranked,knownTiles(snapshot??{}),{legalCalls,played,rule,miaiA:model==='miai-A'});
     if(call)return {best,next,row,turn,phase,axes:call.axes,learned:false,intent:call.facts,callRows:call.rows};
   }
   // Do not guess omitted policy scores or label an incomplete list exhaustive.
