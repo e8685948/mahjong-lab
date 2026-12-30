@@ -27,3 +27,5 @@ dialog.drill{box-sizing:border-box;margin:auto;width:min(96vw,696px);max-width:9
 .dr-result p{margin:3px 0}
 @media(min-width:620px){.dr-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-height:480px){dialog.drill{padding:6px 12px;font-size:12px;max-height:98dvh}.dr-grid{margin:3px 0 6px}.dr-river{max-width:120px}.drill button:not(.tile){min-height:32px;margin:0}.dr-hand .tile{max-width:32px}.dr-result{margin:3px 0;padding:4px}}
+
+.dr-dora-line{flex-wrap:wrap;gap:3px 8px}.dr-dora-pair{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;font-size:clamp(10px,2.6vw,13px)}.drill .dr-dora-pair .tile{width:clamp(17px,4.6vw,29px);flex:none}

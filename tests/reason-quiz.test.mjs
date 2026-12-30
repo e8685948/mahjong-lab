@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {deriveHypothesis,loadState,saveAnswer,exportAnswers,STORAGE_KEY,DECK_KEY,readDeck,mergeDeck} from '../reason-quiz-store.js';
+import {deriveHypothesis,loadState,saveAnswer,exportAnswers,STORAGE_KEY,DECK_KEY,readDeck,mergeDeck,previewAnswerRestore,restoreAnswers} from '../reason-quiz-store.js';
 import '../vendor/core.js';
 import {analyzeDiscards} from '../tile-analysis.js';
 // Synthetic test fixture; no actual research game or private answer committed.
@@ -37,4 +37,44 @@ test('answers survive reloading and editing, export binds exact original case',(
  const e=exportAnswers(loadState(storage),cases);assert.equal(e.items.length,2);assert.equal(e.items[0].case.id,e.items[0].answer.id);
  assert.throws(()=>saveAnswer(storage,s,cases[0].id,' '));
  map.set(STORAGE_KEY,'not-json');assert.throws(()=>loadState(storage));assert.equal(map.get(STORAGE_KEY),'not-json');
+});
+test('answer backup restores only matching cases and regenerates unverified hypotheses',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const s=saveAnswer(storage,loadState(storage),cases[0].id,'タンヤオ','2026-12-28T00:00:00Z');
+ const backup=exportAnswers({...s,answers:{...s.answers,[cases[1].id]:{id:cases[1].id,reason:'現物を残す',hypothesis:{status:'verified'},updatedAt:'2026-12-28T00:00:00Z'}}},cases);
+ let result=previewAnswerRestore({version:1,answers:{}},cases,backup);
+ assert.equal(result.newAnswers.length,2);
+ assert.equal(result.newAnswers[1].hypothesis.status,'unverified');
+ assert.deepEqual(result.newAnswers[1].hypothesis.axes,['defense']);
+ assert.equal(previewAnswerRestore(s,[cases[0]],backup).missing.length,1);
+ assert.equal(previewAnswerRestore(s,[{...cases[0],selected:{...cases[0].selected,prob:.8}}],backup).mismatched.length,1);
+ const restored=restoreAnswers(storage,s,cases,backup);
+ assert.equal(restored.restored,1);
+ assert.equal(loadState(storage).answers[cases[1].id].reason,'現物を残す');
+ assert.equal(restoreAnswers(storage,restored.state,cases,backup).restored,0);
+});
+test('answer backup restores new responses without overwriting conflicts unless explicitly chosen',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const s=saveAnswer(storage,loadState(storage),cases[0].id,'現物');
+ const backup=exportAnswers({version:1,answers:{[cases[0].id]:{id:cases[0].id,reason:'良形'},[cases[1].id]:{id:cases[1].id,reason:'役牌'}}},cases);
+ let r=restoreAnswers(storage,s,cases,backup);
+ assert.equal(r.restored,1);
+ assert.equal(r.preview.conflicts.length,1);
+ assert.equal(r.state.answers[cases[0].id].reason,'現物');
+ assert.equal(r.state.answers[cases[1].id].reason,'役牌');
+ r=restoreAnswers(storage,r.state,cases,backup,{overwriteConflicts:true});
+ assert.equal(r.restored,1);assert.equal(loadState(storage).answers[cases[0].id].reason,'良形');
+});
+test('malformed, duplicate, mismatched and failed-write backups never silently mutate existing answers',()=>{
+ const map=new Map(),storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ const s=saveAnswer(storage,loadState(storage),cases[0].id,'既存');
+ const backup=exportAnswers({version:1,answers:{[cases[1].id]:{id:cases[1].id,reason:'タンヤオ'}}},cases), before=map.get(STORAGE_KEY);
+ for(const malformed of [{...backup,items:[backup.items[0],backup.items[0]]},{...backup,items:[{...backup.items[0],answer:{id:cases[0].id,reason:'誤ID'}}]},{...backup,items:[{...backup.items[0],answer:{id:cases[1].id,reason:' '}}]}]){
+  assert.throws(()=>restoreAnswers(storage,s,cases,malformed));assert.equal(map.get(STORAGE_KEY),before);
+ }
+ assert.equal(restoreAnswers(storage,s,[cases[0]],backup).restored,0);
+ assert.equal(restoreAnswers(storage,s,[cases[0],{...cases[1],selected:{...cases[1].selected,prob:.8}}],backup).restored,0);
+ const failure={...storage,setItem:()=>{throw Error('QuotaExceededError')}};
+ assert.throws(()=>restoreAnswers(failure,s,cases,backup),/QuotaExceededError/);
+ assert.equal(map.get(STORAGE_KEY),before);assert.equal(s.answers[cases[1].id],undefined);
 });

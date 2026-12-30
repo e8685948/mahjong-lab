@@ -9,7 +9,8 @@ const {friendPerspective,analyzeReplay}=await import('../replay-analysis.js');
 test('classic engines play and recommend legal discards in a shared replay',async()=>{
   const engines=['efficiency','pressure'];
   const players=[...engines,...engines].map(dennoPlayer);
-  const rule=Majiang.rule({'場数':1,'連荘方式':0,'延長戦方式':0,'トビ終了あり':false});
+  // Disable abortive draws as well as ordinary dealer repeats: the replay fixture must have exactly four hands.
+  const rule=Majiang.rule({'場数':1,'連荘方式':0,'延長戦方式':0,'トビ終了あり':false,'途中流局あり':false});
   const review=new Majiang.Game(players,()=>{},rule).do_sync()._paipu;
   assert.equal(review.log.length,4);
   const seats=review.player.map(name=>({name}));

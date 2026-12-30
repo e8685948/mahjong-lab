@@ -15,6 +15,11 @@ export function doraIndicators(indicators){
   return map;
 }
 
+// One pair per visible indicator preserves duplicates and the displayed red tile.
+export function doraDisplayPairs(indicators){
+  return (indicators??[]).flatMap(indicator=>[...doraIndicators([indicator]).keys()].map(dora=>({indicator,dora})));
+}
+
 export function doraForTile(p,displayed){
   const base=kindOf(p);
   if(!base)return null;

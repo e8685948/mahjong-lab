@@ -62,3 +62,42 @@ export function mergeDeck(storage,raw){
  storage.setItem(DECK_KEY,JSON.stringify({version:1,cases}));
  return cases;
 }
+
+// An answer backup may only restore to an already imported, identical question.
+// Rebuild hypotheses from the reason, never trust metadata supplied by the file.
+function stable(value){
+ if(Array.isArray(value))return '['+value.map(stable).join(',')+']';
+ if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stable(value[k])).join(',')+'}';
+ return JSON.stringify(value);
+}
+export function previewAnswerRestore(state,cases,raw){
+ const data=typeof raw==='string'?JSON.parse(raw):raw;
+ if(data?.version!==1||data.kind!=='mahjong-lab-reason-hypotheses'||!Array.isArray(data.items)||data.items.length>10000)throw Error('回答ファイルの形式が正しくありません');
+ const imported=readDeck(JSON.stringify({version:1,cases:data.items.map(x=>x?.case)}));
+ const current=new Map(cases.map(c=>[c.id,c]));
+ const result={newAnswers:[],conflicts:[],same:[],missing:[],mismatched:[]};
+ for(let i=0;i<data.items.length;i++){
+  const c=imported[i],a=data.items[i]?.answer;
+  if(!a||a.id!==c.id||typeof a.reason!=='string'||!a.reason.trim()||a.reason.trim().length>4000)throw Error('回答のIDまたは理由が正しくありません');
+  const reason=a.reason.trim();
+  const existing=current.get(c.id);
+  if(!existing){result.missing.push(c.id);continue}
+  if(stable(existing)!==stable(c)){result.mismatched.push(c.id);continue}
+  const previous=state.answers[c.id];
+  const next={id:c.id,reason,hypothesis:deriveHypothesis(reason),updatedAt:typeof a.updatedAt==='string'&&Number.isFinite(Date.parse(a.updatedAt))?a.updatedAt:new Date().toISOString()};
+  if(previous?.reason===reason)result.same.push(c.id);
+  else if(previous)result.conflicts.push(next);
+  else result.newAnswers.push(next);
+ }
+ return result;
+}
+export function restoreAnswers(storage,state,cases,raw,{overwriteConflicts=false}={}){
+ const preview=previewAnswerRestore(state,cases,raw);
+ const changes=[...preview.newAnswers,...(overwriteConflicts?preview.conflicts:[])];
+ if(!changes.length)return {state,restored:0,preview};
+ const next={version:1,answers:{...state.answers}};
+ for(const a of changes)next.answers[a.id]=a;
+ // One atomic localStorage write: failure leaves the previous state untouched.
+ storage.setItem(STORAGE_KEY,JSON.stringify(next));
+ return {state:next,restored:changes.length,preview};
+}

@@ -1,4 +1,4 @@
-import { openDrill } from './review-drill.js?v=0.58.0';
+import { openDrill } from './review-drill.js?v=0.58.3';
 import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.56.1';
 import {newAudit,recordMiai,auditLines} from './miai-audit.js?v=0.56.0';
 import {LiveAdvisor} from './live-advisor.js?v=0.56.0';

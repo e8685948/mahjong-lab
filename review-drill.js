@@ -1,4 +1,4 @@
-import { doraIndicators, doraForTile } from './dora-tile.js';
+import { doraIndicators, doraForTile, doraDisplayPairs } from './dora-tile.js?v=0.58.3';
 import { BAD_RELATIVE_CUTOFF } from './review-metrics.js?v=0.14.0';
 
 const discard=/^[dr](?:[mps]\d|z[1-7])_?$/;
@@ -92,7 +92,7 @@ export function openDrill(options){
       const dora=doraIndicators(s.dora);
       const face=p=>tile(p,{dora:doraForTile(p,dora)});
       const info=line(create('b','',s.round+' '+(s.honba??0)+'本場・'+turn+'巡目'),btn('一覧へ',report));
-      const indicators=line(create('span','','残り'+s.wall+'枚　供託'+(s.sticks??0)+'本　ドラ表示'),...s.dora.map(p=>tile(p)));
+      const indicators=line(create('span','','残り'+s.wall+'枚　供託'+(s.sticks??0)+'本'),...doraDisplayPairs(s.dora).map(({indicator,dora:actual})=>{const pair=create('span','dr-dora-pair');pair.append(create('span','','ドラ表示牌'),tile(indicator),create('span','','→ ドラ'),tile(actual));return pair}));indicators.classList.add('dr-dora-line');
       const grid=create('div','dr-grid');
       for(const [j,seat] of s.seats.entries()){
         const box=create('section'),river=create('div','dr-river');

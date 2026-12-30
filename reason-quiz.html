@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark">
-<title>何切る・理由研究 | Mahjong Lab</title><link rel="stylesheet" href="./reason-quiz.css?v=0.57.4"></head>
-<body><main class="rq-shell"><header class="rq-header"><a href="./?v=0.57.4" class="rq-back">‹ 麻雀ラボ</a><span class="rq-brand">雀　MAHJONG LAB</span></header>
+<title>何切る・理由研究 | Mahjong Lab</title><link rel="stylesheet" href="./reason-quiz.css?v=0.58.3"></head>
+<body><main class="rq-shell"><header class="rq-header"><a href="./?v=0.58.3" class="rq-back">‹ 麻雀ラボ</a><span class="rq-brand">雀　MAHJONG LAB</span></header>
 <h1>何切る・理由研究</h1><p class="rq-sub">Miai Aが選んだ打牌の理由を考え、仮説として記録しよう。</p>
-<section class="rq-card"><label for="rq-import" class="rq-label">実対局の問題ファイルを読み込む</label><input id="rq-import" type="file" accept=".json,application/json"><p id="rq-import-status" class="rq-muted" role="status">くもこから受け取った問題JSONを選択してください。追加分も同じ操作で読み込めます。</p></section><div id="rq-loading" role="status">問題ファイルを読み込んでください。</div>
+<section class="rq-card"><label for="rq-import" class="rq-label">問題ファイル・回答バックアップを読み込む</label><input id="rq-import" type="file" accept=".json,application/json"><p id="rq-import-status" class="rq-muted" role="status">くもこから受け取った問題JSONを選択してください。追加分も同じ操作で読み込めます。回答JSONは問題を読み込んだ後に復元できます。</p><section id="rq-restore-preview" hidden aria-label="回答復元の確認"><h3>回答復元の確認</h3><p id="rq-restore-summary" role="status"></p><ul id="rq-restore-conflicts"></ul><div class="rq-controls"><button id="rq-restore-keep" class="rq-primary" type="button">新規のみ復元</button><button id="rq-restore-overwrite" type="button" hidden>競合も上書き</button><button id="rq-restore-cancel" type="button">キャンセル</button></div></section></section><div id="rq-loading" role="status">問題ファイルを読み込んでください。</div>
 <section id="rq-study" hidden>
 <div class="rq-progress"><span id="rq-progress"></span><label for="rq-select">局面を選ぶ</label><select id="rq-select"></select></div>
 <section class="rq-board" aria-label="対局の局面">
@@ -23,4 +23,4 @@
 <section class="rq-card"><h2>仮説の記録</h2><p id="rq-count"></p><div id="rq-summary"></div><button id="rq-export" type="button">くもこに渡す・JSON</button><p class="rq-muted">理由はこの端末に保存されます。JSONを共有すると、くもこが他の対局データと照合できます。自動送信は行いません。</p></section>
 </section>
 <footer>出題元：Miai Mahjong by nanomena（<a href="https://riichi.miai.moe/">Miai</a>）の実モデル4席・半荘自動対局。本人視点と公開情報のみ。</footer></main>
-<script type="module" src="./reason-quiz.js?v=0.57.4"></script></body></html>
+<script type="module" src="./reason-quiz.js?v=0.58.3"></script></body></html>
