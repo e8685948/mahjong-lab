@@ -1,3 +1,4 @@
+import {openPressure,wallPlan,reserveSeats,safeContinuation} from './open-pressure.js?v=0.58.12';
 import {directComparison,directTarget} from './hand-change.js?v=0.58.11';
 import {defensePath,openSides} from './defense-path.js?v=0.58.10';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
@@ -236,6 +237,40 @@ export function enrich(base,analysis){
     fact('手替わり','両候補と同じ牌と、同じ色で前後2つまでの数牌のうち、どちらも向聴数が進まないツモを比較。受け入れが広がるのは'+label(a)+'で未見'+left+'枚、'+label(b)+'で'+right+'枚。例えば'+tileName(e.p)+'を引くと、'+label(a)+'の後は打'+tileName(e.cut)+'で'+n+'枚から'+e.n+'枚に増え、'+label(b)+'の後は最大'+n+'枚（向聴数を維持、赤と通常の5は合算）',true);
     fact('残り巡数','鳴き・槓・途中の和了がなければ自分のツモは残り'+turns+'回。手替わりに1回使うと残り'+(turns-1)+'回で、聴牌までに最低'+a.shanten+'回の有効なツモが必要');
   }
+  if(unresolved&&base.job.open&&!analysis?.counter){
+    const o=base.job.open;
+    const lead=o.wind+'家は'+o.calls+'副露・捨て牌'+o.turn+'枚。';
+    const note=base.job.showHistory?'Miai A四席の半荘で、'+(o.calls===1?'1副露':'2副露以上')+'・捨て牌10枚以上の初回は'+o.history.n+'半荘中'+o.history.near+'件が聴牌か1向聴。現在の聴牌は不明':'現在の聴牌は不明';
+    if(o.gain){
+      fact('副露者の現物',lead+tileName(a.p)+'はこの相手の現物で、'+tileName(b.p)+'は河にない。他家への安全は別。'+note,true);
+    }else if(analysis?.future&&o.common.length){
+      const moves=r=>(r.choices??[]).filter(t=>t.cuts.some(p=>o.common.includes(p)));
+      const [x,y]=analysis.future.map(moves);
+      const n=xs=>xs.reduce((v,t)=>v+t.count,0);
+      const ex=x.find(t=>!y.some(q=>q.draw===t.draw));
+      if(ex&&n(x)>n(y)){
+        const cut=ex.cuts.find(p=>o.common.includes(p));
+        fact('副露者への備え',lead+o.coverage.map(w=>w+'家').join('・')+'の現物で手を進め、'+(a.shanten===1?'捨て牌によるフリテンを避けて待ち':'受け入れ')+'を最大にできるツモは、'+label(a)+'で未見'+n(x)+'枚、'+label(b)+'で'+n(y)+'枚。例えば'+label(a)+'の後に'+tileName(ex.draw)+'を引くと、現物の'+tileName(cut)+'を切って'+ex.best+'枚。今切る牌の安全は別。'+note,true);
+      }
+    }
+  }
+  if(unresolved&&base.job.reserve&&!analysis?.counter){
+    const c=safeContinuation(base.job,analysis?.future);
+    if(c){
+      const goal=a.shanten===1?'捨て牌によるフリテンを避けて待ち':'受け入れ';
+      fact('現物と受け入れ','今の受け入れは狭くなるが、次に'+c.wind+'家の現物を切って手を進め、'+goal+'を最大にできるツモは'+label(a)+'で未見'+c.left+'枚、'+label(b)+'で'+c.right+'枚。例えば'+tileName(c.draw)+'を引くと、'+label(a)+'の後は残した現物の'+tileName(c.kept)+'切りで最大'+c.best+'枚。'+label(b)+'の後に最大となる打牌（'+c.other.map(tileName).join('・')+'）はこの相手の河にない。今切る牌の安全は別',true);
+    }
+  }
+  if(unresolved&&base.job.options&&!base.job.options.safe&&!analysis?.counter){
+    const plan=wallPlan(base.job,analysis?.future);
+    if(plan){
+      const {lines:[x,y],turns}=plan;
+      const pct=z=>(100*z.chance).toFixed(1)+'%';
+      if(Math.abs(x.chance-y.chance)>=0.005){
+        fact('山と残り巡数','未見牌を均等に配分すると、有効牌が山に残る推定枚数は'+label(a)+'で'+x.expected.toFixed(1)+'枚、'+label(b)+'で'+y.expected.toFixed(1)+'枚。次に有効牌を引いて受け入れを最大にし、残り'+(turns-1)+'回のツモでさらに向聴数を進める確率は順に'+pct(x)+'、'+pct(y)+'（最初のツモも含む試算。手替わり・鳴き・槓・他家の和了なし）',x.chance>y.chance);
+      }
+    }
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -400,7 +435,13 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   }
   if(miaiA&&!advantage&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=8&&d>=0){
     const threats=s.seats.slice(1).filter(t=>t.riichi);
-    if(!threats.length)job.options={};
+    if(!threats.length){
+      job.options={};
+      const reserve=reserveSeats(s,a,b);
+      if(reserve?.length)job.reserve=reserve;
+      const open=openPressure(s,a,b);
+      if(open){job.open=open;job.showHistory=cohort;}
+    }
     else if(x.size===y.size&&[...y].every(w=>x.has(w))){
       const rivers=threats.map(t=>new Set((t.river??[]).map(kind)));
       job.options={safe:[...rivers[0]].filter(p=>rivers.every(r=>r.has(p)))};
