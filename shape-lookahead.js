@@ -1,3 +1,4 @@
+import {handChange} from './hand-change.js?v=0.58.11';
 import {callPath} from './call-path.js?v=0.58.9';
 import {yakuPath,isolatedRuns} from './yaku-path.js?v=0.58.8';
 // Public tile counts include the original 14 tiles. Never return discarded tiles
@@ -126,6 +127,7 @@ export function compareShapes(job){
       result.yaku=yakuPath(job);
       if(result.yaku)result.counter=yakuPath({...job,a:b,b:a});
       if(!result.yaku)result.runs=isolatedRuns(job);
+      if(job.equal&&!result.yaku&&!result.runs&&!result.calls&&!job.defense)result.change=handChange(job);
     }
   }
   return result;

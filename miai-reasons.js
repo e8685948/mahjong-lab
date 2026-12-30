@@ -1,8 +1,9 @@
+import {directComparison,directTarget} from './hand-change.js?v=0.58.11';
 import {defensePath,openSides} from './defense-path.js?v=0.58.10';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
 import {trends} from './a-trends.js?v=0.58.2';
-import {compareShapes} from './shape-lookahead.js?v=0.58.10';
+import {compareShapes} from './shape-lookahead.js?v=0.58.11';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -222,6 +223,19 @@ export function enrich(base,analysis){
     const show=groups=>groups.length?groups.map(g=>g.map(tileName).join('')).join('・'):'なし';
     fact('立直への押し引き',wind+'家の立直に対し、現物・筋・4枚見えを考慮してもロンを否定できない両面の形は、'+label(a)+'で'+show(x)+'、'+label(b)+'で'+show(y)+'。両面以外の待ちもあり、形の数だけで放銃率は決まらない',true);
   }
+  if(base.job.target&&analysis?.future&&!analysis.counter){
+    const t=base.job.target;
+    const cmp=directComparison(t,...analysis.future.map(r=>r.choices??[]));
+    if(cmp){
+      const {ex,left,right,lead}=cmp,r=ex.ron;
+      fact('点差と直撃','今の点差が続くと仮定し、'+t.gap+'点上の'+t.wind+'家から立直なしで直撃して逆転できる待ちを作れるツモは、'+label(a)+'で未見'+left+'枚、'+label(b)+'で'+right+'枚。例えば'+label(a)+'から'+tileName(ex.draw)+'を引いて打'+tileName(r.cut)+'、'+tileName(r.wait)+'でロンなら'+r.points+'点。'+t.honba+'本場・供託'+t.sticks+'本を加味して'+lead+'点上回る（赤・一発・裏ドラを除く単独ロンの例）',true);
+    }
+  }
+  if(unresolved&&analysis?.change){
+    const {left,right,example:e,turns,base:n}=analysis.change;
+    fact('手替わり','両候補と同じ牌と、同じ色で前後2つまでの数牌のうち、どちらも向聴数が進まないツモを比較。受け入れが広がるのは'+label(a)+'で未見'+left+'枚、'+label(b)+'で'+right+'枚。例えば'+tileName(e.p)+'を引くと、'+label(a)+'の後は打'+tileName(e.cut)+'で'+n+'枚から'+e.n+'枚に増え、'+label(b)+'の後は最大'+n+'枚（向聴数を維持、赤と通常の5は合算）',true);
+    fact('残り巡数','鳴き・槓・途中の和了がなければ自分のツモは残り'+turns+'回。手替わりに1回使うと残り'+(turns-1)+'回で、聴牌までに最低'+a.shanten+'回の有効なツモが必要');
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -378,6 +392,7 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
        !job.melds.some(m=>m.includes('0'))&&![a,b].some(r=>r.p[1]==='0'))
       job.score={menfeng,zhuangfeng,rule:matchRules(matchFormat('south'),rule),baopai:[...s.dora]};
   }
+  if(job.score)job.target=directTarget(s);
   if(miaiA&&!advantage&&d>=0&&!a.reach&&!b.reach&&a.shanten>0&&a.shanten===b.shanten){
     const defense=defensePath(s,a,b,seen);
     if(defense)job.defense=defense;
