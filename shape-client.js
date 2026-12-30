@@ -18,7 +18,7 @@ function pump(){
     try{job.show(result);}finally{pump();}
   };
   try{
-    worker??=new Worker(new URL('./shape-worker.js?v=0.58.4',import.meta.url),{type:'module'});
+    worker??=new Worker(new URL('./shape-worker.js?v=0.58.7',import.meta.url),{type:'module'});
     worker.onmessage=e=>done(e.data);
     worker.onerror=()=>done(null);
     timer=setTimeout(()=>done(null),8000);

@@ -1,20 +1,35 @@
 // Public tile counts include the original 14 tiles. Never return discarded tiles
 // to the pool, and subtract the hypothetical draw exactly once.
 const kind=p=>p.slice(0,2).replace('0','5');
-export function future(row,{melds,river,seen}){
+export function future(row,{melds,river,seen,score}){
+  const params=score?Majiang.Util.hule_param(score):null;
+  let points=0,example;
   const U=Majiang.Util,base=Majiang.Shoupai.fromString(row.after.join('')+melds.map(m=>','+m).join(''));
   const own=new Set([...river,row.p].map(kind));
   const routes=[],broad=[],memo=new Map();
   let weighted=0,weight=0;
   for(const t of row.tiles){
     const drawn=base.clone().zimo(t.p);
-    let best=0,wide=false,route;
+    let best=0,wide=false,route,value=0,line;
     for(const cut of drawn.get_dapai()??[]){
       const end=drawn.clone().dapai(cut);
       const key=end.toString();
       if(!memo.has(key))memo.set(key,U.xiangting(end)===row.shanten-1?U.tingpai(end):null);
       const waits=memo.get(key);
       if(!waits?.length)continue;
+      // Furiten still permits tsumo. Maximize the sum of points over all
+      // second draws with ONE fixed cut, without seeing the second draw.
+      if(params&&row.shanten===1){
+        let sum=0,win;
+        for(const p of waits){
+          const n=4-(seen.get(p)??0)-Number(p===t.p);
+          if(n<=0)continue;
+          const pts=U.hule(end.clone().zimo(p),null,params)?.defen??0;
+          if(pts&&(!win||pts>win.pts))win={draw:t.p,cut:kind(cut),p,pts};
+          sum+=n*pts;
+        }
+        if(sum>value){value=sum;line=win;}
+      }
       if(row.shanten===1&&waits.some(p=>own.has(p)||p===kind(cut)))continue;
       const live=waits.map(p=>4-(seen.get(p)??0)-Number(p===t.p)).filter(n=>n>0);
       const copies=live.reduce((n,v)=>n+v,0);
@@ -25,12 +40,14 @@ export function future(row,{melds,river,seen}){
       best=Math.max(best,copies);
       if(live.length>=2&&copies>=4)wide=true;
     }
+    points+=value*t.count;
+    if(line&&(!example||line.pts>example.pts))example=line;
     if(route)routes.push(route);
     if(wide)broad.push(t);
     weighted+=best*t.count;
     weight+=t.count;
   }
-  return {routes,broad,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
+  return {routes,broad,weighted,points,example,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
 }
 
 // One possible standard-hand decomposition. Prefer complete sets, then
@@ -79,7 +96,7 @@ export function compareShapes(job){
       return {...x,sets:x.sets+melds.length};
     };
     result.blocks=[shape(a),shape(b)];
-    if(a.shanten<=2&&wall>=4&&a.tiles.length&&b.tiles.length)
+    if((a.shanten<=2&&wall>=4||job.deep&&wall>=8)&&a.tiles.length&&b.tiles.length)
       result.future=[future(a,job),future(b,job)];
   }
   return result;

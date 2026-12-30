@@ -1,6 +1,7 @@
+import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.2';
 import {trends} from './a-trends.js?v=0.58.2';
-import {compareShapes} from './shape-lookahead.js?v=0.58.4';
+import {compareShapes} from './shape-lookahead.js?v=0.58.7';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -98,10 +99,27 @@ export function enrich(base,analysis){
       const lead=examples.length?label(a)+'で'+short(examples)+'を引くと、':'';
       fact('待ちの広さ',lead+'捨て牌によるフリテンを避けて2種以上・未見4枚以上の待ちに取れる。こうしたツモは'+label(b)+'の'+v.wide+'枚に対し、'+label(a)+'で'+u.wide+'枚',u.wide>v.wide);
     }else if(u.mean.toFixed(1)!==v.mean.toFixed(1)){
-      const what=a.shanten===1?'捨て牌によるフリテンを除いた待ち':'一向聴からの受け入れ';
-      fact('二手先','次に有効牌を引いて'+what+'が最多になるように切ると、平均は'+label(a)+'で'+u.mean.toFixed(1)+'枚、'+label(b)+'で'+v.mean.toFixed(1)+'枚（未見枚数で加重）',u.mean>v.mean);
+      const what=a.shanten===1?'捨て牌によるフリテンを除いた待ち':a.shanten===2?'一向聴からの受け入れ':(a.shanten-1)+'向聴からの受け入れ';
+      fact('二手先','次に有効牌を引いて'+what+'が最多になるように切ると、平均は'+label(a)+'で'+u.mean.toFixed(1)+'枚、'+label(b)+'で'+v.mean.toFixed(1)+'枚（未見枚数で加重）',u.mean>v.mean&&(a.shanten<3||u.weighted>=v.weighted));
     }else if(unresolved){
       fact('二手先',a.shanten===1?'捨て牌によるフリテンを避けて2種以上・未見4枚以上の待ちに取れるツモも、どちらも'+u.wide+'枚':'有効牌を引いた後の最大受け入れも、どちらも平均'+u.mean.toFixed(1)+'枚（小数第1位まで）');
+    }
+  }
+  if(base.job.deep&&analysis?.future&&(unresolved||a.shanten>=3)){
+    const [u,v]=analysis.future;
+    const unseen=136-[...base.job.seen.values()].reduce((n,x)=>n+x,0);
+    const pairs=unseen*(unseen-1);
+    if(pairs>0&&base.job.score&&u.points!==v.points){
+      const avg=x=>+(x.points/pairs).toFixed(1);
+      const line=u.example;
+      if(line&&avg(u)>avg(v)){
+        fact('二巡の打点','未見牌から順に2枚引き、1枚目で聴牌したらツモ収入の平均が最大になるように切る。2枚目のツモ和了以外を0点とすると平均は'+label(a)+'で'+avg(u)+'点、'+label(b)+'で'+avg(v)+'点。例えば'+label(a)+'から'+tileName(line.draw)+'を引き、打'+tileName(line.cut)+'で'+tileName(line.p)+'ツモなら'+line.pts+'点（途中の鳴き・他家の和了・立直・赤ドラ・本場・供託を除く試算）',true);
+      }
+    }
+    if(a.shanten>=2&&pairs>0&&(unresolved&&u.weighted>v.weighted||a.shanten>=3&&u.mean>v.mean&&u.weighted<v.weighted)){
+      const pct=x=>(100*x.weighted/pairs).toFixed(2)+'%';
+      if(pct(u)!==pct(v))
+        fact('二巡の受け入れ','未見牌を均等に1枚ずつ戻さずに引くと仮定し、1枚目の後に受け入れ最大の打牌を選ぶと、2回続けて向聴数が進む組み合わせは'+label(a)+'で'+pct(u)+'、'+label(b)+'で'+pct(v)+'（鳴き・他家の介入なし）',u.weighted>v.weighted);
     }
   }
   // Compare the same improvement, with an independent maximum for each cut.
@@ -111,6 +129,7 @@ export function enrich(base,analysis){
     for(const left of u.routes??[]){
       const right=v.routes?.find(r=>r.draw===left.draw);
       if(!right||Math.abs(left.copies-right.copies)<=gap)continue;
+      if(base.job.deep&&a.shanten>=2&&u.weighted>=v.weighted&&u.mean>=v.mean&&left.copies<right.copies)continue;
       gap=Math.abs(left.copies-right.copies);
       example=[left,right];
     }
@@ -272,6 +291,13 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   if(!facts[0].startsWith(label(b))&&!(facts[0].startsWith(label(a)+'は')&&facts[0].includes(label(b))&&!actual))facts[0]=prefix+facts[0];
   const pack=r=>({examples:!!miaiA,p:r.p,key:r.key,after:r.after,shanten:r.shanten,tiles:r.tiles,reach:r.reach});
   const job={a:pack(a),b:pack(b),melds:s.hand.melds??[],river:s.seats?.[0]?.river??[],wall:s.wall,seen};
+  if(miaiA&&!advantage&&!a.threats&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=8){
+    job.deep=true;
+    const menfeng='東南西北'.indexOf(a.seatWind),zhuangfeng='東南西北'.indexOf(a.roundWind);
+    if(a.shanten===1&&s.wall>8&&menfeng>=0&&zhuangfeng>=0&&s.dora?.length&&
+       !job.melds.some(m=>m.includes('0'))&&![a,b].some(r=>r.p[1]==='0'))
+      job.score={menfeng,zhuangfeng,rule:matchRules(matchFormat('south'),rule),baopai:[...s.dora]};
+  }
   const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job};
   return deferShapes?base:enrich(base,compareShapes(job));
 }

@@ -133,3 +133,43 @@ test('equal acceptance can include a different live dora',()=>{
  s.wall=2;
  assert.doesNotMatch(explain(s,'dm3_','dp3','','miai-A'),/ドラの2筒/);
 });
+
+import {future,compareShapes} from '../shape-lookahead.js';
+test('two draws use one cut before the win, even in discard furiten',()=>{
+ const row={after:view('m123456p123s23z143').hand.tiles,shanten:1,p:'z3',tiles:[{p:'z1',count:3}]};
+ const job={melds:[],river:['s1','s4'],seen:new Map([['z1',1],['s4',1],['s1',1]]),
+   score:{menfeng:1,zhuangfeng:0,baopai:['z6'],rule:Majiang.rule()}};
+ const result=future(row,job);
+ assert.equal(result.wide,0);
+ assert.deepEqual(result.example,{draw:'z1',cut:'z4',p:'s1',pts:4000});
+ assert.equal(result.points,3*(3*4000+3*1100));
+ job.seen.set('s1',4);
+ assert.equal(future(row,job).points,3*3*1100);
+});
+test('early hand lookahead stays behind A-only flag and counts a draw once',()=>{
+ const s=view('m13579p147s148z123');
+ const rows=analyzeDiscards(s,[{key:'dz3_'},{key:'dz2'}]);
+ const job={a:rows[0],b:rows[1],melds:[],river:[],seen:new Map(),wall:30};
+ assert.ok(job.a.shanten>=3);
+ assert.equal(compareShapes(job).future,undefined);
+ job.deep=true;
+ const result=compareShapes(job).future;
+ assert.ok(result.every(x=>x.weighted>0));
+ job.wall=7;
+ assert.equal(compareShapes(job).future,undefined);
+ const row={after:view('m123456p123s23z143').hand.tiles,shanten:1,p:'z3',tiles:[{p:'z1',count:3}]};
+ const limited={river:[],melds:[],seen:new Map([['s1',4],['s4',4],['z1',1]])};
+ assert.equal(future(row,limited).weighted,0);
+});
+
+import {enrich} from '../miai-reasons.js';
+test('a wider conditional average alone cannot settle a three-shanten tradeoff',()=>{
+ const job={deep:true,a:{shanten:3,p:'m1'},b:{shanten:3,p:'z1'},seen:new Map()};
+ const base={job,unresolved:true,axes:[],intent:[]};
+ const analysis={future:[{mean:21.2,weighted:1102},{mean:21.1,weighted:1118}]};
+ const result=enrich(base,analysis);
+ assert.ok(result.unresolved);
+ assert.ok(result.axes.includes('二巡の受け入れ'));
+ analysis.future[0].weighted=1124;
+ assert.equal(enrich(base,analysis).unresolved,false);
+});
