@@ -1,12 +1,18 @@
+import {drawChance} from './open-pressure.js?v=0.58.12';
+import {turnWindow} from './turn-window.js?v=0.58.16';
 import {handChange} from './hand-change.js?v=0.58.11';
 import {callPath} from './call-path.js?v=0.58.9';
 import {yakuPath,isolatedRuns} from './yaku-path.js?v=0.58.8';
 // Public tile counts include the original 14 tiles. Never return discarded tiles
 // to the pool, and subtract the hypothetical draw exactly once.
 const kind=p=>p.slice(0,2).replace('0','5');
-export function future(row,{melds,river,seen,score,options}){
+export function future(row,{melds,river,seen,score,options,window,wall}){
   const params=score?Majiang.Util.hule_param(score):null;
-  let points=0,example;
+  // Separate scenario: tenpai must be reached on the first draw.
+  // Choose one cut before any subsequent tile is known, then hold.
+  const pool=window&&score?136-[...seen.values()].reduce((n,x)=>n+x,0):0;
+  const remaining=Math.min(5,Math.floor(wall/4))-1;
+  let income=0,points=0,example;
   const U=Majiang.Util,base=Majiang.Shoupai.fromString(row.after.join('')+melds.map(m=>','+m).join(''));
   const own=new Set([...river,row.p].map(kind));
   const choices=[];
@@ -15,7 +21,7 @@ export function future(row,{melds,river,seen,score,options}){
   for(const t of row.tiles){
     const drawn=base.clone().zimo(t.p);
     const cuts=new Set();
-    let safe,ron;
+    let safe,ron,bestIncome=0;
     let best=0,wide=false,route,value=0,line;
     for(const cut of drawn.get_dapai()??[]){
       const end=drawn.clone().dapai(cut);
@@ -26,13 +32,18 @@ export function future(row,{melds,river,seen,score,options}){
       // Furiten still permits tsumo. Maximize the sum of points over all
       // second draws with ONE fixed cut, without seeing the second draw.
       if(params&&row.shanten===1){
-        let sum=0,win;
+        let sum=0,win,hits=0;
         for(const p of waits){
           const n=4-(seen.get(p)??0)-Number(p===t.p);
           if(n<=0)continue;
           const pts=U.hule(end.clone().zimo(p),null,params)?.defen??0;
           if(pts&&(!win||pts>win.pts))win={draw:t.p,cut:kind(cut),p,pts};
+          if(pts)hits+=n;
           sum+=n*pts;
+        }
+        if(pool>=wall&&hits&&remaining>=2){
+          const chance=drawChance(pool-1,hits,remaining);
+          if(chance!==null)bestIncome=Math.max(bestIncome,chance*sum/hits);
         }
         if(sum>value){value=sum;line=win;}
       }
@@ -64,6 +75,7 @@ export function future(row,{melds,river,seen,score,options}){
       if(live.length>=2&&copies>=4)wide=true;
     }
     if(options)choices.push({draw:t.p,count:t.count,best,cuts:[...cuts],safe,ron});
+    if(pool)income+=bestIncome*t.count/pool;
     points+=value*t.count;
     if(line&&(!example||line.pts>example.pts))example=line;
     if(route)routes.push(route);
@@ -71,7 +83,7 @@ export function future(row,{melds,river,seen,score,options}){
     weighted+=best*t.count;
     weight+=t.count;
   }
-  return {choices,routes,broad,weighted,points,example,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
+  return {choices,routes,broad,weighted,points,income,example,wide:broad.reduce((n,t)=>n+t.count,0),mean:weight?weighted/weight:0};
 }
 
 // One possible standard-hand decomposition. Prefer complete sets, then
@@ -128,6 +140,7 @@ export function compareShapes(job){
       if(result.yaku)result.counter=yakuPath({...job,a:b,b:a});
       if(!result.yaku)result.runs=isolatedRuns(job);
       if(job.equal&&!result.yaku&&!result.runs&&!result.calls&&!job.defense)result.change=handChange(job);
+      if(job.window&&!result.counter&&!result.change)result.window=turnWindow(job);
     }
   }
   return result;

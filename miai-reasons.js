@@ -4,7 +4,7 @@ import {defensePath,openSides} from './defense-path.js?v=0.58.10';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.13';
 import {trends} from './a-trends.js?v=0.58.13';
-import {compareShapes} from './shape-lookahead.js?v=0.58.11';
+import {compareShapes} from './shape-lookahead.js?v=0.58.16';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -337,6 +337,28 @@ export function enrich(base,analysis){
       if(roles.length)fact('立直なしのロン','立直なしでロンできる牌が少なくとも1種残る聴牌に取れるツモは、'+label(a)+'で未見'+sum(x)+'枚、'+label(b)+'で'+sum(y)+'枚。例えば'+label(a)+'から'+tileName(ex.draw)+'を引いて打'+tileName(r.cut)+'なら、'+tileName(r.wait)+'（未見'+r.n+'枚）で'+roles.join('・')+'がつく。'+label(b)+'の後は同じツモでこの条件を満たせない（捨て牌によるフリテンを除外。打点の優劣は別）',true);
     }
   }
+  if(unresolved&&analysis?.window){
+    const {left,right,turns,wins,losses,net,example:e}=analysis.window;
+    const lead=left-right>=.005&&wins>losses&&net>0&&!!e;
+    if(lead||right-left>=.05){
+      const goal=a.shanten===1?'聴牌する':'向聴数が一段以上進む';
+      const pct=n=>(100*n).toFixed(1)+'%';
+      const line=(r,t)=>label(r)+'の後は打'+tileName(t.cut)+'で最大'+t.width+'枚';
+      const route=lead?'例えば次に'+tileName(e.draw)+'を引くと、向聴数を保ったまま'+line(a,e.u)+'、'+line(b,e.v)+'。':'';
+      fact('手替わり後の進み方',route+'自分のツモ'+turns+'回以内に'+goal+'試算は'+label(a)+'で'+pct(left)+'、'+label(b)+'で'+pct(right)+'。最初のツモで進まなければ受け入れ最大に切り、以後は手を固定（未見牌を均等に抽選。鳴き・他家の介入・打点・安全度は考慮外）',lead);
+      if(base.job.score&&analysis.future){
+        const [x,y]=analysis.future.map(r=>Math.round(r.income));
+        if(Number.isFinite(x)&&Number.isFinite(y)&&x!==y)
+          fact('ツモ収入の比較','別の試算で、次に聴牌してから残り'+(turns-1)+'回でツモ和了する場合だけを数えると、平均収入は'+label(a)+'で'+x+'点、'+label(b)+'で'+y+'点。聴牌時に平均収入が最大になるよう切り、待ちを固定。その他は0点（立直・赤ドラ・本場・供託なし）');
+      }
+      if(base.job.target&&analysis.future){
+        const t=base.job.target;
+        const over=side=>side.choices.filter(q=>q.ron&&2*q.ron.points+t.bonus>t.gap).reduce((n,q)=>n+q.count,0);
+        const [x,y]=analysis.future.map(over);
+        if(x!==y)fact('点差との比較','今の点差のまま、次のツモで立直せずに'+t.gap+'点上の'+t.wind+'家から直撃して逆転できる待ちを作れるのは、'+label(a)+'で未見'+x+'枚、'+label(b)+'で'+y+'枚（赤を除き、本場・供託を含む）');
+      }
+    }
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -506,6 +528,7 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     if(!threats.length){
       job.options={};
       if(cohort&&job.score)job.checkRon=true;
+      if(cohort&&job.values&&s.wall>=12&&!drop(a)&&!drop(b)&&a.total>0&&a.total<=b.total)job.window=true;
       const wind='東南西北'.indexOf(a.seatWind);
       if(cohort&&wind>=0&&a.roundWind===a.seatWind&&kind(b.p)==='z'+(wind+1)&&
          /^z[567]$/.test(kind(a.p))&&d===0&&a.total===b.total&&job.melds.length<4&&
