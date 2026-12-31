@@ -43,9 +43,9 @@ import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import {requestShapes} from './shape-client.js?v=0.58.11';
-import {enrich} from './miai-reasons.js?v=0.58.14';
+import {enrich} from './miai-reasons.js?v=0.58.15';
 import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.14';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.15';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);

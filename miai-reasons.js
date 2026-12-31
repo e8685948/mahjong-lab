@@ -48,10 +48,10 @@ function furitenReason(s,r,info){
 
 // Compare ordinary ron options after the same hypothetical draw. A draw
 // that already completes the hand is never presented as a reason to pass.
-function widerWait(s,a,b,seen,rule){
- if(!(s.wall>=4)||!s.hand.melds?.some(m=>/[+=-]/.test(m))||
+function widerWait(s,a,b,seen,rule,compare=false){
+ if(!(s.wall>=4)||!compare&&!s.hand.melds?.some(m=>/[+=-]/.test(m))||
     a.reach||b.reach||a.furiten||b.furiten||kind(a.p)===kind(b.p)||
-    !a.total||names(a.tiles)!==names(b.tiles))return '';
+    !a.total||a.total!==b.total||!compare&&names(a.tiles)!==names(b.tiles))return '';
  const hands=[hand(s,a),hand(s,b)],U=Majiang.Util;
  const old=new Set(hands.flatMap(h=>U.tingpai(h)));
  const river=new Set(s.seats[0].river.map(kind));
@@ -71,6 +71,23 @@ function widerWait(s,a,b,seen,rule){
    if(info?.total>top.n)top={n:info.total,cut,tiles:info.wins};
   }
   return top;
+ }
+ if(compare){
+  let left=0,right=0,edge=0,example;
+  for(const suit of 'mpsz')for(let i=1;i<=(suit==='z'?7:9);i++){
+   const draw=suit+i,n=4-(seen.get(draw)??0);
+   if(old.has(draw)||n<=0)continue;
+   const x=best(a,hands[0],draw),y=best(b,hands[1],draw);
+   if(x.n>a.total)left+=n;
+   if(y.n>b.total)right+=n;
+   edge+=(x.n-y.n)*n;
+   if(x.n>a.total&&y.n===b.total&&(!example||x.n>example.x.n))example={draw,x,y};
+  }
+  if(left>right&&edge>0&&example){
+   const {draw,x,y}=example;
+   return '今の待ちはともに未見'+a.total+'枚。立直せず、通常のロンができる待ちを広げられるツモは'+label(a)+'で未見'+left+'枚、'+label(b)+'で'+right+'枚。例えば次に'+tileName(draw)+'を引くと、'+label(a)+'の後に打'+tileName(x.cut)+'で'+names(x.tiles)+'の計'+x.n+'枚にロンできる。'+label(b)+'の後は最大'+y.n+'枚（双方の元の待ち牌と捨て牌によるフリテンを除外。鳴き・他家の介入なし）';
+  }
+  return '';
  }
  for(const suit of 'mps')for(let i=1;i<=9;i++){
   const draw=suit+i;
@@ -310,6 +327,16 @@ export function enrich(base,analysis){
     const {kept,other}=base.job.doubleWind;
     fact('連風牌','向聴数と受け入れは同じ。'+label(a)+'で残る'+tileName(b.p)+'は場風と自風を兼ね、未見'+kept+'枚。重ねてポンできれば役牌で2翻になる。'+label(b)+'で残る'+tileName(a.p)+'は未見'+other+'枚で、同じようにポンしても役牌は1翻。鳴けるかどうかは未確定',true);
   }
+  if(unresolved&&base.job.checkRon&&analysis?.future&&!analysis.counter){
+    const [x,y]=analysis.future.map(row=>(row.choices??[]).filter(t=>t.ron?.points>0));
+    const sum=rows=>rows.reduce((n,t)=>n+t.count,0);
+    const ex=x.find(t=>!y.some(q=>q.draw===t.draw));
+    if(ex&&sum(x)>sum(y)){
+      const r=ex.ron;
+      const roles=r.yaku.filter(n=>!n.includes('ドラ')).map(n=>n.replace('断幺九','タンヤオ').replace('翻牌 ','役牌 '));
+      if(roles.length)fact('立直なしのロン','立直なしでロンできる牌が少なくとも1種残る聴牌に取れるツモは、'+label(a)+'で未見'+sum(x)+'枚、'+label(b)+'で'+sum(y)+'枚。例えば'+label(a)+'から'+tileName(ex.draw)+'を引いて打'+tileName(r.cut)+'なら、'+tileName(r.wait)+'（未見'+r.n+'枚）で'+roles.join('・')+'がつく。'+label(b)+'の後は同じツモでこの条件を満たせない（捨て牌によるフリテンを除外。打点の優劣は別）',true);
+    }
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -408,7 +435,9 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
       msg+='。'+label(a)+'なら通常のロンで役がつく未見牌が'+Math.abs(ra.total-rb.total)+'枚'+(ra.total>rb.total?'多い':'少ない');
     add('待ち',msg,!!(ra&&rb&&ra.total>rb.total));
     if(miaiA&&ra&&rb&&ra.total===a.total&&rb.total===b.total){
-      const change=widerWait(s,a,b,seen,rule);
+      const gain=cohort&&!advantage&&!a.threats&&d===0&&s.wall>=8&&widerWait(s,a,b,seen,rule,true);
+      if(gain)add('待ちの改善',gain,true);
+      const change=!gain&&widerWait(s,a,b,seen,rule);
       if(change)add('待ち替え',change);
     }
     if(a.reach!==b.reach&&(a.reach||b.shanten===0))add('立直判断',a.reach?'立直で役がつく一方、以後は原則ツモ切り':'立直を保留し、待ち替えや守備に回る余地を残す',true);
@@ -476,6 +505,7 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     const threats=s.seats.slice(1).filter(t=>t.riichi);
     if(!threats.length){
       job.options={};
+      if(cohort&&job.score)job.checkRon=true;
       const wind='東南西北'.indexOf(a.seatWind);
       if(cohort&&wind>=0&&a.roundWind===a.seatWind&&kind(b.p)==='z'+(wind+1)&&
          /^z[567]$/.test(kind(a.p))&&d===0&&a.total===b.total&&job.melds.length<4&&

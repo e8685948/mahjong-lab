@@ -173,3 +173,38 @@ test('a wider conditional average alone cannot settle a three-shanten tradeoff',
  analysis.future[0].weighted=1124;
  assert.equal(enrich(base,analysis).unresolved,false);
 });
+
+test('A south compares all non-winning redraws, with no credit for a dead draw or a reversed edge',()=>{
+  const s=view('m123z11p345566');
+  s.hand.melds=['z777+'];
+  const compare=(keys=['dp6_','dp3'],format='south',model='miai-A')=>{
+    const list=keys.map((key,i)=>({key,label:key,prob:i ? .2 : .8}));
+    return adviceSummary(s,list,analyzeDiscards(s,list),{model,focused:true,rule:'lab',format});
+  };
+  const x=compare();
+  assert.equal(x.best.prob,.8);
+  assert.equal(x.unresolved,false);
+  assert.match(x.intent.join(''),/打6筒で未見4枚、打3筒で0枚.*2筒.*1筒・4筒・7筒の計11枚.*最大7枚/);
+  assert.equal(compare(['dp3','dp6_']).unresolved,true);
+  for(const r of [compare(undefined,'east'),compare(undefined,'south','miai-B')])
+    assert.ok(!r.axes.includes('待ちの改善'));
+  s.seats[2].hand=['p2'];s.wallOrder=['p2'];
+  assert.deepEqual(compare().intent,x.intent);
+  s.seats[1].river=['p2','p2','p2','p2'];
+  assert.ok(!compare().axes.includes('待ちの改善'));
+  s.seats[1].river=[];s.seats[0].river=['p1'];
+  assert.doesNotMatch(compare().intent.join(''),/計11枚/);
+});
+
+test('A counts draws into a legal ron without riichi once and rejects a tie',async()=>{
+  const {enrich}=await import('../miai-reasons.js');
+  const job={a:{p:'p3',shanten:1},b:{p:'p6',shanten:1},checkRon:true};
+  const base={job,axes:[],intent:[],unresolved:true};
+  const ron={cut:'m2',wait:'s4',n:2,points:1000,yaku:['断幺九','ドラ']};
+  const row=choices=>({mean:4,wide:4,choices});
+  const x={draw:'s3',count:3,ron},y={draw:'p2',count:2,ron};
+  const run=()=>enrich(base,{future:[row([x,y]),row([y])]});
+  assert.match(run().intent.join(''),/打3筒で未見5枚、打6筒で2枚.*4索（未見2枚）でタンヤオがつく/);
+  delete x.ron;
+  assert.equal(run().unresolved,true);
+});
