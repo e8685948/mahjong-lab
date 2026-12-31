@@ -1,10 +1,11 @@
+import {fewerPairs} from './safe-exit.js?v=0.58.17';
 import {openPressure,wallPlan,reserveSeats,safeContinuation} from './open-pressure.js?v=0.58.12';
 import {directComparison,directTarget} from './hand-change.js?v=0.58.11';
 import {defensePath,openSides} from './defense-path.js?v=0.58.10';
 import {matchRules,matchFormat} from './match-settings.js?v=0.12.1';
 import {contrast,historical,mixedIsolation} from './a-evidence.js?v=0.58.13';
 import {trends} from './a-trends.js?v=0.58.13';
-import {compareShapes} from './shape-lookahead.js?v=0.58.16';
+import {compareShapes} from './shape-lookahead.js?v=0.58.17';
 import {tileName} from './game-adapter.js?v=0.7.0';
 import {yakuGuide} from './yaku-guide.js?v=0.25.0';
 import {doraIndicators,doraForTile} from './dora-tile.js';
@@ -125,6 +126,21 @@ export function sharedDraws(job,future){
   const common=win+loss+tie;
   if(win>loss&&delta>0&&example.gap>=2)
     return {win,loss,tie,common,onlyA:count(x)-common,onlyB:count(y)-common,...example};
+}
+
+// Under the current visible indicators, swapping two otherwise unseen
+// dragons must also swap the full list of improvements, copy for copy.
+export function dragonTie(s,a,b,seen){
+  const p=kind(a.p),q=kind(b.p);
+  if(p===q||![p,q].every(t=>/^z[567]$/.test(t)&&seen.get(t)===1)||
+    !s.dora?.length||a.threats||a.reach||b.reach||a.shanten<1||a.shanten!==b.shanten||
+    a.total!==b.total||!a.total||a.tiles.length!==b.tiles.length)return;
+  const indicators=doraIndicators(s.dora);
+  if(indicators.has(p)||indicators.has(q))return;
+  const swap=t=>t===p?q:t===q?p:t;
+  const same=a.after.map(swap).sort().join('')===[...b.after].sort().join('');
+  if(!same||!a.tiles.every(t=>b.tiles.some(u=>u.p===swap(t.p)&&u.count===t.count)))return;
+  return tileName(p)+'と'+tileName(q)+'はどちらも手に1枚、未見3枚で、今のドラではない。牌名を入れ替えて比べると、有効牌の内訳も一致（'+a.tiles.length+'種'+a.total+'枚）。刻子にしたときの役牌も各1翻';
 }
 
 const undecided='この比較だけでは推奨の決め手は分からない';
@@ -359,6 +375,21 @@ export function enrich(base,analysis){
       }
     }
   }
+  if(unresolved&&analysis?.exit){
+    const e=analysis.exit;
+    fact('立直後の安全な手替わり','次のツモで今の立直者全員の現物か立直後に通った牌を切り、向聴数を維持・改善しつつ未見の有効牌を残せるのは、'+label(a)+'で未見'+e.x+'枚、'+label(b)+'で'+e.y+'枚。例えば'+tileName(e.draw)+'を引くと、'+label(a)+'の後は打'+tileName(e.cut)+'で可能。'+label(b)+'の後は同じ条件を満たせない（聴牌は自分の捨て牌によるフリテンを除く。今切る牌の安全は別）',true);
+  }
+  if(unresolved&&analysis?.bonus){
+    const r=analysis.bonus,pct=x=>(100*x).toFixed(1)+'%';
+    fact('ドラを残す手替わり','次にドラの'+tileName(r.bonus)+'（未見'+r.n+'枚）を引いて残す場合、向聴数を変えずに'+label(a)+'の後は打'+tileName(r.cutA)+'で受け入れ最大'+r.x+'枚、'+label(b)+'の後は打'+tileName(r.cutB)+'で最大'+r.y+'枚。その後'+r.turns+'回のツモで向聴数が進む試算は順に'+pct(r.left)+'、'+pct(r.right)+'。ドラを引いた場合に限り、次の1回もドラを残して受け入れを最大化し、以後は手を固定（未見牌を均等に抽選。鳴き・他家の介入なし）',true);
+  }
+  if(unresolved&&base.job.pairs){
+    const {wind,x,y}=base.job.pairs;
+    const show=rows=>rows.map(t=>t.type+'の'+t.tiles.map(tileName).join('')+'（'+t.copies.join('×')+'枚）').join('・')||'なし';
+    const sum=rows=>rows.reduce((n,t)=>n+t.n,0);
+    fact('順子待ちの比較',wind+'家の立直に対し、筋と見えている牌から順子待ちに使える未見牌2枚の組み合わせを数えると、'+label(a)+'は'+show(x)+'で計'+sum(x)+'通り、'+label(b)+'は'+show(y)+'で計'+sum(y)+'通り。単騎・シャンポンなどは別で、放銃率を表す数ではない',true);
+  }
+  if(unresolved&&base.job.tie)fact('三元牌の比較',base.job.tie);
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -500,6 +531,10 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   if(!facts[0].startsWith(label(b))&&!(facts[0].startsWith(label(a)+'は')&&facts[0].includes(label(b))&&!actual))facts[0]=prefix+facts[0];
   const pack=r=>({examples:!!miaiA,p:r.p,key:r.key,after:r.after,shanten:r.shanten,tiles:r.tiles,reach:r.reach});
   const job={a:pack(a),b:pack(b),melds:s.hand.melds??[],river:s.seats?.[0]?.river??[],wall:s.wall,seen};
+  if(miaiA&&cohort&&!advantage&&a.p[0]==='z'&&b.p[0]==='z'){
+    const tie=dragonTie(s,a,b,seen);
+    if(tie)job.tie=tie;
+  }
   if(miaiA&&!advantage&&!a.threats&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=8){
     job.deep=true;
     const menfeng='東南西北'.indexOf(a.seatWind),zhuangfeng='東南西北'.indexOf(a.roundWind);
@@ -523,11 +558,19 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     if(defense)job.defense=defense;
     if(a.threats&&!defense)job.sides=openSides(s,a,b,seen);
   }
+  if(cohort&&miaiA&&!advantage&&a.threats&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=4&&d>=0&&
+     x.size===y.size&&[...y].every(w=>x.has(w))){
+    const passed=s.seats.slice(1).filter(t=>t.riichi).map(t=>new Set([...(t.river??[]),...(t.passed??[])].map(kind)));
+    if(!x.size)job.pairs=fewerPairs(s,a,b,seen);
+    if(passed.length)job.exit={safe:[...passed[0]].filter(p=>passed.every(r=>r.has(p)))};
+  }
   if(miaiA&&!advantage&&a.shanten===b.shanten&&a.shanten>0&&s.wall>=8&&d>=0){
     const threats=s.seats.slice(1).filter(t=>t.riichi);
     if(!threats.length){
       job.options={};
       if(cohort&&job.score)job.checkRon=true;
+      if(cohort&&job.values&&s.wall>=16&&!drop(a)&&!drop(b)&&map.size===1&&a.total&&b.total)
+        job.bonus=[...map.keys()][0];
       if(cohort&&job.values&&s.wall>=12&&!drop(a)&&!drop(b)&&a.total>0&&a.total<=b.total)job.window=true;
       const wind='東南西北'.indexOf(a.seatWind);
       if(cohort&&wind>=0&&a.roundWind===a.seatWind&&kind(b.p)==='z'+(wind+1)&&

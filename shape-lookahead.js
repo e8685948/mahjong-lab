@@ -1,5 +1,6 @@
+import {safeExit} from './safe-exit.js?v=0.58.17';
 import {drawChance} from './open-pressure.js?v=0.58.12';
-import {turnWindow} from './turn-window.js?v=0.58.16';
+import {turnWindow,bonusShift} from './turn-window.js?v=0.58.17';
 import {handChange} from './hand-change.js?v=0.58.11';
 import {callPath} from './call-path.js?v=0.58.9';
 import {yakuPath,isolatedRuns} from './yaku-path.js?v=0.58.8';
@@ -134,6 +135,7 @@ export function compareShapes(job){
     result.blocks=[shape(a),shape(b)];
     if((a.shanten<=2&&wall>=4||job.deep&&wall>=8)&&a.tiles.length&&b.tiles.length)
       result.future=[future(a,job),future(b,job)];
+    if(job.exit)result.exit=safeExit(job);
     if(job.call)result.calls=callPath(job);
     if(job.values){
       result.yaku=yakuPath(job);
@@ -141,6 +143,7 @@ export function compareShapes(job){
       if(!result.yaku)result.runs=isolatedRuns(job);
       if(job.equal&&!result.yaku&&!result.runs&&!result.calls&&!job.defense)result.change=handChange(job);
       if(job.window&&!result.counter&&!result.change)result.window=turnWindow(job);
+      if(job.bonus&&!result.counter)result.bonus=bonusShift(job);
     }
   }
   return result;
