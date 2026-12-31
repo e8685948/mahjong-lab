@@ -84,6 +84,32 @@ function widerWait(s,a,b,seen,rule){
  return '';
 }
 
+// Compare the same first draw. Exclusive draws are a separate tradeoff.
+// A single favorable example is insufficient: require an edge both in
+// unseen copies and in the weighted sum of the resulting widths.
+export function sharedDraws(job,future){
+  if(!job.deep||!job.options||job.options.safe||!future||job.wall<4*(job.a.shanten+1))return;
+  const [x,y]=future.map(t=>t.choices);
+  if(!x?.length||!y?.length)return;
+  let win=0,loss=0,tie=0,delta=0,example;
+  const count=rows=>rows.reduce((n,t)=>n+t.count,0);
+  for(const u of x){
+    const v=y.find(t=>t.draw===u.draw);
+    if(!v)continue;
+    if(!u.best||!v.best||u.count!==v.count||!u.cuts?.length||!v.cuts?.length)return;
+    const gap=u.best-v.best;
+    delta+=gap*u.count;
+    if(gap>0){
+      win+=u.count;
+      if(!example||gap>example.gap)example={gap,u,v};
+    }else if(gap<0)loss+=u.count;
+    else tie+=u.count;
+  }
+  const common=win+loss+tie;
+  if(win>loss&&delta>0&&example.gap>=2)
+    return {win,loss,tie,common,onlyA:count(x)-common,onlyB:count(y)-common,...example};
+}
+
 const undecided='この比較だけでは推奨の決め手は分からない';
 export function enrich(base,analysis){
   const {a,b}=base.job;
@@ -271,6 +297,19 @@ export function enrich(base,analysis){
       }
     }
   }
+  if(unresolved&&!analysis?.counter){
+    const r=sharedDraws(base.job,analysis?.future);
+    if(r){
+      const what=a.shanten===1?'待ち枚数（捨て牌によるフリテンを除く）':'受け入れ';
+      const line=(row,t)=>label(row)+'の後は打'+tileName(t.cuts[0])+'で最大'+t.best+'枚';
+      const extra=r.onlyA||r.onlyB?'。片方だけで手が進む牌は'+label(a)+'で'+r.onlyA+'枚、'+label(b)+'で'+r.onlyB+'枚':'';
+      fact('共通の有効牌','共通の有効牌は未見'+r.common+'枚。引いた後の'+what+'を最大にすると、'+label(a)+'の方が広くなるツモは'+r.win+'枚、逆は'+r.loss+'枚、同じは'+r.tie+'枚。例えば'+tileName(r.u.draw)+'を引くと、'+line(a,r.u)+'、'+line(b,r.v)+extra+'。打点や他家の動きは考慮外',true);
+    }
+  }
+  if(unresolved&&base.job.doubleWind&&!analysis?.counter){
+    const {kept,other}=base.job.doubleWind;
+    fact('連風牌','向聴数と受け入れは同じ。'+label(a)+'で残る'+tileName(b.p)+'は場風と自風を兼ね、未見'+kept+'枚。重ねてポンできれば役牌で2翻になる。'+label(b)+'で残る'+tileName(a.p)+'は未見'+other+'枚で、同じようにポンしても役牌は1翻。鳴けるかどうかは未確定',true);
+  }
   if(unresolved)intent.push(undecided);
   return {...base,intent,axes:[...axes],unresolved};
 }
@@ -437,6 +476,13 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     const threats=s.seats.slice(1).filter(t=>t.riichi);
     if(!threats.length){
       job.options={};
+      const wind='東南西北'.indexOf(a.seatWind);
+      if(cohort&&wind>=0&&a.roundWind===a.seatWind&&kind(b.p)==='z'+(wind+1)&&
+         /^z[567]$/.test(kind(a.p))&&d===0&&a.total===b.total&&job.melds.length<4&&
+         !a.after.includes(kind(a.p))&&!b.after.includes(kind(b.p))){
+        const kept=4-seen.get(kind(b.p)),other=4-seen.get(kind(a.p));
+        if(kept>=other&&other>=2)job.doubleWind={kept,other};
+      }
       const reserve=reserveSeats(s,a,b);
       if(reserve?.length)job.reserve=reserve;
       const open=openPressure(s,a,b);
