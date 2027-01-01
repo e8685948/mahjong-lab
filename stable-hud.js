@@ -28,8 +28,11 @@ export function syncAround(current,next,selector,update){
       return child===keep?fresh===incoming:fresh!==incoming&&child.tagName&&
         child.tagName===fresh.tagName&&child.className===fresh.className;
     })){
+    // replaceWith moves a node out of next, shrinking its live children
+    // collection. Keep indices stable when the riichi stick count changes.
+    const incomingChildren=Array.from(next.children);
     Array.from(current.children).forEach((child,i)=>{
-      const fresh=next.children[i];
+      const fresh=incomingChildren[i];
       if(child===keep||child.isEqualNode(fresh))return;
       if(!child.children.length&&!fresh.children.length){
         if(child.textContent!==fresh.textContent)child.textContent=fresh.textContent;

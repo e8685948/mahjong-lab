@@ -1,5 +1,5 @@
 import { openDrill } from './review-drill.js?v=0.58.3';
-import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.58.22';
+import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.58.23';
 import {newAudit,recordMiai,auditLines} from './miai-audit.js?v=0.56.0';
 import {LiveAdvisor} from './live-advisor.js?v=0.56.0';
 import {installPageSwipe} from './page-swipe.js?v=0.54.5';

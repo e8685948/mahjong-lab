@@ -31,6 +31,22 @@ test('ordinary redraws retain the dora row, actual image nodes, and all HUD ance
   }
   for(const n of [face,dora,hud,center,table,stage])assert.equal(n.detaches,0,n.name);
 });
+test('riichi stick and score changes in one render preserve later labels and dora',()=>{
+  function label(name,value){
+    const el=node(name,node(value));
+    el.tagName='SPAN';el.className=name;
+    el.isEqualNode=other=>el.children[0].name===other.children[0].name;
+    return el;
+  }
+  const row=(sticks,score,wall)=>node('hud',label('sticks',sticks),indicators('m4'),label('score',score),label('wall',wall));
+  const hud=row(0,25000,69),face=hud.children[1].children[0];
+  for(const values of [[1,24000,68],[2,23000,67],[0,25000,70]]){
+    syncAround(hud,row(...values),'dora',syncIndicatorRow);
+    assert.deepEqual([0,2,3].map(i=>hud.children[i].children[0].name),values);
+    assert.equal(hud.children[1].children[0],face);
+    assert.equal(face.detaches,0);
+  }
+});
 test('kan adds only the new indicator; a new hand updates faces and removes old extras',()=>{
   const d=indicators('m4'), first=d.children[0];
   syncIndicatorRow(d,indicators('m4','z2'));assert.equal(d.children[0],first);assert.equal(first.detaches,0);
