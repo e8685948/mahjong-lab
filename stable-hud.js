@@ -20,6 +20,25 @@ export function syncAround(current,next,selector,update){
   const keep=current.querySelector(selector),incoming=next.querySelector(selector);
   if(!keep||!incoming)return false;
   update?.(keep,incoming);
+  // The score strip and indicator labels contain no event handlers. Leave
+  // matching labels in place so a wall count change doesn't reflow the row.
+  if(update===syncIndicatorRow&&current.children.length===next.children.length&&
+    Array.from(current.children).every((child,i)=>{
+      const fresh=next.children[i];
+      return child===keep?fresh===incoming:fresh!==incoming&&child.tagName&&
+        child.tagName===fresh.tagName&&child.className===fresh.className;
+    })){
+    Array.from(current.children).forEach((child,i)=>{
+      const fresh=next.children[i];
+      if(child===keep||child.isEqualNode(fresh))return;
+      if(!child.children.length&&!fresh.children.length){
+        if(child.textContent!==fresh.textContent)child.textContent=fresh.textContent;
+        if(fresh.hasAttribute('aria-current'))child.setAttribute('aria-current','true');
+        else child.removeAttribute('aria-current');
+      }else child.replaceWith(fresh);
+    });
+    return true;
+  }
   const before=[],after=[];
   let seen=false;
   for(const child of Array.from(next.children)){

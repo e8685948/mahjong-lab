@@ -47,3 +47,10 @@ test('live board and WebGL buffer use the stable path, not a disconnected indica
   assert.match(gl,/preserveDrawingBuffer:true/);
   assert(gl.indexOf('if(p.art)glyph(p.art)')<gl.indexOf('g.clearColor'));
 });
+test('replay shares the persistent board and hand dora markings stay steady',()=>{
+  const app=readFileSync(new URL('../app.js',import.meta.url),'utf8');
+  const css=readFileSync(new URL('../dora-glow.css',import.meta.url),'utf8');
+  assert.match(app,/root&&old&&\(el===\$\('board'\)\|\|el===\$\('review-board'\)\)/);
+  assert.doesNotMatch(css,/animation\s*:|@keyframes/);
+  assert.match(css,/\.dora-shine\s*\{[^}]*box-shadow/);
+});

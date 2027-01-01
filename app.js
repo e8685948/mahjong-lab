@@ -1,5 +1,5 @@
 import { openDrill } from './review-drill.js?v=0.58.3';
-import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.56.1';
+import {syncAround,syncIndicatorRow} from './stable-hud.js?v=0.58.22';
 import {newAudit,recordMiai,auditLines} from './miai-audit.js?v=0.56.0';
 import {LiveAdvisor} from './live-advisor.js?v=0.56.0';
 import {installPageSwipe} from './page-swipe.js?v=0.54.5';
@@ -109,7 +109,7 @@ function tile(p, {cls='',click=null,mark=null,annotation='',dora=null}={}){
     el.classList.add('dora-glow');
     if(dora.red)el.classList.add('dora-red');
     el.dataset.doraCount=String(dora.count);
-    const shine=create('span','dora-shine');shine.setAttribute('aria-hidden','true');shine.style.setProperty('--dora-phase',-(performance.now()%3900)+'ms');el.append(shine);
+    const shine=create('span','dora-shine');shine.setAttribute('aria-hidden','true');el.append(shine);
     const description=(dora.red?'赤ドラ':'ドラ')+(dora.count>1?' · ドラ合計'+dora.count:'');
     if(click)el.setAttribute('aria-description',description);
     else img.alt+='、'+description;
@@ -758,7 +758,7 @@ function indicatorGroup(tag,cls,label,tiles){
 }
 function setBoardRoot(el,root=null){
   const old=el.querySelector(':scope > .board');
-  if(root&&old&&el===$('board')){
+  if(root&&old&&(el===$('board')||el===$('review-board'))){
     const oldStage=old.querySelector(':scope > .stage'),newStage=root.querySelector(':scope > .stage');
     const oldInfo=old.querySelector(':scope > .round-info'),newInfo=root.querySelector(':scope > .round-info');
     const oldTable=oldStage?.querySelector(':scope > .table'),newTable=newStage?.querySelector(':scope > .table');
@@ -767,6 +767,8 @@ function setBoardRoot(el,root=null){
       // Keep the canvas, table, hub, indicator rows and their parents mounted.
       // Only changing score/river/rack/hand nodes are swapped between turns.
       syncAround(oldInfo,newInfo,':scope > .dora',syncIndicatorRow);
+      if(el===$('review-board')&&oldCenter.classList.contains('scores-open'))
+        newCenter.querySelector('.score-zoom').setAttribute('aria-expanded','true');
       syncAround(oldCenter,newCenter,':scope > .center-hub-info',(a,b)=>{
         syncAround(a,b,':scope > .center-dora',syncIndicatorRow);
       });
@@ -776,7 +778,7 @@ function setBoardRoot(el,root=null){
       for(const child of [...newStage.children])if(child!==newTable)oldStage.append(child);
       for(const child of [...old.children])if(child!==oldStage&&child!==oldInfo)child.remove();
       old.append(root.querySelector(':scope > .own'));
-      old.className=root.className;
+      if(old.className!==root.className)old.className=root.className;
       spatialFrames.set(old,spatialFrames.get(root));
       return old;
     }
@@ -1010,7 +1012,7 @@ function board(el,s,opts=[],display={}){
   const zoom=create('button','score-zoom');
   zoom.type='button';zoom.setAttribute('aria-label','選手名と点数を拡大・縮小');
   zoom.setAttribute('aria-expanded','false');
-  zoom.onclick=()=>zoom.setAttribute('aria-expanded',String(center.classList.toggle('scores-open')));
+  zoom.onclick=()=>zoom.setAttribute('aria-expanded',String(zoom.closest('.center-hub').classList.toggle('scores-open')));
   if(el===$('board')){
     zoom.setAttribute('aria-label','点差・打牌速度・効果音の設定を開く');
     zoom.setAttribute('aria-haspopup','dialog');zoom.removeAttribute('aria-expanded');
@@ -1047,12 +1049,6 @@ function board(el,s,opts=[],display={}){
     const played=playedIndex>=0&&index===playedIndex;
     const face=tile(p,{cls:(chartLayout?'':cls)+(played?' review-played':''),click:a||previewable?()=>{}:null,mark,
       annotation:[annotation,played?'実際に切った牌':''].filter(Boolean).join('、'),dora});
-    if(dora){
-      const sparkle=create('span','hand-dora-twinkle');sparkle.setAttribute('aria-hidden','true');
-      // Keep the animation in phase when the board redraws between turns.
-      sparkle.style.setProperty('--twinkle-phase',-(performance.now()%3200)+'ms');
-      face.append(sparkle);
-    }
     face.dataset.family=tileFamily(p);
     if(riichi&&opts.length&&!a&&el===$('board'))face.classList.add('reach-blocked');
     if(a)discardButton(face,a,hand.childElementCount,pending);
