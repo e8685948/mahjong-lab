@@ -412,8 +412,19 @@ function reserve(s,a,b,all){
   return label(a)+'なら'+tileName(b.p)+'を残せる。'+label(b)+'と比べた'+who+'の現物は'+counts+side+'。後で降りる場合の選択肢で、今切る牌の安全は別';
 }
 
+// Keep unseen copies separate from copies that have a normal ron yaku.
+function replayWait(r,info){
+  if(!r.total)return '待ち牌がすべて見えています';
+  const wait=(r.tiles.length<=3?names(r.tiles):r.tiles.length+'種')+'待ち';
+  const caveat=r.furiten?'・フリテンでロン不可':
+    info?.total===0?'・通常のロンは役なし':
+    info&&info.total<r.total?'・ロン役あり'+info.total+'枚':'';
+  return wait+'（未見'+r.total+'枚'+caveat+'）';
+}
+
 export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,learned,all}){
   const axes=new Set(),facts=[];
+  let replayBrief;
   let advantage=false;
   let highlight;
   function add(axis,text,better=false){
@@ -447,6 +458,12 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     const lost=b.tiles.filter(t=>!a.tiles.some(v=>v.p===t.p));
     if(a.total!==b.total||extra.length||lost.length){
       const delta=a.total-b.total;
+      if(actual&&extra.length&&delta>=0){
+        const gain=short(extra)+(extra.length>1?'計':'')+count(extra)+'枚';
+        const change=lost.length?short(lost)+'に代わり'+gain+'が有効':gain+'も有効';
+        replayBrief='実戦の'+label(b)+'と比べて、'+label(a)+'なら'+change+'。受け入れは'+
+          (delta?b.total+'枚から'+a.total+'枚に増えます。':'同じ'+a.total+'枚です。');
+      }
       const change=extra.length&&lost.length?short(lost)+'の代わりに'+short(extra)+'を受けられ':
         extra.length?short(extra)+'も有効になり':short(lost)+'の受けがなくなり';
       add('牌効率',label(a)+'では'+change+(change?'、':'')+'受入れは'+(delta?b.total+'枚から'+a.total+'枚に'+(delta>0?'増える':'減る'):'同じ'+a.total+'枚'),delta>0);
@@ -472,6 +489,18 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
   }
   if(a.shanten===0){
     const ra=ron(s,a,rule),rb=b.shanten===0?ron(s,b,rule):null;
+    if(actual){
+      const left=replayWait(a,ra),right=b.shanten===0?replayWait(b,rb):distance(b);
+      replayBrief=label(a)+'は'+left+'。実戦の'+label(b)+'は'+right+'。';
+      if(b.shanten===0&&kind(a.p)===kind(b.p)&&a.reach!==b.reach&&a.total){
+        if(left===right)
+          replayBrief='実戦と同じ'+left+'。'+(a.reach?'立直で打点を狙い、以後は原則ツモ切りです。':'ダマなら待ち替えや守備に回れます。');
+        else if(ra&&rb&&!a.furiten&&!b.furiten&&!(a.reach?rb:ra).total)
+          replayBrief='実戦と同じ'+(a.reach?left:right)+'。'+(a.reach?'実戦のダマでは通常のロンは役なし。立直で役がつきます。':'ダマなら手替わりが可能ですが、実戦の立直と違い通常のロンは役なしです。');
+      }
+      if(left===right&&a.p!==b.p&&a.total&&a.reach===b.reach&&a.tiles.length<=3)
+        replayBrief=label(a)+'も実戦の'+label(b)+'も'+left+'。';
+    }
     let msg=label(a)+'は'+waitSummary(a,ra);
     if(b.shanten===0&&kind(a.p)!==kind(b.p)){
       const same=names(ra?.waits??a.tiles)===names(rb?.waits??b.tiles);
@@ -594,5 +623,6 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
     }
   }
   const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job,highlight};
+  if(replayBrief)base.replayBrief=replayBrief;
   return deferShapes?base:enrich(base,compareShapes(job));
 }

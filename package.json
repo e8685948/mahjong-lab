@@ -1,1 +1,1 @@
-{"name":"mahjong-lab","version":"0.58.23","private":true,"type":"module","scripts":{"build":"node bundle-core.cjs && node bundle-ai.cjs","test":"node --test tests/*.test.mjs"}}
+{"name":"mahjong-lab","version":"0.58.24","private":true,"type":"module","scripts":{"build":"node bundle-core.cjs && node bundle-ai.cjs","test":"node --test tests/*.test.mjs"}}

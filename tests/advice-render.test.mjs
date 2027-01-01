@@ -75,3 +75,26 @@ for(const review of [false,true])test((review?'review':'live')+' renders the sam
   if(review)assert.match(content(el),/と比べて/);
   else assert.doesNotMatch(content(el),/打赤5萬と比べて/);
 });
+
+test('replay compares the recorded discard, with ordinary ron limits and specific effective tiles',()=>{
+  const render=runInNewContext(renderer+'\nrenderReasons',{create,tileName});
+  function compare(tail,draw,key,played,river=[]){
+    const s={round:'東1局',wall:45,dora:['s1'],hand:{tiles:('m1 m2 m3 p2 p3 p4 s5 s6 s7 '+tail).split(' '),draw,melds:[]},
+      seats:[...'東南西北'].map((wind,i)=>({wind,score:25000,river:i?[]:river,melds:[]}))};
+    const list=[{key,label:key,prob:.8},{key:'dm1',label:'打1萬',prob:.2}];
+    const rows=analysis.analyzeDiscards(s,list);
+    const options={focused:true,deferShapes:true,model:'miai-A'};
+    const item=analysis.adviceSummary(s,list,rows,{...options,played});
+    assert.equal(item.best.key,key);
+    for(const choice of ['',key])
+      assert.equal(analysis.adviceSummary(s,list,rows,{...options,played:choice}).replayBrief,undefined);
+    const detail=create('section'),brief=create('p','discard-reasons');
+    detail.append(brief,create('b','reason-axis'));
+    render(detail,item);
+    return brief.textContent;
+  }
+  assert.match(compare('z1 z1 m7 m8','z5','rz5_','dz5_'),/6萬・9萬待ち.*未見8枚.*ダマ.*役なし.*立直で役/);
+  assert.match(compare('s1 s1 z5 z5','z6','dz6_','dz5',['z6']),/未見3枚・ロン役あり2枚.*実戦の打白は1向聴/);
+  assert.match(compare('m7 m8 m9 z5','z6','dz6_','dz5',['z6']),/白待ち.*役なし.*実戦の打白は發待ち.*フリテン.*決め手は不明/);
+  assert.match(compare('m7 m8 z5 z6','z7','dz7_','dz5'),/実戦の打白.*中に代わり白3枚.*同じ14枚/);
+});

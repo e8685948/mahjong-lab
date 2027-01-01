@@ -43,9 +43,9 @@ import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import {requestShapes} from './shape-client.js?v=0.58.17';
-import {enrich} from './miai-reasons.js?v=0.58.18';
+import {enrich} from './miai-reasons.js?v=0.58.24';
 import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.18';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.24';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);
@@ -1188,7 +1188,8 @@ function renderReasons(detail,item,pending=false,analysis){
   const {axes,intent,job,highlight}=item;
   const lines=[...new Set(intent.map(t=>t.trim()).filter(Boolean))].map(t=>/[。！？]$/.test(t)?t:t+'。');
   const full=lines.join('');
-  const compact=item.phase==='打牌'&&(full.length>70||axes.length>2||pending);
+  const compareReplay=item.replayBrief&&(item.row.shanten===0||(highlight?.axis||axes[0])==='牌効率');
+  const compact=item.phase==='打牌'&&(compareReplay||full.length>70||axes.length>2||pending);
   let brief=full,axis=axes.join('・');
   if(compact){
     const a=item.row,b=job?.b;
@@ -1201,6 +1202,9 @@ function renderReasons(detail,item,pending=false,analysis){
     const rival=b?(full.includes('実戦の'+cut(b))?'実戦の':'')+cut(b):'';
     if(a?.threats&&/現物|立直後に通った牌|安全は未確認/.test(lines[0])&&lines[0].length<=65){
       brief=lines[0];axis=axes[0];
+    }else if(compareReplay){
+      brief=item.replayBrief;
+      if(a.shanten===0)axis='待ち';
     }else if(a?.shanten===0&&b){
       const waits=a.tiles.length<=3?a.tiles.map(t=>tileName(t.p)).join('・'):a.tiles.length+'種';
       brief=cut(a)+'で'+(waits?waits+'待ち（未見'+a.total+'枚）':'待ちはすべて見えています')+'。';
