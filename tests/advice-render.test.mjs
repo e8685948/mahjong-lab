@@ -10,7 +10,7 @@ import {miaiOption} from '../miai-types.js';
 
 // Run the real renderer without starting the game, network or browser workers.
 const source=readFileSync(new URL('../app.js',import.meta.url),'utf8');
-const renderer=['advice'].map(name=>{
+const renderer=['renderReasons','advice'].map(name=>{
   const start=source.indexOf('function '+name+'(');
   assert.ok(start>=0);
   return source.slice(start,source.indexOf('\n}',start)+2).replaceAll('import.meta.url',JSON.stringify(import.meta.url));
@@ -25,6 +25,26 @@ function create(tag,cls='',text=''){
     insertBefore(child,ref){if(ref)this.children.splice(this.children.indexOf(ref),0,child);else this.append(child);}};
 }
 const content=n=>[n.textContent,...n.children.map(content)].join(' ');
+test('long reasons keep uncertainty, the full comparison and the expanded state',()=>{
+  const render=runInNewContext(renderer+'\nrenderReasons',{create,tileName});
+  const detail=create('section'),brief=create('p','discard-reasons');
+  detail.append(brief,create('b','reason-axis'));
+  const item={phase:'打牌',unresolved:true,axes:['牌効率','全候補比較','二手先'],
+    intent:['打2萬と打3索を比較','追加の根拠。'.repeat(15),'この比較だけでは推奨の決め手は分からない'],
+    row:{p:'m2',shanten:1,total:5},job:{b:{p:'s3',shanten:1,tiles:[{count:4},{count:3}]}}};
+  render(detail,item,true);
+  assert.match(brief.textContent,/計算中/);
+  const more=detail.querySelector('.reason-more');
+  more.open=true;
+  render(detail,item);
+  assert.match(brief.textContent,/7枚から5枚.*決め手は不明/);
+  assert.ok(brief.textContent.length<60);
+  assert.equal(detail.querySelector('.reason-more').open,true);
+  assert.ok(content(more).includes(item.intent[1]));
+  item.row.shanten=0;item.row.tiles=[{p:'p1'}];item.row.furiten=true;
+  render(detail,item);
+  assert.match(brief.textContent,/フリテン/);
+});
 for(const review of [false,true])test((review?'review':'live')+' renders the same compact candidate rows with acceptance',()=>{
   const s={round:'東2局',wall:32,dora:['s9'],hand:{tiles:'m1 m2 m3 m4 m5 m6 p2 p2 s3 s4 z5 z5 m0'.split(' '),draw:'z1',melds:[]},
     seats:[...'東南西北'].map(wind=>({wind,score:25000,river:[],melds:[],riichi:false}))};

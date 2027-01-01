@@ -148,7 +148,9 @@ export function enrich(base,analysis){
   const {a,b}=base.job;
   const axes=new Set(base.axes),intent=base.intent.filter(t=>t!==undecided);
   let unresolved=base.unresolved;
+  let highlight=base.highlight;
   function fact(axis,text,better=false){
+    if(better&&unresolved)highlight={axis,index:intent.length};
     axes.delete('判断材料不足');
     axes.add(axis);
     intent.push(text);
@@ -391,7 +393,7 @@ export function enrich(base,analysis){
   }
   if(unresolved&&base.job.tie)fact('三元牌の比較',base.job.tie);
   if(unresolved)intent.push(undecided);
-  return {...base,intent,axes:[...axes],unresolved};
+  return {...base,intent,axes:[...axes],unresolved,highlight};
 }
 
 // Count physical tiles, never multiply by the number of opponents.
@@ -413,7 +415,9 @@ function reserve(s,a,b,all){
 export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,learned,all}){
   const axes=new Set(),facts=[];
   let advantage=false;
+  let highlight;
   function add(axis,text,better=false){
+    if(better&&!advantage)highlight={axis,index:facts.length};
     axes.add(axis);facts.push(text);advantage||=better;
   }
   const prefix=actual?'実戦の'+label(b)+'と比べて、':label(b)+'に対し、';
@@ -589,6 +593,6 @@ export function explainPair(s,a,b,{rule,actual,miaiA,cohort,deferShapes,seen,lea
       job.options={safe:[...rivers[0]].filter(p=>rivers.every(r=>r.has(p)))};
     }
   }
-  const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job};
+  const base={axes:axes.size?[...axes]:['判断材料不足'],intent:facts,unresolved:!advantage,job,highlight};
   return deferShapes?base:enrich(base,compareShapes(job));
 }

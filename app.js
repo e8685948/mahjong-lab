@@ -43,9 +43,9 @@ import { matchFormat, matchRules, competitionPreset, openingHands, opponentHands
 import { automaticAction, humanOptions, ROUND_AUTO_DEFAULTS, keepTileOrder, cpuTypes, cpuType, cpuLabel, cpuSeatLabel, afterRiichi, showDiscardHints, reactionsAfterRon, seatOpponents, resultsByRoomSlot } from './play-options.js?v=0.38.0';
 import { SEAT_ROTATIONS, opponentRack, isStartingSeat } from './table-layout.js?v=0.7.0';
 import {requestShapes} from './shape-client.js?v=0.58.17';
-import {enrich} from './miai-reasons.js?v=0.58.17';
+import {enrich} from './miai-reasons.js?v=0.58.18';
 import {recordCase,readJournal,removeCases} from './reason-journal.js?v=0.57.0';
-import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.17';
+import { analyzeDiscards, adviceSummary, replayLegalDiscards } from './tile-analysis.js?v=0.58.18';
 import { displayProbability, meldProbabilities } from './recommendation.js?v=0.13.4';
 import { chartForHand, hasDiscardAdvice } from './hand-charts.js?v=0.56.0';
 const $=id=>document.getElementById(id);
@@ -1188,20 +1188,69 @@ function wideGuide(s,list,enabled,defense){
 }
 $('yaku-shortcut').onclick=()=>$('screen-switch').click();
 let reasonSaveFailed=false;
+function renderReasons(detail,item,pending=false,analysis){
+  const {axes,intent,job,highlight}=item;
+  const lines=[...new Set(intent.map(t=>t.trim()).filter(Boolean))].map(t=>/[。！？]$/.test(t)?t:t+'。');
+  const full=lines.join('');
+  const compact=item.phase==='打牌'&&(full.length>70||axes.length>2||pending);
+  let brief=full,axis=axes.join('・');
+  if(compact){
+    const a=item.row,b=job?.b;
+    axis=highlight?.axis||axes[0];
+    const lead=intent[highlight?.index??0]||'';
+    const note=pending?'手の変化を計算中…':item.unresolved?'決め手は不明です。':'';
+    const distance=r=>r.shanten?r.shanten+'向聴':'聴牌';
+    const cut=r=>(r.reach?'立直・':'')+'打'+tileName(r.p);
+    const count=r=>r.tiles.reduce((n,t)=>n+t.count,0);
+    const rival=b?(full.includes('実戦の'+cut(b))?'実戦の':'')+cut(b):'';
+    if(a?.threats&&/現物|立直後に通った牌|安全は未確認/.test(lines[0])&&lines[0].length<=65){
+      brief=lines[0];axis=axes[0];
+    }else if(a?.shanten===0&&b){
+      const waits=a.tiles.length<=3?a.tiles.map(t=>tileName(t.p)).join('・'):a.tiles.length+'種';
+      brief=cut(a)+'で'+(waits?waits+'待ち（未見'+a.total+'枚）':'待ちはすべて見えています')+'。';
+      if(a.furiten)brief+='フリテンのためロンできません。';
+      else if(full.includes(cut(a)+'なら通常のロンでは役がない'))brief+='通常のロンでは役がありません。';
+      else if(b.shanten>0)brief+=rival+'では'+distance(b)+'。';
+      else if(a.reach!==b.reach)brief+=a.reach?'立直後は原則ツモ切りです。':'立直を保留して手替わりを残します。';
+      axis='待ち';
+    }else if(b&&axis==='牌効率'&&a.shanten===b.shanten&&a.total!==count(b)){
+      brief=rival+'と比べて、'+cut(a)+'で受け入れが'+count(b)+'枚から'+a.total+'枚になります。';
+    }else if(b&&axis==='二手先'&&analysis?.future&&highlight){
+      const [x,y]=analysis.future;
+      brief='有効牌を引いた後の'+(a.shanten===1?'待ち（捨て牌によるフリテンを除く）':'受け入れ')+'を最大にすると、平均で'+cut(a)+'は'+x.mean.toFixed(1)+'枚、'+rival+'は'+y.mean.toFixed(1)+'枚。';
+    }else if(lead&&lead.length<=60){
+      brief=/[。！？]$/.test(lead)?lead:lead+'。';
+    }else if(b){
+      const describe=r=>distance(r)+'・受け入れ'+count(r)+'枚';
+      brief=describe(a)===describe(b)?cut(a)+'も'+rival+'も'+describe(a)+'。':
+        cut(a)+'は'+describe(a)+'、'+rival+'は'+describe(b)+'。';
+    }else if(a)brief='打'+tileName(a.p)+'で'+distance(a)+'。受け入れは'+a.total+'枚です。';
+    if(brief!==full||pending)brief+=note;
+  }
+  const reason=detail.querySelector('.discard-reasons'),heading=detail.querySelector('.reason-axis');
+  reason.textContent=brief;
+  if(heading)heading.textContent='判断の軸：'+axis;
+  let more=detail.querySelector('.reason-more');
+  if(!compact){more?.remove();return;}
+  if(!more){
+    more=create('details','reason-more');
+    more.append(create('summary','','詳しい比較'),create('div','reason-facts'));
+    detail.append(more);
+  }
+  more.querySelector('.reason-facts').replaceChildren(...lines.map(t=>create('p','',t)));
+}
 function extendAdvice(el,detail,summary,s,model,rule){
   const live=el.id==='live-advice',id=live?current?.id:reviewBase?.id;
   const collect=id&&(live||!viewOffset&&!reviewBase?.publicOnly);
   const {a,b}=summary.job;
-  const reason=detail.querySelector('.discard-reasons'),axis=detail.querySelector('.reason-axis');
   function show(result){
     if(detail.parentNode!==el||!detail.isConnected)return;
     const item=result?enrich(summary,result):summary;
-    if(reason)reason.textContent=item.intent.map(t=>/[。！？]$/.test(t)?t:t+'。').join('');
-    if(axis)axis.textContent='判断の軸：'+item.axes.join('・');
+    renderReasons(detail,item,false,result);
     if(collect&&item.unresolved&&recordCase(matchId(id),s,model,item,rule)===false)reasonSaveFailed=true;
   }
   if(a.shanten>0&&a.shanten===b.shanten){
-    if(summary.unresolved&&reason)reason.textContent=summary.intent.slice(0,-1).join('。')+'。手の変化を計算中…';
+    if(summary.unresolved)renderReasons(detail,summary,true);
     requestShapes(el.id,summary.job,show);
   }else show(null);
 }
@@ -1232,11 +1281,10 @@ function advice(el,list,snapshot,engine,bot,played='',legalDiscards=[],legalCall
     const comparison=!summary.focused&&row&&played?recordedComparison(snapshot,row,played):null;
     if(comparison)facts.unshift(...positionReasons(snapshot,row,comparison.row));
     if(facts.length||axes.length){
-      const paragraph=[...new Set(facts.map(f=>f.trim()).filter(Boolean))].map(f=>/[。！？]$/.test(f)?f:f+'。').join('');
-      const reasons=create('p','advice-details discard-reasons',paragraph);
       detail.append(create('b','reason-heading',summary.phase==='鳴き・見送り'?'副露・見送り理由（推測）':'打牌理由（推測）'));
       if(axes.length)detail.append(create('b','reason-axis','判断の軸：'+axes.join('・')));
-      detail.append(reasons);
+      detail.append(create('p','advice-details discard-reasons'));
+      renderReasons(detail,{...summary,intent:facts});
     }
     el.append(detail);
     if(summary.job&&el.id)extendAdvice(el,detail,summary,snapshot,miaiOption(bot),rule);
@@ -2329,20 +2377,47 @@ function lobbyStatus(list){
 function failRoom(message){
   goHome();status(message);
 }
-let relaySettings=null;
+const relayKey='mahjong-lab.turn.v1';
+let relaySettings=null,relaySaved=false;
 const relayDialog=$('relay-dialog'), relayFields=['relay-url','relay-user','relay-password'].map($);
+const relaySave=$('relay-save');
+relaySave.onchange=()=>{
+  $('relay-use').textContent=relaySave.checked?'保存して使う':'今回だけ使う';
+  $('relay-status').textContent=relaySaved&&!relaySave.checked?'適用すると以前の保存内容を削除します。':'';
+};
+function displayRelay(value,saved){
+  relaySettings=value;
+  relaySaved=saved;
+  for(const button of document.querySelectorAll('[data-relay-open]')){
+    button.textContent='友人卓の中継設定'+(saved?'（保存済み）':value?'（設定済み）':'');
+  }
+}
+try{
+  const saved=JSON.parse(localStorage.getItem(relayKey));
+  if(Array.isArray(saved?.urls)&&saved.urls.every(u=>typeof u==='string')&&
+      typeof saved.username==='string'&&typeof saved.credential==='string'){
+    const value=parseRelaySettings(saved.urls.join('\n'),saved.username,saved.credential);
+    if(value)displayRelay(value,true);
+  }
+}catch{/* Storage unavailable or invalid. Keep manual setup available. */}
 for(const button of document.querySelectorAll('[data-relay-open]'))button.onclick=()=>{
   if(relayDialog.open)return;
   [relayFields[0].value,relayFields[1].value,relayFields[2].value]=relaySettings?
     [relaySettings.urls.join('\n'),relaySettings.username,relaySettings.credential]:['','',''];
-  $('relay-status').textContent='';
+  relaySave.checked=relaySaved;
+  relaySave.onchange();
   relayDialog.showModal();
 };
 function setRelaySettings(value){
-  relaySettings=value;
-  for(const button of document.querySelectorAll('[data-relay-open]')){
-    button.textContent=value?'友人卓の中継設定（設定済み）':'友人卓の中継設定';
+  const save=!!value&&relaySave.checked;
+  try{
+    if(save)localStorage.setItem(relayKey,JSON.stringify(value));
+    else if(relaySaved||!value)localStorage.removeItem(relayKey);
+  }catch{
+    $('relay-status').textContent=save?'保存できません。保存をオフにして今回だけ使えます。':'保存内容を削除できません。ブラウザのサイトデータ設定を確認してください。';
+    return;
   }
+  displayRelay(value,save);
   for(const input of relayFields)input.value='';
   relayDialog.close();
 }
