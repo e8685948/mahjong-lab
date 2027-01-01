@@ -2030,7 +2030,6 @@ $('player-name').oninput=()=>{
   prefs.joinName=$('player-name').value.trim()?cleanName($('player-name').value):'';
   savePrefs();
 };
-$('match-format').value=matchFormat(prefs.format).id;
 const soundSetting=$('sound-setting'),soundLive=$('sound-live');
 soundSetting.checked=soundLive.checked=prefs.sound===true;
 for(const toggle of [soundSetting,soundLive])toggle.onchange=()=>{
@@ -2039,19 +2038,12 @@ for(const toggle of [soundSetting,soundLive])toggle.onchange=()=>{
   if(toggle.checked)sound('discard');
 };
 for(const id of ['start','join-start','room-start'])$(id).addEventListener('click',()=>enableSound(soundSetting.checked));
-$('quick-discard').checked=prefs.quickDiscard===true;
-$('quick-discard').onchange=savePrefs;
 $('table-options').onclick=()=>{
   const button=$('table-options');
   button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
 };
 $('setup-reveal').checked=prefs.reveal!==false;
-$('live-hints').checked=prefs.hints??true;
 $('match-rule').value=prefs.rule==null?'soul':rulePreset(prefs.rule);
-$('cpu-speed').value=cpuSpeed(prefs.speed);
-$('cpu-speed').onchange=savePrefs;
-$('decision-limit').value=String(clockLimit(prefs.clockSeconds));
-$('decision-limit').onchange=savePrefs;
 function addMiaiTypes(select,prefix=''){
   const base=select.querySelector('option[value="miai"]');
   base.replaceWith(...miaiTypes.map(bot=>new Option(prefix+'Miai '+bot,miaiOption(bot))));
@@ -2061,17 +2053,12 @@ const normalReview=$('normal-review-ai');
 addMiaiTypes(normalReview);
 normalReview.value=miaiOption(prefs.normalReviewBot);
 normalReview.onchange=()=>{savePrefs();updatePxrNote();};
-function restoreAI(value,normalize){
-  const engine=normalize(engineOf(value));
-  return engine==='miai'?miaiOption(botOf(value)):engine;
-}
-$('assistant-ai').value=restoreAI(prefs.assistant,assistantId);
-$('assistant-ai').onchange=()=>{savePrefs();updatePxrNote();};
+$('assistant-ai').onchange=updatePxrNote;
 const cpuInputs=[1,2,3].map(i=>$('cpu-'+i));
-for(const [i,select] of cpuInputs.entries()){
+for(const select of cpuInputs){
   for(const id of cpuTypes){const o=create('option','',cpuLabel(id));o.value=id;select.append(o);}
   addMiaiTypes(select);
-  select.value=restoreAI(prefs.cpus?.[i],cpuType);select.onchange=()=>{savePrefs();updatePxrNote();formatLabel(matchFormat($('match-format').value));};
+  select.onchange=()=>{updatePxrNote();formatLabel(matchFormat($('match-format').value));};
 }
 for(const id of cpuTypes.filter(x=>x!=='friend'))$('stats-opponent').append(new Option(cpuLabel(id)+'を含む',id));
 function updatePxrNote(){
@@ -2087,7 +2074,21 @@ function updatePxrNote(){
   $('pxr-note').hidden=!cpuInputs.some(x=>x.value==='pxr')&&engine!=='pxr';
 }
 $('friend-assist').onchange=updatePxrNote;
-updatePxrNote();
+function resetMatchSetup(){
+  $('match-format').value='south';
+  $('decision-limit').value='0';
+  $('cpu-speed').value='fast';
+  $('quick-discard').checked=false;
+  for(const select of [...cpuInputs,$('assistant-ai')])select.value=miaiOption('A');
+  if(!playingFriends)$('live-hints').checked=true;
+  updatePxrNote();
+  formatLabel(matchFormat($('match-format').value));
+  refreshSetupSummary();
+}
+resetMatchSetup();
+window.addEventListener('pageshow',e=>{
+  if(e.persisted&&!$('start-pane').hidden&&!$('start').disabled)resetMatchSetup();
+});
 const auto={...ROUND_AUTO_DEFAULTS,tsumogiri:false,win:prefs.auto?.win===true};
 const autoBar=$('auto-controls'),reachControl=$('reach-action'),handDock=$('hand-actions'),turnChoices=$('turn-choices');
 const autoButtons=[...autoBar.querySelectorAll('[data-auto]')];
@@ -2180,7 +2181,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({normalReviewBot:botOf(normalReview.value),clockSeconds:clockLimit($('decision-limit').value),joinName:prefs.joinName,format:$('match-format').value,sound:soundSetting.checked,quickDiscard:$('quick-discard').checked,reveal:$('setup-reveal').checked,hints:playingFriends?prefs.hints:$('live-hints').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,cpus:cpuInputs.map(x=>x.value),assistant:$('assistant-ai').value,speed:$('cpu-speed').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({normalReviewBot:botOf(normalReview.value),joinName:prefs.joinName,sound:soundSetting.checked,reveal:$('setup-reveal').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const mode=tablePresentation({review,tilt,playing:Boolean(game||guestMatch),layoutPreference,autoWide:compactLandscape.matches,landscape:landscape.matches});
@@ -2237,8 +2238,7 @@ function formatLabel(f){
   $('format-badge').textContent='四人麻雀 · '+f.label+' · '+ruleLabel($('match-rule').value);
   $('start').textContent=cpuInputs.some(x=>x.value==='friend')?'友人卓を作る':f.label+'を始める';
 }
-formatLabel(matchFormat($('match-format').value));
-$('match-format').onchange=()=>{formatLabel(matchFormat($('match-format').value));savePrefs();};
+$('match-format').onchange=()=>formatLabel(matchFormat($('match-format').value));
 $('setup-reveal').onchange=savePrefs;
 $('match-rule').onchange=()=>{formatLabel(matchFormat($('match-format').value));savePrefs();};
 $('live-reveal').onchange=()=>{$('setup-reveal').checked=$('live-reveal').checked;savePrefs();paintLiveOpponents();};
@@ -2843,6 +2843,7 @@ async function startMatch(config,host=null){
   game.dwell=0;game.wait=0;updateLayout();refreshTopOptions();game.kaiju();
 }
 function endScreen(rank,score,point){
+  resetMatchSetup();
   handDock.hidden=true;turnChoices.replaceChildren();
   stopOwnReflow();
   releaseOrientation();updateLayout();
@@ -2893,7 +2894,7 @@ function goHome(){
   $('live').hidden=true;$('start-pane').hidden=false;$('friend-lobby').hidden=true;$('friend-join').hidden=true;
   handActionsObserver?.disconnect();handDock.hidden=true;turnChoices.replaceChildren();
   setBoardRoot($('board'));$('actions').replaceChildren();$('start-status').textContent='';delete $('room-start').dataset.busy;
-  disableSetup(false);setPrivateMode(false);formatLabel(matchFormat($('match-format').value));
+  disableSetup(false);setPrivateMode(false);resetMatchSetup();
   if(roomFromURL()){const url=new URL(location.href);url.hash='';history.replaceState(null,'',url);}
   status('');analysisOpen=false;releaseOrientation();updateLayout();tab(false);scrollSurface();$('home').focus();
 }
@@ -2918,7 +2919,6 @@ function refreshSetupSummary(){
   $('play-summary').textContent=label('cpu-speed')+' · '+label('decision-limit')+($('quick-discard').checked?' · 1タップ':' · 2タップ');
 }
 $('setup-options').addEventListener('change',refreshSetupSummary);
-refreshSetupSummary();
 
 // Route swipe navigation through the exact same functions as the tab buttons.
 installPageSwipe(surface,{
