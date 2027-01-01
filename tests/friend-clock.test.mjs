@@ -57,5 +57,17 @@ test('friend host owns the clock, reports the applied choice, and keeps the same
   t.mock.timers.tick(6000);await flush();
   assert.deepEqual(moves,[hand.reply,draw.reply,{}]);
   assert.equal(action().turn,revised.turn);assert.equal(action().action.kind,'pass');assert.equal(action().timedOut,true);
+  host.finish({defen:[25000,25000,25000,25000],rank:[1,2,3,4]});
+  assert(host.begin({format:'east',clockSeconds:0}));
+  for(const legal of [[hand,draw],[chi,pass]]){
+    const before=moves.length;
+    host.ask(1,view,legal,a=>moves.push(a));await flush();
+    const turn=offer();
+    assert.equal(turn.remainingMs,undefined);
+    t.mock.timers.tick(3600000);await flush();
+    assert.equal(moves.length,before);
+    assert(guest.choose(turn.turn,legal[0].key));await flush();
+    assert.deepEqual(moves.at(-1),legal[0].reply);
+  }
   guest.close();host.close();t.mock.timers.tick(300);
 });

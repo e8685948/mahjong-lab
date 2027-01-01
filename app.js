@@ -26,7 +26,7 @@ import { spatialFrames } from './spatial-table.js?v=0.55.3';
 import { captureOpponentGaps, opponentGapReceiver, withoutOpponentGaps, gapEnd } from './opponent-hand-gap.js?v=0.17.10';
 import { handDiscardPlan, handReflowTargets } from './hand-reflow.js?v=0.16.4';
 import { seatDeclaration, publicDeclaration, declarationLabel } from './seat-declaration.js?v=0.16.1';
-import { clockLimit, isCall, timeoutChoice, remainingSeconds } from './decision-clock.js?v=0.16.0';
+import { clockLimit, decisionDeadline, isCall, timeoutChoice, remainingSeconds } from './decision-clock.js?v=0.58.19';
 import { discardSwipe, discardOffset } from './discard-input.js?v=0.16.0';
 import { playerReview } from './friend-review.js?v=0.15.0';
 import { summarizeReview } from './review-metrics.js?v=0.14.0';
@@ -35,7 +35,7 @@ import { buildWinResult, buildDrawResult, limitName, publicWinResult, publicDraw
 import { STATS_KEY, filterStats, mergeStats, statsFromPaipu, summarizeStats, validHandStats } from './match-stats.js?v=0.38.0';
 import { doraIndicators, doraForTile } from './dora-tile.js';
 import { layoutMeld } from './meld-layout.js';
-import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.53.2';
+import { turnAdvice, hostRoom, joinRoom, isRoomId, roomFromURL, cleanName, friendInviteURL, lineShareURL, parseRelaySettings, roomBadge } from './friend-room.js?v=0.58.19';
 import { openPxr } from './pxr-client.js';
 import { cpuSpeed, paceCpuDiscards } from './cpu-pace.js?v=0.36.2';
 import { Seat, adviceFor, handParts, meldParts, tileName } from './game-adapter.js?v=0.56.0';
@@ -2709,7 +2709,7 @@ async function startMatch(config,host=null){
     record:book?.record,snapshot,observe:(msg,model,legal)=>{if(s===session)liveAdvisor?.observe(msg,model,legal);},cancelled:()=>s!==session,ask(p){
       if(s!==session)return;
       book?.record(0,p.snapshot,p.advice);
-      if(timeoutChoice(p.legal))p.deadline=Date.now()+clockSeconds*1000;
+      p.deadline=decisionDeadline(clockSeconds,p.legal);
       pending=p;
       if(!resolveLocalReaction()){liveRender(p.snapshot);refreshLiveAdvice(p);scheduleAuto();}
     },

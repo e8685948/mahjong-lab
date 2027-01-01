@@ -1,5 +1,7 @@
-export const CLOCK_LIMITS=Object.freeze([15,30,60,999]);
-export const clockLimit=value=>CLOCK_LIMITS.includes(Number(value))?Number(value):30;
+export const CLOCK_LIMITS=Object.freeze([15,30,60,999,0]);
+// Only an explicit zero disables the clock. Missing settings still use 30s.
+export const clockLimit=value=>CLOCK_LIMITS.find(n=>value===n||value===String(n))??30;
+export const decisionDeadline=(seconds,legal)=>seconds&&timeoutChoice(legal)?Date.now()+seconds*1000:null;
 const calls=new Set(['pon','chi','daiminkan','ankan','kakan']);
 export const isCall=kind=>calls.has(kind);
 export function timeoutChoice(legal=[]){

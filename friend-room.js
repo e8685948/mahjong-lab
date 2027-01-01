@@ -1,6 +1,6 @@
 import {archiveReceiver} from './tenhou.js?v=0.33.0';
 import {reviewPackets,receiveReviewRows} from './review-book.js?v=0.32.0';
-import { clockLimit, timeoutChoice } from './decision-clock.js?v=0.16.0';
+import { clockLimit, decisionDeadline, timeoutChoice } from './decision-clock.js?v=0.58.19';
 import { splitReview, reviewReceiver } from './friend-review.js?v=0.15.0';
 import { reactionsAfterRon } from './play-options.js?v=0.13.1';
 import { publicWinResult, publicDrawResult } from './win-result.js?v=0.34.0';
@@ -278,7 +278,7 @@ export async function hostRoom(seats,{trainingAI='off',assistantBot='B',onReady,
     ask(seat,view,legal,reply,advice=[]){
       if(closed||phase!=='match'){reply({});return;}
       const old=pending.get(seat);clearTimeout(old?.timer);
-      const deadline=limit&&timeoutChoice(legal)?Date.now()+limit*1000:null;
+      const deadline=decisionDeadline(limit,legal);
       const p={token:++count,legal,reply,view,advice,deadline,timer:null};
       if(deadline){
         const check=()=>{
