@@ -30,11 +30,15 @@ test('new matches reset player choices without changing rules, names or relay se
     $('live-hints').checked=false;
     $('decision-limit').value='15';
     $('quick-discard').checked=true;
+    for(const id of ['setup-reveal','live-reveal','review-reveal'])$(id).checked=true;
     const config=runInNewContext(code+'\nresetMatchSetup();setupChoice()',ctx);
     assert.deepEqual([...config.cpus],['miai','miai','miai']);
     assert.deepEqual([...config.opponentBots],['A','A','A']);
     assert.deepEqual([config.assistant,config.assistantBot,config.speed,config.clockSeconds,config.format],['miai','A','fast',0,'south']);
     assert.equal($('quick-discard').checked,false);
+    assert.equal($('setup-reveal').checked,false);
+    assert.equal($('live-reveal').checked,false);
+    assert.equal($('review-reveal').checked,true);
     assert.equal($('live-hints').checked,true);
     assert.equal(config.rule,'lab');
     assert.equal($('player-name').value,'test');

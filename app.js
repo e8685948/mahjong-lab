@@ -2042,7 +2042,6 @@ $('table-options').onclick=()=>{
   const button=$('table-options');
   button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true'));
 };
-$('setup-reveal').checked=prefs.reveal!==false;
 $('match-rule').value=prefs.rule==null?'soul':rulePreset(prefs.rule);
 function addMiaiTypes(select,prefix=''){
   const base=select.querySelector('option[value="miai"]');
@@ -2079,6 +2078,7 @@ function resetMatchSetup(){
   $('decision-limit').value='0';
   $('cpu-speed').value='fast';
   $('quick-discard').checked=false;
+  $('setup-reveal').checked=$('live-reveal').checked=false;
   for(const select of [...cpuInputs,$('assistant-ai')])select.value=miaiOption('A');
   if(!playingFriends)$('live-hints').checked=true;
   updatePxrNote();
@@ -2181,7 +2181,7 @@ $('screen-switch').onclick=()=>{
 };
 $('compact-home').onclick=()=>$('home').click();
 function savePrefs(){
-  try{localStorage.setItem(PREF,JSON.stringify({normalReviewBot:botOf(normalReview.value),joinName:prefs.joinName,sound:soundSetting.checked,reveal:$('setup-reveal').checked,friendHints:prefs.friendHints,rule:$('match-rule').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
+  try{localStorage.setItem(PREF,JSON.stringify({normalReviewBot:botOf(normalReview.value),joinName:prefs.joinName,sound:soundSetting.checked,friendHints:prefs.friendHints,rule:$('match-rule').value,auto:{win:auto.win},tilt,layout:layoutPreference}));}catch{}
 }
 function updateLayout(){
   const mode=tablePresentation({review,tilt,playing:Boolean(game||guestMatch),layoutPreference,autoWide:compactLandscape.matches,landscape:landscape.matches});
@@ -2239,9 +2239,8 @@ function formatLabel(f){
   $('start').textContent=cpuInputs.some(x=>x.value==='friend')?'友人卓を作る':f.label+'を始める';
 }
 $('match-format').onchange=()=>formatLabel(matchFormat($('match-format').value));
-$('setup-reveal').onchange=savePrefs;
 $('match-rule').onchange=()=>{formatLabel(matchFormat($('match-format').value));savePrefs();};
-$('live-reveal').onchange=()=>{$('setup-reveal').checked=$('live-reveal').checked;savePrefs();paintLiveOpponents();};
+$('live-reveal').onchange=()=>{$('setup-reveal').checked=$('live-reveal').checked;paintLiveOpponents();};
 $('live-hand-view').onchange=paintLiveOpponents;
 $('review-reveal').onchange=study;$('review-hand-view').onchange=study;
 $('live-assistant').onchange=event=>{
